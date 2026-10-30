@@ -73,7 +73,8 @@ export function Orders({orders}:{orders:any[]}){
 
     <ul className="space-y-3 no-print">
       {list.map(o=>{
-        const n=NEXT[o.status];
+        // Orders sent to the ERP move on there; their status is synced back.
+        const n=o.erpOrderId?undefined:NEXT[o.status];
         const d=o.delivery||{};
         return <li key={o.id} className="rounded-lg border border-line bg-white p-4 text-sm shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -97,6 +98,7 @@ export function Orders({orders}:{orders:any[]}){
           <div className="mt-3 flex flex-wrap items-center gap-2 pt-2 border-t border-line/60">
             {n&&<button className="btn" onClick={()=>move(o,n[0])}>{n[1]}</button>}
             {n&&<button className="btn-alt text-label" onClick={()=>confirm('Cancel this order?')&&move(o,'Cancelled')}>Cancel</button>}
+            {o.erpOrderId&&<span className="text-xs text-ink/60">Handled in the ERP · {o.erpOrderId}</span>}
             <button className="btn-alt ml-auto flex items-center gap-1.5" onClick={()=>setInvOrder(o)}>
               <span>📄</span> Pre-Invoice / PDF
             </button>

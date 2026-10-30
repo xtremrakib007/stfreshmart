@@ -375,6 +375,9 @@ exports.adjustStock=onCall(opt,async req=>{
   await db.runTransaction(async tx=>{
     const snap=await tx.get(productRef);
     if(!snap.exists)throw new HttpsError('not-found','Product not found.');
+    // Linked to the ERP (stfm-sales): its stock is synced from there.
+    if(snap.data().erpManaged===true)
+      throw new HttpsError('failed-precondition','This product\'s stock comes from the ERP. Change it in the ERP.');
     const current=Number(snap.data().stock);
     const next=current+data.delta;
     if(!Number.isSafeInteger(current)||current<0||!Number.isSafeInteger(next)||next<0)
@@ -408,6 +411,9 @@ exports.receiveStock=onCall(opt,async req=>{
   await db.runTransaction(async tx=>{
     const snap=await tx.get(productRef);
     if(!snap.exists)throw new HttpsError('not-found','Product not found.');
+    // Linked to the ERP (stfm-sales): its stock is synced from there.
+    if(snap.data().erpManaged===true)
+      throw new HttpsError('failed-precondition','This product\'s stock comes from the ERP. Change it in the ERP.');
     const current=Number(snap.data().stock), next=current+data.quantity;
     if(!Number.isSafeInteger(current)||current<0||!Number.isSafeInteger(next)||next<0||next>Number.MAX_SAFE_INTEGER)
       throw new HttpsError('failed-precondition','Received stock would create an invalid stock balance.');
@@ -440,6 +446,9 @@ exports.reconcileStockCount=onCall(opt,async req=>{
   await db.runTransaction(async tx=>{
     const snap=await tx.get(productRef);
     if(!snap.exists)throw new HttpsError('not-found','Product not found.');
+    // Linked to the ERP (stfm-sales): its stock is synced from there.
+    if(snap.data().erpManaged===true)
+      throw new HttpsError('failed-precondition','This product\'s stock comes from the ERP. Change it in the ERP.');
     const current=Number(snap.data().stock);
     if(!Number.isSafeInteger(current)||current<0)
       throw new HttpsError('failed-precondition','Current system stock is invalid.');
@@ -478,6 +487,10 @@ exports.updateOrderStatus=onCall(opt,async req=>{
     const orderSnap=await tx.get(orderRef);
     if(!orderSnap.exists)throw new HttpsError('not-found','Order not found.');
     const order=orderSnap.data();
+    // Orders sent to the ERP are prepared, delivered and cancelled there;
+    // the ERP sends their status back here.
+    if(order.erpOrderId)
+      throw new HttpsError('failed-precondition',`This order is handled in the ERP (${order.erpOrderId}). Update it there.`);
     if(!(allowed[order.status]||[]).includes(to))
       throw new HttpsError('failed-precondition','This status transition is not allowed.');
     // New orders reserve stock at checkout. Acceptance consumes that reservation

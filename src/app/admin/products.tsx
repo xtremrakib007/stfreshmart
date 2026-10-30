@@ -363,15 +363,16 @@ export function Products(){
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <button onClick={()=>edit(p)} className="text-xs font-semibold btn-alt py-1 px-2.5">Edit</button>
-                  {role==='admin' && (
+                  {role==='admin' && !p.erpManaged && (
                     <button disabled={adjustingStock} onClick={()=>adjustStock(p)} className="text-xs font-semibold btn-alt py-1 px-2.5 disabled:opacity-50">{adjustingStock?'Saving...':'Adjust stock'}</button>
                   )}
-                  {role==='admin' && (
+                  {role==='admin' && !p.erpManaged && (
                     <button disabled={adjustingStock} onClick={()=>receiveStock(p)} className="text-xs font-semibold btn-alt py-1 px-2.5 disabled:opacity-50">{adjustingStock?'Saving...':'Receive stock'}</button>
                   )}
-                  {role==='admin' && (
+                  {role==='admin' && !p.erpManaged && (
                     <button disabled={adjustingStock} onClick={()=>reconcileStockCount(p)} className="text-xs font-semibold btn-alt py-1 px-2.5 disabled:opacity-50">{adjustingStock?'Saving...':'Count stock'}</button>
                   )}
+                  {p.erpManaged && <span className="text-xs text-ink/60" title="Name, photo, price and stock come from the ERP">Stock from ERP</span>}
                   {role==='admin' && (
                     <button onClick={()=>confirm('Delete this product?')&&deleteDoc(doc(db,'products',p.id))} className="text-xs text-label hover:underline p-1">Delete</button>
                   )}

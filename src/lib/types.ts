@@ -22,5 +22,8 @@ export interface Product {
   minPricePcs?: number;
   minPriceCtn?: number;
   status: 'active' | 'hidden';
+  /** Set by the ERP link (stfm-sales): name, photo, price and stock come from the ERP. */
+  erpManaged?: boolean;
+  erpProductId?: string;
 }
 export interface Settings { companyName:string; whatsappNumber:string; lowStockThreshold:number; currency:string; logoUrl?:string; supportEmail?:string; supportPhone?:string; }
