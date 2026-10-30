@@ -1,0 +1,86 @@
+# Publishes the website (stfreshmart.my) to Firebase Hosting, project
+# stfreshperak, on every merge to main — or by hand: Actions → Deploy
+# website → Run workflow. Only Hosting is deployed; Firestore rules,
+# Storage rules and Functions keep their manual, ordered rollout (README).
+#
+# Needs these repository secrets (Settings → Secrets and variables → Actions):
+#   FIREBASE_SERVICE_ACCOUNT_STFRESHPERAK  service-account JSON key that may
+#                                          deploy Hosting in stfreshperak
+#   NEXT_PUBLIC_FB_API_KEY, NEXT_PUBLIC_FB_AUTH_DOMAIN,
+#   NEXT_PUBLIC_FB_PROJECT_ID, NEXT_PUBLIC_FB_STORAGE_BUCKET,
+#   NEXT_PUBLIC_FB_MESSAGING_SENDER_ID, NEXT_PUBLIC_FB_APP_ID
+#                                          the web app config (same values as
+#                                          .env.local; built into the site)
+#   NEXT_PUBLIC_RECAPTCHA_V3_SITE_KEY      optional, App Check
+name: Deploy website
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  checks: write
+
+concurrency:
+  group: stfreshmart-hosting-live
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build and deploy to Firebase Hosting
+    runs-on: ubuntu-latest
+    env:
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_STFRESHPERAK }}
+      NEXT_PUBLIC_FB_API_KEY: ${{ secrets.NEXT_PUBLIC_FB_API_KEY }}
+      NEXT_PUBLIC_FB_AUTH_DOMAIN: ${{ secrets.NEXT_PUBLIC_FB_AUTH_DOMAIN }}
+      NEXT_PUBLIC_FB_PROJECT_ID: ${{ secrets.NEXT_PUBLIC_FB_PROJECT_ID }}
+      NEXT_PUBLIC_FB_STORAGE_BUCKET: ${{ secrets.NEXT_PUBLIC_FB_STORAGE_BUCKET }}
+      NEXT_PUBLIC_FB_MESSAGING_SENDER_ID: ${{ secrets.NEXT_PUBLIC_FB_MESSAGING_SENDER_ID }}
+      NEXT_PUBLIC_FB_APP_ID: ${{ secrets.NEXT_PUBLIC_FB_APP_ID }}
+      NEXT_PUBLIC_RECAPTCHA_V3_SITE_KEY: ${{ secrets.NEXT_PUBLIC_RECAPTCHA_V3_SITE_KEY }}
+    steps:
+      - name: Check deploy settings
+        run: |
+          missing=""
+          for v in FIREBASE_SERVICE_ACCOUNT NEXT_PUBLIC_FB_API_KEY NEXT_PUBLIC_FB_AUTH_DOMAIN NEXT_PUBLIC_FB_PROJECT_ID NEXT_PUBLIC_FB_STORAGE_BUCKET NEXT_PUBLIC_FB_APP_ID; do
+            [ -n "${!v}" ] || missing="$missing $v"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error title=Deploy settings missing::Add these repository secrets (Settings → Secrets and variables → Actions):$missing"
+            exit 1
+          fi
+          if [ "$NEXT_PUBLIC_FB_PROJECT_ID" != "stfreshperak" ]; then
+            echo "::error title=Wrong Firebase project::NEXT_PUBLIC_FB_PROJECT_ID is '$NEXT_PUBLIC_FB_PROJECT_ID'; this site deploys to stfreshperak."
+            exit 1
+          fi
+
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build static site
+        run: npm run build
+
+      - name: Verify static export
+        run: |
+          test -f out/index.html
+          # The web app config must be built in, or the site cannot sign in.
+          grep -rq "$NEXT_PUBLIC_FB_API_KEY" out/_next/static
+
+      - name: Deploy to Firebase Hosting (live)
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_STFRESHPERAK }}
+          channelId: live
+          projectId: stfreshperak
