@@ -66,6 +66,11 @@ service cloud.firestore {
       allow read: if true;
       allow write: if isAdmin();
     }
+    // Registered-customer prices (synced from the ERP); hidden from guests.
+    match /memberPrices/{id} {
+      allow read: if signed() && (me().role == 'customer' || me().role in ['staff', 'admin']);
+      allow write: if false;
+    }
     match /staffPrices/{id} {
       allow read: if isStaff();
       allow write: if isAdmin();
@@ -73,7 +78,12 @@ service cloud.firestore {
     match /users/{uid} {
       allow read: if request.auth != null
         && (request.auth.uid == uid || isAdmin());
-      allow write: if false;
+      // Only after setting their own password can customers clear the
+      // first-login flag; everything else is written by trusted functions.
+      allow update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mustChangePassword'])
+        && request.resource.data.mustChangePassword == false;
+      allow create, delete: if false;
     }
     match /orders/{id} {
       // Guest checkout is intentionally supported. Validate the shape here;
