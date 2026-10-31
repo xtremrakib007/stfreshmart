@@ -178,8 +178,14 @@ exports.createOrder=onCall({...opt, enforceAppCheck:checkoutAppCheckEnforced},as
     const u=userSnap.exists?userSnap.data():null;
     if(u&&u.active===true&&['staff','admin'].includes(u.role))
       role=u.role;
-    else if(u&&u.active===true&&u.role==='customer')
+    else if(u&&u.active===true&&u.role==='customer'){
+      // Accounts made from ERP outlets start on a shared first password
+      // (ST1234); their orders are charged to the outlet, so nothing can be
+      // ordered on that account until the customer has set their own.
+      if(u.mustChangePassword===true)
+        throw new HttpsError('failed-precondition','Set your own password first: open Log in and choose a new password.');
       memberUid=req.auth.uid;
+    }
   }
   const lines=[];
   for(const [sku,rawQty] of Object.entries(requested)){
