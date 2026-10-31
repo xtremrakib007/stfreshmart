@@ -3,7 +3,6 @@ import {useState, useEffect} from 'react';
 import {httpsCallable} from 'firebase/functions';
 import {fns} from '@/lib/firebase';
 import {useStore} from '@/lib/store';
-import {buildMessage,waLink} from '@/lib/whatsapp';
 const M={standard:'STANDARD DELIVERY',urgent:'URGENT DELIVERY',pickup:'SELF PICKUP'} as const;
 const SAVED_KEYS = ['name','phone','company','address','city','state','postcode','collector','collectorPhone','vehicle','instructions'];
 
@@ -15,6 +14,9 @@ export default function Checkout(){
   const [err,setErr]=useState('');
   const [hasSaved,setHasSaved]=useState(false);
   const [remember,setRemember]=useState(true);
+  // Placed order, shown on the confirmation screen (no WhatsApp step: the
+  // order is saved here and the ERP picks it up as a Sales Order WEB-…).
+  const [done,setDone]=useState<null|{ref:string;lines:{name:string;unit:string;qty:number;price:number}[];total:number;currency:string;method:string;when:string;address:string}>(null);
 
   useEffect(()=>{
     try{
@@ -79,18 +81,41 @@ export default function Checkout(){
       const createOrder=httpsCallable(fns,'createOrder');
       const result=await createOrder({...payload,requestId});
       const verified=result.data as {orderId:string;lines:{sku:string;name:string;unit:string;qty:number;price:number}[];total:number;currency:string};
-      const verifiedLines=verified.lines.map(l=>({sku:l.sku,name:l.name,unit:l.unit,qty:l.qty,price:l.price}));
+      const verifiedLines=verified.lines.map(l=>({name:l.name,unit:l.unit,qty:l.qty,price:l.price}));
       const address=m==='pickup'?'':[f.address,f.city,f.state,f.postcode].join(', ');
       const when=[f.date,f.time].filter(Boolean).join(' ');
-      const msg=buildMessage({customer:f.name,phone:f.phone,company:f.company||'',method:M[m],address,when,lines:verifiedLines,total:verified.total,currency:verified.currency||settings.currency,notes:[f.instructions,f.notes].filter(Boolean).join('. '),urgent:f.reason});
       try{sessionStorage.removeItem('fh-checkout-request')}catch{}
-      clear();window.location.href=waLink(settings.whatsappNumber,msg);
+      // Same number the ERP gives this order (stfm-sales shop-sync.js).
+      const ref='WEB-'+String(verified.orderId).slice(0,10).toUpperCase();
+      clear();
+      setDone({ref,lines:verifiedLines,total:verified.total,currency:verified.currency||settings.currency,method:M[m],when,address});
+      window.scrollTo(0,0);
     }catch(e:any){
       const code=e?.code||'';
       setErr(code==='functions/failed-precondition'?(e.message||'A product price or stock level changed. Review your cart and try again.'):'Could not save the order. Check your connection and try again.');
       setBusy(false);
     }
   }
+
+  if(done) return <div className="max-w-xl space-y-4">
+    <div className="rounded-xl border border-line bg-white p-6 text-center shadow-sm">
+      <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-brine text-2xl text-white">✓</div>
+      <h1 className="text-2xl font-bold">Order placed</h1>
+      <p className="mt-1 text-ink/70">Thank you! We have received your order and will prepare it.</p>
+      <p className="mt-3 inline-block rounded-md bg-frost px-3 py-1 font-mono text-lg font-bold">{done.ref}</p>
+      <p className="mt-1 text-xs text-ink/60">Your order number — quote it if you call us.</p>
+    </div>
+    <div className="rounded-xl border border-line bg-white p-4 text-sm shadow-sm">
+      <p className="font-semibold">{done.method}{done.when&&<> · {done.when}</>}</p>
+      {done.address&&<p className="text-ink/70">{done.address}</p>}
+      <ul className="mt-3 divide-y divide-line">
+        {done.lines.map((l,i)=><li key={i} className="flex justify-between gap-3 py-2"><span>{l.name} <span className="text-ink/60">× {l.qty} {l.unit}</span></span><span className="font-medium">{done.currency}{(l.qty*l.price).toFixed(2)}</span></li>)}
+      </ul>
+      <p className="mt-3 flex justify-between border-t border-line pt-3 text-base font-bold"><span>Total</span><span>{done.currency}{done.total.toFixed(2)}</span></p>
+    </div>
+    <p className="text-sm text-ink/70">We will contact you on your phone number if anything changes. Payment on delivery or pickup.</p>
+    <a href="/" className="btn block w-full text-center">Continue shopping</a>
+  </div>;
 
   return <div className="max-w-xl space-y-4">
     <div className="flex items-center justify-between">
@@ -129,6 +154,6 @@ export default function Checkout(){
 
     {err&&<p role="alert" className="text-sm text-label font-medium">{err}</p>}
     <p className="text-lg font-bold">Estimated total {settings.currency}{total.toFixed(2)}</p>
-    <button className="btn w-full" disabled={busy} onClick={submit}>Send order on WhatsApp</button>
+    <button className="btn w-full" disabled={busy} onClick={submit}>{busy?'Placing order…':'Place order'}</button>
   </div>;
 }
