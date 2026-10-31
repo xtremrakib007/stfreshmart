@@ -171,10 +171,15 @@ exports.createOrder=onCall({...opt, enforceAppCheck:checkoutAppCheckEnforced},as
   }
 
   let role='customer';
+  // Registered (logged-in) customers pay the member price when it is lower.
+  let memberUid=null;
   if(req.auth){
     const userSnap=await db.doc(`users/${req.auth.uid}`).get();
-    if(userSnap.exists&&userSnap.data().active===true&&['staff','admin'].includes(userSnap.data().role))
-      role=userSnap.data().role;
+    const u=userSnap.exists?userSnap.data():null;
+    if(u&&u.active===true&&['staff','admin'].includes(u.role))
+      role=u.role;
+    else if(u&&u.active===true&&u.role==='customer')
+      memberUid=req.auth.uid;
   }
   const lines=[];
   for(const [sku,rawQty] of Object.entries(requested)){
@@ -204,6 +209,11 @@ exports.createOrder=onCall({...opt, enforceAppCheck:checkoutAppCheckEnforced},as
       const slab=slabs.find(s=>qty>=Number(s.minQty));
       if(slab)unitPrice=Number(slab.price);
       else if(Number(p.promoPrice)>0)unitPrice=Number(p.promoPrice);
+      if(memberUid){
+        const memberSnap=await db.doc(`memberPrices/${productSnap.id}`).get();
+        const mp=memberSnap.exists?Number(memberSnap.data().price):NaN;
+        if(Number.isFinite(mp)&&mp>0)unitPrice=Math.min(unitPrice,mp);
+      }
     }
     if(!Number.isFinite(unitPrice)||unitPrice<0)
       throw new HttpsError('failed-precondition',`Price is not configured for ${p.name||sku}.`);
@@ -226,7 +236,7 @@ exports.createOrder=onCall({...opt, enforceAppCheck:checkoutAppCheckEnforced},as
     `Verified total: ${currency}${total.toFixed(2)}`,
     cleanDelivery.instructions||cleanDelivery.notes||''
   ].filter(Boolean).join('\n');
-  const order={customer:normalizedCustomer,method,delivery:cleanDelivery,items:lines,total,currency,status:'Pending',placedBy:role,message,stockReserved:true,stockDeducted:false,reservationExpiresAt:Timestamp.fromMillis(Date.now()+60*60*1000),createdAt:FieldValue.serverTimestamp()};
+  const order={customer:normalizedCustomer,method,delivery:cleanDelivery,items:lines,total,currency,status:'Pending',placedBy:memberUid?'member':role,...(memberUid?{customerUid:memberUid}:{}),message,stockReserved:true,stockDeducted:false,reservationExpiresAt:Timestamp.fromMillis(Date.now()+60*60*1000),createdAt:FieldValue.serverTimestamp()};
   // A stable request ID makes client retries safe. Scope keys to the authenticated user
   // (or the guest namespace) and bind each key to the validated request payload.
   const ref=db.collection('orders').doc();
@@ -251,6 +261,9 @@ exports.createOrder=onCall({...opt, enforceAppCheck:checkoutAppCheckEnforced},as
     const staffPriceSnaps=role!=='customer'
       ? await Promise.all(lines.map(line=>tx.get(db.doc(`staffPrices/${line.sku}`))))
       : [];
+    const memberPriceSnaps=memberUid
+      ? await Promise.all(lines.map(line=>tx.get(db.doc(`memberPrices/${line.sku}`))))
+      : [];
     const reservations=[];
     for(let i=0;i<reservationSnaps.length;i++){
       const productSnap=reservationSnaps[i],line=lines[i];
@@ -274,6 +287,8 @@ exports.createOrder=onCall({...opt, enforceAppCheck:checkoutAppCheckEnforced},as
         const slab=slabs.find(s=>line.qty>=Number(s.minQty));
         if(slab)currentPrice=Number(slab.price);
         else if(Number(current.promoPrice)>0)currentPrice=Number(current.promoPrice);
+        const mp=memberUid&&memberPriceSnaps[i].exists?Number(memberPriceSnaps[i].data().price):NaN;
+        if(Number.isFinite(mp)&&mp>0)currentPrice=Math.min(currentPrice,mp);
       }
       if(!Number.isFinite(currentPrice)||currentPrice<0||currentPrice!==line.price)
         throw new HttpsError('failed-precondition','A product price changed during checkout. Refresh the product prices and try again.');
@@ -375,6 +390,9 @@ exports.adjustStock=onCall(opt,async req=>{
   await db.runTransaction(async tx=>{
     const snap=await tx.get(productRef);
     if(!snap.exists)throw new HttpsError('not-found','Product not found.');
+    // Linked to the ERP (stfm-sales): its stock is synced from there.
+    if(snap.data().erpManaged===true)
+      throw new HttpsError('failed-precondition','This product\'s stock comes from the ERP. Change it in the ERP.');
     const current=Number(snap.data().stock);
     const next=current+data.delta;
     if(!Number.isSafeInteger(current)||current<0||!Number.isSafeInteger(next)||next<0)
@@ -408,6 +426,9 @@ exports.receiveStock=onCall(opt,async req=>{
   await db.runTransaction(async tx=>{
     const snap=await tx.get(productRef);
     if(!snap.exists)throw new HttpsError('not-found','Product not found.');
+    // Linked to the ERP (stfm-sales): its stock is synced from there.
+    if(snap.data().erpManaged===true)
+      throw new HttpsError('failed-precondition','This product\'s stock comes from the ERP. Change it in the ERP.');
     const current=Number(snap.data().stock), next=current+data.quantity;
     if(!Number.isSafeInteger(current)||current<0||!Number.isSafeInteger(next)||next<0||next>Number.MAX_SAFE_INTEGER)
       throw new HttpsError('failed-precondition','Received stock would create an invalid stock balance.');
@@ -440,6 +461,9 @@ exports.reconcileStockCount=onCall(opt,async req=>{
   await db.runTransaction(async tx=>{
     const snap=await tx.get(productRef);
     if(!snap.exists)throw new HttpsError('not-found','Product not found.');
+    // Linked to the ERP (stfm-sales): its stock is synced from there.
+    if(snap.data().erpManaged===true)
+      throw new HttpsError('failed-precondition','This product\'s stock comes from the ERP. Change it in the ERP.');
     const current=Number(snap.data().stock);
     if(!Number.isSafeInteger(current)||current<0)
       throw new HttpsError('failed-precondition','Current system stock is invalid.');
@@ -478,6 +502,10 @@ exports.updateOrderStatus=onCall(opt,async req=>{
     const orderSnap=await tx.get(orderRef);
     if(!orderSnap.exists)throw new HttpsError('not-found','Order not found.');
     const order=orderSnap.data();
+    // Orders sent to the ERP are prepared, delivered and cancelled there;
+    // the ERP sends their status back here.
+    if(order.erpOrderId)
+      throw new HttpsError('failed-precondition',`This order is handled in the ERP (${order.erpOrderId}). Update it there.`);
     if(!(allowed[order.status]||[]).includes(to))
       throw new HttpsError('failed-precondition','This status transition is not allowed.');
     // New orders reserve stock at checkout. Acceptance consumes that reservation
