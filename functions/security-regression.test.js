@@ -139,3 +139,21 @@ test('private price migration supports a read-only preview with migration counts
   assert.match(source,/dryRun\?'Read-only preview completed\. No documents were changed\.'/);
   assert.match(source,/if\(!dryRun&&batchHasWrites\)await batch\.commit\(\)/);
 });
+
+test('STSB auto-login: one-time, expiring tickets; staff only; switched-off accounts stay off', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const src = fs.readFileSync(path.join(__dirname, 'index.js'), 'utf8');
+  const fn = src.slice(src.indexOf('exports.redeemSsoTicket'));
+  assert.match(fn, /\/\^\[a-f0-9\]\{64\}\$\/\.test\(ticket\)/);
+  assert.match(fn, /tx\.delete\(ref\)/, 'ticket deleted when used');
+  assert.match(fn, /Number\(t\.expiresAtMs\)>Date\.now\(\)/, 'expired tickets refused');
+  assert.match(fn, /if\(d\.active!==true\)throw/, 'a switched-off account is not logged in');
+  assert.match(fn, /role:'staff',active:true,source:'stsb'/);
+  assert.doesNotMatch(fn, /role:'admin'/, 'never made an admin');
+  const rules = fs.readFileSync(path.join(__dirname, '..', 'firestore.rules'), 'utf8');
+  assert.doesNotMatch(rules, /ssoTickets|document=\*\*/, 'browsers cannot read tickets');
+  const hosting = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'firebase.json'), 'utf8')).hosting.headers[0].headers;
+  const csp = hosting.find((h) => h.key === 'Content-Security-Policy');
+  assert.match(csp.value, /frame-ancestors 'self' https:\/\/\*\.stfreshmart\.my https:\/\/stfm-sales\.web\.app/);
+  assert.ok(!hosting.some((h) => h.key === 'X-Frame-Options'), 'X-Frame-Options would block the app');
+});

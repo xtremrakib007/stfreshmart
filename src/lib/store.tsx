@@ -3,6 +3,7 @@ import {createContext,useContext,useEffect,useMemo,useState,ReactNode} from 'rea
 import {onAuthStateChanged,User} from 'firebase/auth';
 import {collection,doc,getDoc,onSnapshot,query,where} from 'firebase/firestore';
 import {auth,db} from './firebase';
+import {takeSsoTicket,redeemSso} from './sso';
 import type {Product,Role,Settings} from './types';
 const DEF:Settings={companyName:'Sairah Trading Sdn Bhd',whatsappNumber:'',lowStockThreshold:10,currency:'RM'};
 type Cart=Record<string,number>;
@@ -18,6 +19,8 @@ export function Providers({children}:{children:ReactNode}){
   const [member,setMember]=useState(false);const [mustChangePassword,setMustChange]=useState(false);
   const [memberPrices,setMemberPrices]=useState<Record<string,number>>({});
   useEffect(()=>{try{setCart(JSON.parse(localStorage.getItem('fh-cart')||'{}'))}catch{}},[]);
+  // Opened from the STSB Sales App Catalogue: log in as staff.
+  useEffect(()=>{const t=takeSsoTicket();if(t)redeemSso(t).catch(e=>console.warn('[sso]',e?.message||e))},[]);
   useEffect(()=>{try{localStorage.setItem('fh-cart',JSON.stringify(cart))}catch{}},[cart]);
   useEffect(()=>onAuthStateChanged(auth,async u=>{setUser(u);setRole('customer');setMember(false);setMustChange(false);
     if(u){const s=await getDoc(doc(db,'users',u.uid));const d=s.data();if(s.exists()&&d?.active){setRole(d.role);
