@@ -677,3 +677,39 @@ exports.saveSupplier=onCall(opt,async req=>{
   await ref.set(record,{merge:true});
   return {supplierId:ref.id,ok:true};
 });
+
+// ── STSB Sales App auto-login (Catalogue) ──
+// The STSB backend (project stfm-sales, which may already write to this
+// Firestore for the product sync) puts a one-time ticket in
+// ssoTickets/{ticket}: { stsbUid, name, email, stsbRole, expiresAtMs }.
+// Browsers can never read that collection (no rule matches it). The shop
+// page swaps the ticket for a login as shop staff: users/stsb_<uid>, made
+// on first use. A shop admin can switch that account off like any staff
+// member, and a switched-off account is not logged in again.
+exports.redeemSsoTicket=onCall(opt,async req=>{
+  const ticket=String(req.data?.ticket||'');
+  if(!/^[a-f0-9]{64}$/.test(ticket))throw new HttpsError('invalid-argument','This login link is not valid.');
+  const ref=db.doc(`ssoTickets/${ticket}`);
+  // Read and delete in one step, so a ticket works only once.
+  const t=await db.runTransaction(async tx=>{const s=await tx.get(ref);if(!s.exists)return null;tx.delete(ref);return s.data();});
+  if(!t||!(Number(t.expiresAtMs)>Date.now()))throw new HttpsError('not-found','This login link has expired. Open the catalogue again.');
+  const stsbUid=String(t.stsbUid||'').replace(/[^A-Za-z0-9_-]/g,'');
+  if(!stsbUid)throw new HttpsError('invalid-argument','This login link is not valid.');
+  const uid=('stsb_'+stsbUid).slice(0,128);
+  const name=String(t.name||'STSB staff').trim().slice(0,120)||'STSB staff';
+  const pref=db.doc(`users/${uid}`);
+  const p=await pref.get();
+  if(p.exists){
+    const d=p.data();
+    if(d.active!==true)throw new HttpsError('permission-denied','Your shop access has been switched off. Ask the shop admin.');
+    if(!['staff','admin'].includes(d.role))throw new HttpsError('permission-denied','This account is not a staff account.');
+    await pref.update({name,stsbRole:String(t.stsbRole||''),lastLoginAt:FieldValue.serverTimestamp()});
+  }else{
+    await pref.create({name,email:String(t.email||'').slice(0,200),phone:'',role:'staff',active:true,source:'stsb',stsbUid,
+      stsbRole:String(t.stsbRole||''),createdAt:FieldValue.serverTimestamp(),lastLoginAt:FieldValue.serverTimestamp()});
+  }
+  // The login itself has no email or password: it is reached only this way.
+  try{await admin.auth().getUser(uid);}
+  catch(e){if(e.code!=='auth/user-not-found')throw e;await admin.auth().createUser({uid,displayName:name});}
+  return{token:await admin.auth().createCustomToken(uid,{stsb:true})};
+});
