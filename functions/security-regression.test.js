@@ -140,7 +140,7 @@ test('private price migration supports a read-only preview with migration counts
   assert.match(source,/if\(!dryRun&&batchHasWrites\)await batch\.commit\(\)/);
 });
 
-test('STSB auto-login: one-time, expiring tickets; staff only; switched-off accounts stay off', () => {
+test('STSB auto-login: one-time, expiring tickets; catalogue or staff only; switched-off accounts stay off', () => {
   const fs = require('node:fs'), path = require('node:path');
   const src = fs.readFileSync(path.join(__dirname, 'index.js'), 'utf8');
   const fn = src.slice(src.indexOf('exports.redeemSsoTicket'));
@@ -148,7 +148,8 @@ test('STSB auto-login: one-time, expiring tickets; staff only; switched-off acco
   assert.match(fn, /tx\.delete\(ref\)/, 'ticket deleted when used');
   assert.match(fn, /Number\(t\.expiresAtMs\)>Date\.now\(\)/, 'expired tickets refused');
   assert.match(fn, /if\(d\.active!==true\)throw/, 'a switched-off account is not logged in');
-  assert.match(fn, /role:'staff',active:true,source:'stsb'/);
+  assert.match(fn, /role:ssoRole,active:true,source:'stsb'/);
+  assert.match(fn, /const ssoRole=\['admin','super_admin'\]\.includes\(stsbRole\)\?'staff':'catalogue';/, 'reps get the catalogue role');
   assert.doesNotMatch(fn, /role:'admin'/, 'never made an admin');
   const rules = fs.readFileSync(path.join(__dirname, '..', 'firestore.rules'), 'utf8');
   assert.doesNotMatch(rules, /ssoTickets|document=\*\*/, 'browsers cannot read tickets');

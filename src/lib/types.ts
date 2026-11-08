@@ -1,4 +1,4 @@
-export type Role = 'customer'|'staff'|'admin';
+export type Role = 'customer'|'staff'|'admin'|'catalogue';
 export const UNITS = ['KG','CTN','PCS','BOX','PACK'] as const;
 export const ORDER_STATUS = ['Pending','Accepted','Preparing','Ready','Out For Delivery','Delivered','Cancelled'] as const;
 export interface PriceSlab {

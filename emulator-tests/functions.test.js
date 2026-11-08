@@ -6,7 +6,8 @@ const {admin,db,auth,resetEmulators,createUser,call}=require('./helpers');
 const pickup={date:'2026-11-01',time:'10:00',collector:'Ali'};
 const customer={name:'Test Customer',phone:'0123456789',company:''};
 let requestSeq=0;
-const orderData=(items,extra={})=>({requestId:`emulator-checkout-request-${++requestSeq}`,customer,method:'SELF PICKUP',delivery:pickup,items,...extra});
+// Each guest order gets its own phone number: guests are limited to a few orders an hour per number.
+const orderData=(items,extra={})=>{const n=++requestSeq;return {requestId:`emulator-checkout-request-${n}`,customer:{...customer,phone:'01'+String(20000000+n)},method:'SELF PICKUP',delivery:pickup,items,...extra};};
 
 let adminToken,staffToken,inactiveStaffToken,inactiveAdminToken,customerToken;
 
@@ -461,5 +462,94 @@ describe('saveSupplier',()=>{
     assert.equal(errorStatus(await call('saveSupplier',{name:'Supplier',email:'not-an-email'},adminToken)),'INVALID_ARGUMENT');
     assert.equal(errorStatus(await call('saveSupplier',{supplierId:'../users',name:'Supplier'},adminToken)),'INVALID_ARGUMENT');
     assert.equal((await db.collection('suppliers').get()).size,0);
+  });
+});
+
+// ── WhatsApp login codes (the STSB backend writes loginCodes/{digits}) ──
+const crypto=require('crypto');
+const PHONE='60123456789',UID='m'+PHONE;
+async function seedCode(code,extra={}){
+  const salt='s4lt';
+  await db.doc(`loginCodes/${PHONE}`).set({digits:PHONE,salt,hash:crypto.createHash('sha256').update(`${salt}:${PHONE}:${code}`).digest('hex'),
+    expiresAtMs:Date.now()+600000,attempts:0,sentAtMs:[Date.now()],...extra});
+}
+async function seedCustomer(extra={}){
+  await auth.createUser({uid:UID,email:`${PHONE}@customer.stfreshmart.my`,password:'random-nobody-knows-1'});
+  await db.doc(`users/${UID}`).set({role:'customer',active:true,name:'Kedai A',phone:PHONE,mustChangePassword:true,...extra});
+}
+describe('verifyLoginCode',()=>{
+  test('the right code sets the password, sets up the account and logs in',async()=>{
+    await seedCustomer();await seedCode('123456');
+    const r=await call('verifyLoginCode',{phone:'012-345 6789',code:'123456',password:'my-own-pass'});
+    assert.ok(r.result&&typeof r.result.token==='string',JSON.stringify(r));
+    assert.equal((await db.doc(`users/${UID}`).get()).data().mustChangePassword,false);
+    assert.equal((await db.doc(`loginCodes/${PHONE}`).get()).exists,false,'a code works once');
+    const again=await call('verifyLoginCode',{phone:PHONE,code:'123456',password:'my-own-pass'});
+    assert.equal(errorStatus(again),'FAILED_PRECONDITION');
+    // the new password works
+    const res=await fetch(`http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake-api-key`,{
+      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:`${PHONE}@customer.stfreshmart.my`,password:'my-own-pass',returnSecureToken:true})});
+    assert.ok((await res.json()).idToken,'signs in with the new password');
+  });
+  test('wrong codes are counted and stop working after 5 tries',async()=>{
+    await seedCustomer();await seedCode('123456');
+    for(let i=0;i<5;i++)assert.equal(errorStatus(await call('verifyLoginCode',{phone:PHONE,code:'000000',password:'my-own-pass'})),'PERMISSION_DENIED');
+    assert.equal(errorStatus(await call('verifyLoginCode',{phone:PHONE,code:'123456',password:'my-own-pass'})),'FAILED_PRECONDITION','even the right code is refused now');
+    assert.equal((await db.doc(`users/${UID}`).get()).data().mustChangePassword,true);
+  });
+  test('expired codes, bad input, weak passwords and switched-off accounts are refused',async()=>{
+    await seedCustomer();await seedCode('123456',{expiresAtMs:Date.now()-1});
+    assert.equal(errorStatus(await call('verifyLoginCode',{phone:PHONE,code:'123456',password:'my-own-pass'})),'FAILED_PRECONDITION');
+    await seedCode('123456');
+    assert.equal(errorStatus(await call('verifyLoginCode',{phone:'05-254 1234',code:'123456',password:'my-own-pass'})),'INVALID_ARGUMENT','landline');
+    assert.equal(errorStatus(await call('verifyLoginCode',{phone:PHONE,code:'12345',password:'my-own-pass'})),'INVALID_ARGUMENT');
+    assert.equal(errorStatus(await call('verifyLoginCode',{phone:PHONE,code:'123456',password:'short'})),'INVALID_ARGUMENT');
+    assert.equal(errorStatus(await call('verifyLoginCode',{phone:PHONE,code:'123456',password:'0123456789'})),'INVALID_ARGUMENT','the phone number');
+    assert.equal((await db.doc(`loginCodes/${PHONE}`).get()).data().attempts,0,'input errors do not use up tries');
+    await db.doc(`users/${UID}`).update({active:false});
+    assert.equal(errorStatus(await call('verifyLoginCode',{phone:PHONE,code:'123456',password:'my-own-pass'})),'PERMISSION_DENIED');
+  });
+});
+
+describe('guest checkout limit',()=>{
+  test('a phone number gets 3 guest orders an hour; logged-in customers are not limited by it',async()=>{
+    const same=(n)=>({requestId:`limit-check-${n}-xxxxxxxx`,customer:{name:'G',phone:'0198765432',company:''},method:'SELF PICKUP',delivery:pickup,items:{RICE5:1}});
+    for(let i=1;i<=3;i++)assert.ok((await call('createOrder',same(i))).result,`order ${i}`);
+    const fourth=await call('createOrder',same(4));
+    assert.equal(errorStatus(fourth),'RESOURCE_EXHAUSTED');
+    assert.match(fourth.error.message,/Too many orders/);
+    assert.ok((await call('createOrder',same(3))).result,'a retry of an earlier order still returns it');
+    assert.ok((await call('createOrder',same(5),staffToken)).result,'logged-in orders are not guest-limited');
+  });
+});
+
+describe('STSB Catalogue auto-login and the catalogue role',()=>{
+  const ticket=async(id,stsbRole)=>{const t=crypto.randomBytes(32).toString('hex');
+    await db.doc(`ssoTickets/${t}`).set({stsbUid:id,name:'Ali',email:'ali@x.my',stsbRole,expiresAtMs:Date.now()+60000});return t;};
+  test('sales reps and sub admins become catalogue users; STSB admins become staff',async()=>{
+    const r=await call('redeemSsoTicket',{ticket:await ticket('rep1','sales_rep')});
+    assert.ok(r.result&&r.result.token);
+    assert.equal((await db.doc('users/stsb_rep1').get()).data().role,'catalogue');
+    await call('redeemSsoTicket',{ticket:await ticket('sub1','sub_admin')});
+    assert.equal((await db.doc('users/stsb_sub1').get()).data().role,'catalogue');
+    await call('redeemSsoTicket',{ticket:await ticket('boss1','admin')});
+    assert.equal((await db.doc('users/stsb_boss1').get()).data().role,'staff');
+  });
+  test('older auto-login accounts made as staff are moved to catalogue at the next login',async()=>{
+    await db.doc('users/stsb_rep2').set({role:'staff',active:true,source:'stsb',stsbUid:'rep2'});
+    await call('redeemSsoTicket',{ticket:await ticket('rep2','sales_rep')});
+    assert.equal((await db.doc('users/stsb_rep2').get()).data().role,'catalogue');
+  });
+  test('a catalogue user orders at staff prices, but cannot manage orders',async()=>{
+    const repToken=await createUser('rep3',{role:'catalogue',active:true});
+    const r=await call('createOrder',orderData({RICE5:2}),repToken);
+    assert.equal(r.result.lines[0].price,15,'staff price');
+    assert.equal(errorStatus(await call('createOrder',orderData({HIDDEN:1}),repToken)),'FAILED_PRECONDITION','only active products');
+    assert.equal(errorStatus(await call('updateOrderStatus',{orderId:r.result.orderId,to:'Accepted'},repToken)),'PERMISSION_DENIED');
+  });
+  test('a shop admin can switch a catalogue account off, and it is not logged in again',async()=>{
+    await call('redeemSsoTicket',{ticket:await ticket('rep4','sales_rep')});
+    assert.ok((await call('setStaffActive',{uid:'stsb_rep4',active:false},adminToken)).result);
+    assert.equal(errorStatus(await call('redeemSsoTicket',{ticket:await ticket('rep4','sales_rep')})),'PERMISSION_DENIED');
   });
 });
