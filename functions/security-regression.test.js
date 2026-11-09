@@ -158,3 +158,13 @@ test('STSB auto-login: one-time, expiring tickets; catalogue or staff only; swit
   assert.match(csp.value, /frame-ancestors 'self' https:\/\/\*\.stfreshmart\.my https:\/\/stfm-sales\.web\.app/);
   assert.ok(!hosting.some((h) => h.key === 'X-Frame-Options'), 'X-Frame-Options would block the app');
 });
+
+test('My account shows only the STSB customer portal, only to set-up customers; catalogue users get no admin link', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const store = fs.readFileSync(path.join(__dirname, '..', 'src/lib/store.tsx'), 'utf8');
+  assert.match(store, /const PORTAL_RE=\/\^https:\\\/\\\/\(sales\\\.stfreshmart\\\.my\|stfm-sales\\\.web\\\.app\)\\\/customer\\\?t=\[a-f0-9\]\{32\}\$\/;/);
+  assert.match(store, /d\.role==='customer'&&d\.mustChangePassword!==true&&PORTAL_RE\.test/);
+  const nav = fs.readFileSync(path.join(__dirname, '..', 'src/app/nav.tsx'), 'utf8');
+  assert.match(nav, /\(role==='admin'\|\|role==='staff'\)&&<Link href="\/admin"/);
+  assert.match(nav, /member&&portalUrl&&<Link href="\/account"/);
+});
