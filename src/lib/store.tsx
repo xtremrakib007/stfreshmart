@@ -7,8 +7,10 @@ import {takeSsoTicket,redeemSso} from './sso';
 import type {Product,Role,Settings} from './types';
 const DEF:Settings={companyName:'Sairah Trading Sdn Bhd',whatsappNumber:'',lowStockThreshold:10,currency:'RM'};
 type Cart=Record<string,number>;
-interface Ctx{user:User|null;role:Role;member:boolean;mustChangePassword:boolean;products:Product[];settings:Settings;cart:Cart;price:(p:Product,qty?:number)=>number;
+interface Ctx{user:User|null;role:Role;member:boolean;mustChangePassword:boolean;portalUrl:string;products:Product[];settings:Settings;cart:Cart;price:(p:Product,qty?:number)=>number;
   stockState:(p:Product)=>'In Stock'|'Low Stock'|'Out Of Stock';setQty:(id:string,q:number)=>void;clear:()=>void;count:number;}
+// Only the STSB customer portal may be shown (the link is written by the ERP link).
+const PORTAL_RE=/^https:\/\/(sales\.stfreshmart\.my|stfm-sales\.web\.app)\/customer\?t=[a-f0-9]{32}$/;
 const C=createContext<Ctx>(null as any);
 export const useStore=()=>useContext(C);
 export function Providers({children}:{children:ReactNode}){
@@ -17,14 +19,17 @@ export function Providers({children}:{children:ReactNode}){
   const [settings,setSettings]=useState<Settings>(DEF);const [cart,setCart]=useState<Cart>({});
   // Registered customers (accounts made from ERP outlets) see member prices.
   const [member,setMember]=useState(false);const [mustChangePassword,setMustChange]=useState(false);
+  // The customer's own portal in the STSB system (orders, deliveries, invoices, balance).
+  const [portalUrl,setPortalUrl]=useState('');
   const [memberPrices,setMemberPrices]=useState<Record<string,number>>({});
   useEffect(()=>{try{setCart(JSON.parse(localStorage.getItem('fh-cart')||'{}'))}catch{}},[]);
   // Opened from the STSB Sales App Catalogue: log in as staff.
   useEffect(()=>{const t=takeSsoTicket();if(t)redeemSso(t).catch(e=>console.warn('[sso]',e?.message||e))},[]);
   useEffect(()=>{try{localStorage.setItem('fh-cart',JSON.stringify(cart))}catch{}},[cart]);
-  useEffect(()=>onAuthStateChanged(auth,async u=>{setUser(u);setRole('customer');setMember(false);setMustChange(false);
+  useEffect(()=>onAuthStateChanged(auth,async u=>{setUser(u);setRole('customer');setMember(false);setMustChange(false);setPortalUrl('');
     if(u){const s=await getDoc(doc(db,'users',u.uid));const d=s.data();if(s.exists()&&d?.active){setRole(d.role);
-      setMember(d.role==='customer');setMustChange(d.role==='customer'&&d.mustChangePassword===true)}}}),[]);
+      setMember(d.role==='customer');setMustChange(d.role==='customer'&&d.mustChangePassword===true);
+      setPortalUrl(d.role==='customer'&&d.mustChangePassword!==true&&PORTAL_RE.test(String(d.portalUrl||''))?d.portalUrl:'')}}}),[]);
   useEffect(()=>{if(!member){setMemberPrices({});return}
     return onSnapshot(collection(db,'memberPrices'),s=>{const m:Record<string,number>={};s.docs.forEach(d=>m[d.id]=d.data().price);setMemberPrices(m)})},[member]);
   useEffect(()=>onSnapshot(role==='admin'?collection(db,'products'):query(collection(db,'products'),where('status','==','active')),s=>setProducts(s.docs.map(d=>{
@@ -39,7 +44,7 @@ export function Providers({children}:{children:ReactNode}){
   useEffect(()=>onSnapshot(doc(db,'settings','main'),s=>s.exists()&&setSettings({...DEF,...s.data()} as Settings)),[]);
   useEffect(()=>{if(role==='customer'){setStaff({});return}
     return onSnapshot(collection(db,'staffPrices'),s=>{const m:Record<string,number>={};s.docs.forEach(d=>m[d.id]=d.data().price);setStaff(m)})},[role]);
-  const v=useMemo<Ctx>(()=>({user,role,member,mustChangePassword,products,settings,cart,
+  const v=useMemo<Ctx>(()=>({user,role,member,mustChangePassword,portalUrl,products,settings,cart,
     price:(p,q)=>{
       if(role!=='customer'&&staff[p.id]!=null) return staff[p.id];
       const quantity = q ?? (cart[p.id] || 1);
@@ -55,6 +60,6 @@ export function Providers({children}:{children:ReactNode}){
     },
     stockState:p=>p.stock<=0?'Out Of Stock':p.stock<=settings.lowStockThreshold?'Low Stock':'In Stock',
     setQty:(id,q)=>setCart(c=>{const n={...c};if(q<=0)delete n[id];else n[id]=q;return n}),
-    clear:()=>setCart({}),count:Object.keys(cart).length}),[user,role,member,mustChangePassword,products,settings,cart,staff,memberPrices]);
+    clear:()=>setCart({}),count:Object.keys(cart).length}),[user,role,member,mustChangePassword,portalUrl,products,settings,cart,staff,memberPrices]);
   return <C.Provider value={v}>{children}</C.Provider>;
 }

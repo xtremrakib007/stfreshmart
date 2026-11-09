@@ -140,7 +140,7 @@ test('private price migration supports a read-only preview with migration counts
   assert.match(source,/if\(!dryRun&&batchHasWrites\)await batch\.commit\(\)/);
 });
 
-test('STSB auto-login: one-time, expiring tickets; staff only; switched-off accounts stay off', () => {
+test('STSB auto-login: one-time, expiring tickets; catalogue or staff only; switched-off accounts stay off', () => {
   const fs = require('node:fs'), path = require('node:path');
   const src = fs.readFileSync(path.join(__dirname, 'index.js'), 'utf8');
   const fn = src.slice(src.indexOf('exports.redeemSsoTicket'));
@@ -148,7 +148,8 @@ test('STSB auto-login: one-time, expiring tickets; staff only; switched-off acco
   assert.match(fn, /tx\.delete\(ref\)/, 'ticket deleted when used');
   assert.match(fn, /Number\(t\.expiresAtMs\)>Date\.now\(\)/, 'expired tickets refused');
   assert.match(fn, /if\(d\.active!==true\)throw/, 'a switched-off account is not logged in');
-  assert.match(fn, /role:'staff',active:true,source:'stsb'/);
+  assert.match(fn, /role:ssoRole,active:true,source:'stsb'/);
+  assert.match(fn, /const ssoRole=\['admin','super_admin'\]\.includes\(stsbRole\)\?'staff':'catalogue';/, 'reps get the catalogue role');
   assert.doesNotMatch(fn, /role:'admin'/, 'never made an admin');
   const rules = fs.readFileSync(path.join(__dirname, '..', 'firestore.rules'), 'utf8');
   assert.doesNotMatch(rules, /ssoTickets|document=\*\*/, 'browsers cannot read tickets');
@@ -156,4 +157,14 @@ test('STSB auto-login: one-time, expiring tickets; staff only; switched-off acco
   const csp = hosting.find((h) => h.key === 'Content-Security-Policy');
   assert.match(csp.value, /frame-ancestors 'self' https:\/\/\*\.stfreshmart\.my https:\/\/stfm-sales\.web\.app/);
   assert.ok(!hosting.some((h) => h.key === 'X-Frame-Options'), 'X-Frame-Options would block the app');
+});
+
+test('My account shows only the STSB customer portal, only to set-up customers; catalogue users get no admin link', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const store = fs.readFileSync(path.join(__dirname, '..', 'src/lib/store.tsx'), 'utf8');
+  assert.match(store, /const PORTAL_RE=\/\^https:\\\/\\\/\(sales\\\.stfreshmart\\\.my\|stfm-sales\\\.web\\\.app\)\\\/customer\\\?t=\[a-f0-9\]\{32\}\$\/;/);
+  assert.match(store, /d\.role==='customer'&&d\.mustChangePassword!==true&&PORTAL_RE\.test/);
+  const nav = fs.readFileSync(path.join(__dirname, '..', 'src/app/nav.tsx'), 'utf8');
+  assert.match(nav, /\(role==='admin'\|\|role==='staff'\)&&<Link href="\/admin"/);
+  assert.match(nav, /member&&portalUrl&&<Link href="\/account"/);
 });

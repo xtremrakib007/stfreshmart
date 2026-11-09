@@ -116,6 +116,33 @@ describe('users',()=>{
     await assertFails(setDoc(doc(customer(),'users/customer'),{role:'admin',active:true}));
     await assertFails(setDoc(doc(as('admin'),'users/someone'),{role:'staff',active:true}));
   });
+  test('a customer cannot mark their own account set up; login codes are never readable',async()=>{
+    await env.withSecurityRulesDisabled(async ctx=>{
+      await setDoc(doc(ctx.firestore(),'users/m60123456789'),{role:'customer',active:true,mustChangePassword:true});
+      await setDoc(doc(ctx.firestore(),'loginCodes/60123456789'),{hash:'h',salt:'s'});
+    });
+    const cust=env.authenticatedContext('m60123456789').firestore();
+    await assertFails(updateDoc(doc(cust,'users/m60123456789'),{mustChangePassword:false}));
+    await assertFails(getDoc(doc(cust,'loginCodes/60123456789')));
+    await assertFails(getDoc(doc(as('admin'),'loginCodes/60123456789')));
+    await assertFails(getDoc(doc(guest(),'loginCodes/60123456789')));
+  });
+});
+
+describe('catalogue role (Sales App reps)',()=>{
+  test('reads staff prices; cannot read orders, stock history, suppliers or private prices',async()=>{
+    await env.withSecurityRulesDisabled(async ctx=>{
+      const d=ctx.firestore();
+      await setDoc(doc(d,'users/rep'),{role:'catalogue',active:true});
+    });
+    const rep=as('rep');
+    await assertSucceeds(getDoc(doc(rep,'staffPrices/ACTIVE1')));
+    await assertFails(getDoc(doc(rep,'orders/order1')));
+    await assertFails(getDoc(doc(rep,'inventoryHistory/h1')));
+    await assertFails(getDoc(doc(rep,'productPrivate/ACTIVE1')));
+    await assertFails(getDoc(doc(rep,'suppliers/s1')));
+    await assertFails(getDoc(doc(rep,'products/HIDDEN1')),'inactive products stay hidden');
+  });
 });
 
 describe('orders',()=>{

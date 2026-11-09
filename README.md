@@ -21,6 +21,9 @@
 - Order status transitions, stock reservation/release, and inventory movement history are handled by trusted server-side Functions; direct client order mutations are denied.
 - Product create/update/delete operations are admin-only. Inventory history is written by trusted functions, not directly by clients.
 - Staff accounts are created by Cloud Functions, never from the browser.
+- Customer accounts (made by the STSB ERP link from each outlet's mobile number) have no password anyone knows. A customer sets their own with a 6-digit code sent on WhatsApp: the STSB backend (`/api/shop-login-code` on stfm-sales) checks the number, stores a salted hash in `loginCodes/{digits}` (unreadable by browsers) and queues the message; `verifyLoginCode` here checks it (10 minutes, 5 tries), sets the password and logs the customer in. There is no shared first password.
+- Guest (not logged-in) checkouts are limited to 3 an hour per phone number and 6 an hour per connection (`checkoutLimits`, server-only).
+- Sales App reps who arrive through the STSB Catalogue get the `catalogue` role: they browse and order at staff prices, but cannot read other customers' orders, stock history or suppliers, or change order status. STSB admins get `staff`.
 - Product image uploads are limited to active admins and files under 5 MB.
 - Staff order workflow transitions are validated server-side; direct client order creation and updates are denied.
 

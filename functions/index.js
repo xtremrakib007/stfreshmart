@@ -56,7 +56,7 @@ exports.setStaffActive=onCall(opt,async req=>{await guard(req);
   let previousActive;
   await db.runTransaction(async tx=>{
     const target=await tx.get(userRef);
-    if(!target.exists||!['staff','admin'].includes(target.data().role))
+    if(!target.exists||!['staff','admin','catalogue'].includes(target.data().role))
       throw new HttpsError('not-found','Staff account not found.');
     previousActive=target.data().active===true;
     if(!active&&target.data().role==='admin'&&previousActive){
@@ -101,6 +101,28 @@ exports.resetStaffPassword=onCall(opt,async req=>{await guard(req);
   try{return {link:await admin.auth().generatePasswordResetLink(user.email)};}
   catch(e){console.error('Staff password reset link generation failed.',e);throw new HttpsError('internal','Could not generate a password reset link.');}
 });
+// Guest checkout limits: GUEST_ORDERS_PER_HOUR per phone number and
+// GUEST_ORDERS_PER_IP per connection (hashed; the address is not kept).
+const GUEST_ORDERS_PER_HOUR=3,GUEST_ORDERS_PER_IP=6;
+async function guestCheckoutLimit(phone,raw){
+  const now=Date.now(),hour=3600e3;
+  const digits=String(phone||'').replace(/\D/g,'').replace(/^0/,'60')||'none';
+  const ip=String((raw&&(raw.headers&&raw.headers['x-forwarded-for']||raw.ip))||'').split(',')[0].trim()||'unknown';
+  const keys=[['phone_'+digits.slice(0,20),GUEST_ORDERS_PER_HOUR]];
+  // Requests always come from the internet; loopback is only the local test emulator.
+  if(!['unknown','127.0.0.1','::1','::ffff:127.0.0.1'].includes(ip))
+    keys.push(['ip_'+crypto.createHash('sha256').update(ip).digest('hex').slice(0,32),GUEST_ORDERS_PER_IP]);
+  await db.runTransaction(async tx=>{
+    const refs=keys.map(([k])=>db.doc(`checkoutLimits/${k}`));
+    const snaps=await Promise.all(refs.map(r=>tx.get(r)));
+    const recent=snaps.map(s=>(s.exists&&Array.isArray(s.data().at)?s.data().at:[]).filter(t=>now-t<hour));
+    keys.forEach(([,max],i)=>{
+      if(recent[i].length>=max)throw new HttpsError('resource-exhausted','Too many orders from this phone or connection in the last hour. Please try again later, log in, or call the shop.');
+    });
+    refs.forEach((r,i)=>tx.set(r,{at:[...recent[i],now],updatedAt:FieldValue.serverTimestamp()}));
+  });
+}
+
 // All customer order prices are recalculated here. The browser submits only product IDs and quantities.
 // Enforcement is explicitly opt-in until the production web app is attested and verified.
 const checkoutAppCheckEnforced=process.env.ENFORCE_CHECKOUT_APP_CHECK==='true';
@@ -170,20 +192,26 @@ exports.createOrder=onCall({...opt, enforceAppCheck:checkoutAppCheckEnforced},as
     return {orderId:saved.orderId,lines:existing.items,total:existing.total,currency:existing.currency||'RM',message:existing.message};
   }
 
+  // Guests (not logged in) are limited, so a script cannot fill the shop and
+  // the ERP with fake orders that hold stock: per phone number and per
+  // connection, a few orders an hour. Retries of one order are not counted
+  // (they returned above).
+  if(!req.auth)await guestCheckoutLimit(normalizedCustomer.phone,req.rawRequest);
+
   let role='customer';
   // Registered (logged-in) customers pay the member price when it is lower.
   let memberUid=null;
   if(req.auth){
     const userSnap=await db.doc(`users/${req.auth.uid}`).get();
     const u=userSnap.exists?userSnap.data():null;
-    if(u&&u.active===true&&['staff','admin'].includes(u.role))
+    if(u&&u.active===true&&['staff','admin','catalogue'].includes(u.role))
       role=u.role;
     else if(u&&u.active===true&&u.role==='customer'){
-      // Accounts made from ERP outlets start on a shared first password
-      // (ST1234); their orders are charged to the outlet, so nothing can be
-      // ordered on that account until the customer has set their own.
+      // Accounts made from ERP outlets are charged to the outlet: nothing can
+      // be ordered until the customer has set their own password with a
+      // WhatsApp login code (verifyLoginCode).
       if(u.mustChangePassword===true)
-        throw new HttpsError('failed-precondition','Set your own password first: open Log in and choose a new password.');
+        throw new HttpsError('failed-precondition','Set your own password first: open Log in → “First time or forgot password”.');
       memberUid=req.auth.uid;
     }
   }
@@ -196,7 +224,7 @@ exports.createOrder=onCall({...opt, enforceAppCheck:checkoutAppCheckEnforced},as
     const productSnap=await db.doc(`products/${String(sku).toUpperCase()}`).get();
     if(!productSnap.exists)throw new HttpsError('failed-precondition',`Product ${sku} is unavailable.`);
     const p=productSnap.data();
-    if(role==='customer'&&p.status!=='active')
+    if((role==='customer'||role==='catalogue')&&p.status!=='active')
       throw new HttpsError('failed-precondition',`Product ${sku} is unavailable.`);
     const stock=Number(p.stock);
     if(!Number.isFinite(stock)||stock<qty)
@@ -275,7 +303,7 @@ exports.createOrder=onCall({...opt, enforceAppCheck:checkoutAppCheckEnforced},as
       const productSnap=reservationSnaps[i],line=lines[i];
       if(!productSnap.exists)throw new HttpsError('failed-precondition',`Product ${line.sku} is unavailable.`);
       const current=productSnap.data(),stock=Number(current.stock);
-      if(role==='customer'&&current.status!=='active')
+      if((role==='customer'||role==='catalogue')&&current.status!=='active')
         throw new HttpsError('failed-precondition',`Product ${line.sku} is unavailable.`);
       if(!Number.isSafeInteger(stock)||stock<0||stock<line.qty)
         throw new HttpsError('failed-precondition',`Insufficient stock for ${current.name||line.sku}.`);
@@ -697,19 +725,78 @@ exports.redeemSsoTicket=onCall(opt,async req=>{
   if(!stsbUid)throw new HttpsError('invalid-argument','This login link is not valid.');
   const uid=('stsb_'+stsbUid).slice(0,128);
   const name=String(t.name||'STSB staff').trim().slice(0,120)||'STSB staff';
+  const stsbRole=String(t.stsbRole||'');
+  // Sales reps and sub admins browse and order (staff prices) as 'catalogue':
+  // they cannot read other customers' orders or change order status. STSB
+  // admins are shop staff. A shop admin can still raise anyone by hand.
+  const ssoRole=['admin','super_admin'].includes(stsbRole)?'staff':'catalogue';
   const pref=db.doc(`users/${uid}`);
   const p=await pref.get();
   if(p.exists){
     const d=p.data();
     if(d.active!==true)throw new HttpsError('permission-denied','Your shop access has been switched off. Ask the shop admin.');
-    if(!['staff','admin'].includes(d.role))throw new HttpsError('permission-denied','This account is not a staff account.');
-    await pref.update({name,stsbRole:String(t.stsbRole||''),lastLoginAt:FieldValue.serverTimestamp()});
+    if(!['staff','admin','catalogue'].includes(d.role))throw new HttpsError('permission-denied','This account is not a staff account.');
+    // Accounts made before the catalogue role were all 'staff': bring them in
+    // line with the person's STSB role at each login (a shop admin stays admin).
+    const role=d.role==='admin'?'admin':ssoRole;
+    await pref.update({name,stsbRole,role,lastLoginAt:FieldValue.serverTimestamp()});
   }else{
-    await pref.create({name,email:String(t.email||'').slice(0,200),phone:'',role:'staff',active:true,source:'stsb',stsbUid,
-      stsbRole:String(t.stsbRole||''),createdAt:FieldValue.serverTimestamp(),lastLoginAt:FieldValue.serverTimestamp()});
+    await pref.create({name,email:String(t.email||'').slice(0,200),phone:'',role:ssoRole,active:true,source:'stsb',stsbUid,
+      stsbRole,createdAt:FieldValue.serverTimestamp(),lastLoginAt:FieldValue.serverTimestamp()});
   }
   // The login itself has no email or password: it is reached only this way.
   try{await admin.auth().getUser(uid);}
   catch(e){if(e.code!=='auth/user-not-found')throw e;await admin.auth().createUser({uid,displayName:name});}
   return{token:await admin.auth().createCustomToken(uid,{stsb:true})};
+});
+
+// ── Customer login codes by WhatsApp ──
+// Customer accounts (made by the ERP link from each outlet's mobile number)
+// have no password anybody knows. On the login page the customer asks for a
+// code: the STSB backend (project stfm-sales) checks the number, stores a
+// salted hash of a 6-digit code in loginCodes/{digits} (no rule matches it,
+// so browsers can never read it) and sends the code on WhatsApp. Here the
+// code is checked, the customer's own password is set, and they are logged
+// in. A code works for 10 minutes and for 5 tries; each try is counted.
+const LOGIN_CODE_TRIES=5;
+const normalizePhone=phone=>{
+  let d=String(phone||'').replace(/\D/g,'');
+  if(d.startsWith('0'))d='6'+d;
+  else if(d.startsWith('1'))d='60'+d;
+  return /^601\d{8,9}$/.test(d)?d:'';
+};
+const hashLoginCode=(salt,digits,code)=>crypto.createHash('sha256').update(`${salt}:${digits}:${code}`).digest('hex');
+exports.verifyLoginCode=onCall(opt,async req=>{
+  const digits=normalizePhone(req.data?.phone);
+  const code=String(req.data?.code||'').trim();
+  const password=req.data?.password;
+  if(!digits)throw new HttpsError('invalid-argument','Enter your shop\'s mobile number.');
+  if(!/^\d{6}$/.test(code))throw new HttpsError('invalid-argument','Enter the 6-digit code from WhatsApp.');
+  if(typeof password!=='string'||password.length<8||password.length>128)
+    throw new HttpsError('invalid-argument','Choose a password of at least 8 characters.');
+  if(normalizePhone(password)===digits||password.replace(/\D/g,'')===digits||/^(.)\1+$/.test(password))
+    throw new HttpsError('invalid-argument','Choose a password that is not your phone number or one repeated character.');
+  const ref=db.doc(`loginCodes/${digits}`);
+  const ok=await db.runTransaction(async tx=>{
+    const s=await tx.get(ref);
+    if(!s.exists)return 'none';
+    const c=s.data();
+    if(!(Number(c.expiresAtMs)>Date.now())||Number(c.attempts||0)>=LOGIN_CODE_TRIES)return 'none';
+    const want=Buffer.from(String(c.hash||''),'hex'),got=Buffer.from(hashLoginCode(c.salt,digits,code),'hex');
+    if(want.length!==got.length||!crypto.timingSafeEqual(want,got)){
+      tx.update(ref,{attempts:FieldValue.increment(1)});
+      return 'wrong';
+    }
+    tx.delete(ref); // a code works once
+    return 'ok';
+  });
+  if(ok==='none')throw new HttpsError('failed-precondition','This code has expired or was used up. Ask for a new code.');
+  if(ok==='wrong')throw new HttpsError('permission-denied','That code is not right. Check the WhatsApp message and try again.');
+  const uid='m'+digits;
+  const prof=await db.doc(`users/${uid}`).get();
+  if(!prof.exists||prof.data().role!=='customer'||prof.data().active!==true)
+    throw new HttpsError('permission-denied','This number has no active shop account. Please contact the shop.');
+  await admin.auth().updateUser(uid,{password});
+  await prof.ref.update({mustChangePassword:false,passwordSetAt:FieldValue.serverTimestamp()});
+  return {token:await admin.auth().createCustomToken(uid)};
 });

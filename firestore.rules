@@ -15,6 +15,11 @@ service cloud.firestore {
     function isAdmin() {
       return signed() && me().role == 'admin';
     }
+    // Sales App reps (auto-login from the STSB Catalogue): browse and order at
+    // staff prices; no access to other customers' orders or the back office.
+    function isCatalogue() {
+      return signed() && me().role == 'catalogue';
+    }
     function validCustomerOrder() {
       return request.resource.data.keys().hasOnly([
           'customer', 'method', 'delivery', 'items', 'total', 'status',
@@ -72,18 +77,16 @@ service cloud.firestore {
       allow write: if false;
     }
     match /staffPrices/{id} {
-      allow read: if isStaff();
+      allow read: if isStaff() || isCatalogue();
       allow write: if isAdmin();
     }
     match /users/{uid} {
       allow read: if request.auth != null
         && (request.auth.uid == uid || isAdmin());
-      // Only after setting their own password can customers clear the
-      // first-login flag; everything else is written by trusted functions.
-      allow update: if request.auth != null && request.auth.uid == uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mustChangePassword'])
-        && request.resource.data.mustChangePassword == false;
-      allow create, delete: if false;
+      // Written only by trusted functions. A customer's account is set up
+      // (mustChangePassword cleared) by verifyLoginCode, after a WhatsApp
+      // login code proves they hold the outlet's phone.
+      allow create, update, delete: if false;
     }
     match /orders/{id} {
       // Guest checkout is intentionally supported. Validate the shape here;
