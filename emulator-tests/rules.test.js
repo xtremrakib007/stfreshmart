@@ -68,6 +68,13 @@ describe('products',()=>{
     await assertFails(updateDoc(doc(customer(),'products/ACTIVE1'),{retailPrice:0}));
     await assertFails(deleteDoc(doc(as('staff'),'products/ACTIVE1')));
   });
+  test('the Excel import shape: no stock or cost fields on products, costs in productPrivate',async()=>{
+    // Existing product, merged without stock: allowed.
+    await assertSucceeds(setDoc(doc(as('admin'),'products/ACTIVE1'),{name:'Active',retailPrice:12,promoPrice:0,priceSlabs:[]},{merge:true}));
+    // The old import sent cost fields on the product: refused.
+    await assertFails(setDoc(doc(as('admin'),'products/ACTIVE1'),{purchasePrice:4},{merge:true}));
+    await assertSucceeds(setDoc(doc(as('admin'),'productPrivate/ACTIVE1'),{purchasePrice:4,minPricePcs:5},{merge:true}));
+  });
   test('private cost fields cannot be stored on product documents',async()=>{
     for(const key of ['purchasePrice','minPricePcs','minPriceCtn','staffPrice']){
       await assertFails(setDoc(doc(as('admin'),'products/NEW1'),{name:'New',status:'active',[key]:1}));
