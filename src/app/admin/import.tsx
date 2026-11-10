@@ -206,17 +206,38 @@ export function ImportTab(){
     setRows(out);setErrs(e);
   }
 
+  // Cost and minimum prices are admin-only (productPrivate); staff prices
+  // live in staffPrices. Stock is never written here (Inventory tab or ERP).
+  // Products linked to the ERP keep the ERP's name, price, photo and stock:
+  // only the shop's own promo price, slabs, staff price and costs change.
+  function erpLinked(sku:string){
+    const ex=products.find(prod=>prod.sku.toUpperCase()===sku.toUpperCase()||prod.id.toUpperCase()===sku.toUpperCase());
+    return !!ex?.erpManaged;
+  }
   async function commit(){
     setBusy(true);setMsg('');
-    try{for(let i=0;i<rows.length;i+=200){const b=writeBatch(db);
-      rows.slice(i,i+200).forEach(r=>{const {staffPrice,isNew,imageUrl,hasPreservedPhoto,...p}=r;
+    let erpCount=0;
+    try{for(let i=0;i<rows.length;i+=150){const b=writeBatch(db);
+      rows.slice(i,i+150).forEach(r=>{
+        const {staffPrice,isNew,imageUrl,hasPreservedPhoto,stock,purchasePrice,minPricePcs,minPriceCtn,...p}=r;
         const existingProd=products.find(prod=>prod.sku.toUpperCase()===r.sku.toUpperCase()||prod.id.toUpperCase()===r.sku.toUpperCase());
+        const priv:any={};
+        if(purchasePrice)priv.purchasePrice=purchasePrice;
+        if(minPricePcs)priv.minPricePcs=minPricePcs;
+        if(minPriceCtn)priv.minPriceCtn=minPriceCtn;
+        if(Object.keys(priv).length)b.set(doc(db,'productPrivate',r.sku),priv,{merge:true});
+        b.set(doc(db,'staffPrices',r.sku),{price:staffPrice});
+        if(existingProd?.erpManaged){
+          erpCount++;
+          b.set(doc(db,'products',existingProd.id),{promoPrice:p.promoPrice||0,priceSlabs:p.priceSlabs||[]},{merge:true});
+          return;
+        }
         const data:any = {
           ...p,
-          stock: existingProd?.stock ?? 0,
           description: p.description || existingProd?.description || '',
           status: existingProd?.status || 'active'
         };
+        if(!existingProd)data.stock=0;
         // NEVER overwrite existing product photos with empty string
         const finalPhoto = imageUrl || existingProd?.imageUrl || '';
         if(finalPhoto){
@@ -224,11 +245,10 @@ export function ImportTab(){
         } else if(isNew){
           data.imageUrl = '';
         }
-        b.set(doc(db,'products',r.sku),data,{merge:true});
-        b.set(doc(db,'staffPrices',r.sku),{price:staffPrice});
+        b.set(doc(db,'products',existingProd?.id||r.sku),data,{merge:true});
       });
       await b.commit();}
-      setMsg(`Success! Imported ${rows.length} products into catalog. Existing photos were safely preserved.`);setRows([]);
+      setMsg(`Success! Imported ${rows.length} products. Existing photos and stock were kept.`+(erpCount?` ${erpCount} are linked to the ERP: their name, price, photo and stock come from the ERP, so only promo prices, slabs, staff prices and costs were updated.`:''));setRows([]);
     }catch(err:any){setMsg(`Import failed: ${err?.message||'Check connection and permissions.'}`)}setBusy(false);
   }
 
@@ -311,7 +331,7 @@ export function ImportTab(){
             </thead>
             <tbody>
               {rows.slice(0,100).map(r=><tr key={r.sku} className="border-b border-line hover:bg-frost/40">
-                <td className="p-2 font-medium">{r.isNew?'New':'Update'}</td>
+                <td className="p-2 font-medium">{r.isNew?'New':erpLinked(r.sku)?<span title="Linked to the ERP: only promo, slabs, staff price and costs are imported">ERP</span>:'Update'}</td>
                 <td className="p-2 font-mono">{r.sku}</td>
                 <td className="p-2 font-medium">{r.name}</td>
                 <td className="p-2"><span className="rounded bg-frost px-1.5 py-0.5 font-medium border border-line text-ink">{r.category}</span></td>
