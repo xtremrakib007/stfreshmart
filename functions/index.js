@@ -341,8 +341,19 @@ exports.createOrder=onCall({...opt, enforceAppCheck:checkoutAppCheckEnforced},as
     tx.create(requestRef,{fingerprint,orderId:ref.id,createdAt:FieldValue.serverTimestamp()});
     return {orderId:ref.id,lines,total,currency,message};
   });
+  await pingErp();
   return result;
 });
+
+// Tells the STSB ERP (project stfm-sales) a new order is waiting, so it is
+// imported in seconds instead of on the ERP's 2-minute pull. Best effort:
+// a failed or slow ping never fails the checkout (the pull still runs).
+const ERP_ORDER_PING_URL=process.env.STSB_ORDER_PING_URL||'https://stfm-sales.web.app/api/shop-order-ping';
+async function pingErp(){
+  if(!ERP_ORDER_PING_URL||process.env.FUNCTIONS_EMULATOR==='true')return;
+  try{await fetch(ERP_ORDER_PING_URL,{method:'POST',signal:AbortSignal.timeout(3000)});}
+  catch(e){console.warn('[erp ping]',e.message);}
+}
 
 
 // Admin-only migration preview and execution for legacy private product pricing.
