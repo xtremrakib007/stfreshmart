@@ -1,6 +1,6 @@
 'use client';
 import {useState} from 'react';
-import {doc,writeBatch,updateDoc} from 'firebase/firestore';
+import {doc,writeBatch,updateDoc,deleteField} from 'firebase/firestore';
 import {ref,uploadBytes,getDownloadURL,listAll} from 'firebase/storage';
 import {db,storage} from '@/lib/firebase';
 import {useStore} from '@/lib/store';
@@ -217,22 +217,31 @@ export function ImportTab(){
   async function commit(){
     setBusy(true);setMsg('');
     let erpCount=0;
-    try{for(let i=0;i<rows.length;i+=150){const b=writeBatch(db);
-      rows.slice(i,i+150).forEach(r=>{
+    const failed:string[]=[];
+    const addRow=(b:ReturnType<typeof writeBatch>,r:any)=>{
         const {staffPrice,isNew,imageUrl,hasPreservedPhoto,stock,purchasePrice,minPricePcs,minPriceCtn,...p}=r;
         const existingProd=products.find(prod=>prod.sku.toUpperCase()===r.sku.toUpperCase()||prod.id.toUpperCase()===r.sku.toUpperCase());
+        const ex:any=existingProd||{};
         const priv:any={};
+        // Older product records may still hold these fields on the public
+        // product; the rules refuse any save until they are moved out.
+        const cleanup:any={};
+        for(const k of ['purchasePrice','minPricePcs','minPriceCtn']){
+          if(ex[k]!==undefined){cleanup[k]=deleteField();if(Number(ex[k])>0)priv[k]=Number(ex[k]);}
+        }
+        if(ex.staffPrice!==undefined)cleanup.staffPrice=deleteField();
         if(purchasePrice)priv.purchasePrice=purchasePrice;
         if(minPricePcs)priv.minPricePcs=minPricePcs;
         if(minPriceCtn)priv.minPriceCtn=minPriceCtn;
-        if(Object.keys(priv).length)b.set(doc(db,'productPrivate',r.sku),priv,{merge:true});
-        b.set(doc(db,'staffPrices',r.sku),{price:staffPrice});
+        const privId=existingProd?.id||r.sku;
+        if(Object.keys(priv).length)b.set(doc(db,'productPrivate',privId),priv,{merge:true});
+        b.set(doc(db,'staffPrices',privId),{price:staffPrice});
         if(existingProd?.erpManaged){
-          erpCount++;
-          b.set(doc(db,'products',existingProd.id),{promoPrice:p.promoPrice||0,priceSlabs:p.priceSlabs||[]},{merge:true});
+          b.set(doc(db,'products',existingProd.id),{promoPrice:p.promoPrice||0,priceSlabs:p.priceSlabs||[],...cleanup},{merge:true});
           return;
         }
         const data:any = {
+          ...cleanup,
           ...p,
           description: p.description || existingProd?.description || '',
           status: existingProd?.status || 'active'
@@ -246,8 +255,20 @@ export function ImportTab(){
           data.imageUrl = '';
         }
         b.set(doc(db,'products',existingProd?.id||r.sku),data,{merge:true});
-      });
-      await b.commit();}
+    };
+    try{for(let i=0;i<rows.length;i+=150){
+      const chunk=rows.slice(i,i+150);
+      const b=writeBatch(db);chunk.forEach(r=>addRow(b,r));
+      try{await b.commit();}
+      catch{
+        // Save the rows one by one so one bad row does not stop the rest.
+        for(const r of chunk){const one=writeBatch(db);addRow(one,r);await one.commit().catch(()=>failed.push(r.sku));}
+      }}
+      erpCount=rows.filter(r=>erpLinked(r.sku)&&!failed.includes(r.sku)).length;
+      if(failed.length){
+        setMsg(`Imported ${rows.length-failed.length} of ${rows.length} products. Not saved (permission refused): ${failed.slice(0,20).join(', ')}${failed.length>20?` and ${failed.length-20} more`:''}.`);
+        setBusy(false);return;
+      }
       setMsg(`Success! Imported ${rows.length} products. Existing photos and stock were kept.`+(erpCount?` ${erpCount} are linked to the ERP: their name, price, photo and stock come from the ERP, so only promo prices, slabs, staff prices and costs were updated.`:''));setRows([]);
     }catch(err:any){setMsg(`Import failed: ${err?.message||'Check connection and permissions.'}`)}setBusy(false);
   }

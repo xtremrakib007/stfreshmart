@@ -3,7 +3,7 @@ const {test,before,beforeEach,after,describe}=require('node:test');
 const fs=require('node:fs');
 const path=require('node:path');
 const {initializeTestEnvironment,assertSucceeds,assertFails}=require('@firebase/rules-unit-testing');
-const {doc,getDoc,setDoc,updateDoc,deleteDoc,addDoc,collection,serverTimestamp,setLogLevel}=require('firebase/firestore');
+const {deleteField,doc,getDoc,setDoc,updateDoc,deleteDoc,addDoc,collection,serverTimestamp,setLogLevel}=require('firebase/firestore');
 
 // Denied writes are expected here; keep the SDK from logging each one.
 setLogLevel('silent');
@@ -74,6 +74,10 @@ describe('products',()=>{
     // The old import sent cost fields on the product: refused.
     await assertFails(setDoc(doc(as('admin'),'products/ACTIVE1'),{purchasePrice:4},{merge:true}));
     await assertSucceeds(setDoc(doc(as('admin'),'productPrivate/ACTIVE1'),{purchasePrice:4,minPricePcs:5},{merge:true}));
+    // A legacy record that still holds cost fields: removing them in the same save is allowed.
+    await env.withSecurityRulesDisabled(async c=>{await setDoc(doc(c.firestore(),'products/LEGACY1'),{name:'Old',status:'active',retailPrice:5,stock:3,purchasePrice:2,staffPrice:4});});
+    await assertFails(setDoc(doc(as('admin'),'products/LEGACY1'),{retailPrice:6},{merge:true}));
+    await assertSucceeds(setDoc(doc(as('admin'),'products/LEGACY1'),{retailPrice:6,purchasePrice:deleteField(),staffPrice:deleteField()},{merge:true}));
   });
   test('private cost fields cannot be stored on product documents',async()=>{
     for(const key of ['purchasePrice','minPricePcs','minPriceCtn','staffPrice']){
