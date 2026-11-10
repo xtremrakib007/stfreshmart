@@ -168,3 +168,12 @@ test('My account shows only the STSB customer portal, only to set-up customers; 
   assert.match(nav, /\(role==='admin'\|\|role==='staff'\)&&<Link href="\/admin"/);
   assert.match(nav, /member&&portalUrl&&<Link href="\/account"/);
 });
+
+test('checkout pings the ERP after the order is saved, without failing on errors',()=>{
+  const checkout=source.slice(source.indexOf('exports.createOrder='),source.indexOf('async function pingErp'));
+  assert.match(checkout,/tx\.create\(requestRef[\s\S]*?\}\);\s*await pingErp\(\);\s*return result;/);
+  const ping=source.slice(source.indexOf('async function pingErp'));
+  assert.match(ping,/AbortSignal\.timeout\(3000\)/);
+  assert.match(ping,/catch\(e\)\{console\.warn/);
+  assert.doesNotMatch(ping.slice(0,ping.indexOf('\n}')),/body:/,'the ping sends no order data');
+});
