@@ -74,7 +74,12 @@ service cloud.firestore {
     // Registered-customer prices (synced from the ERP); hidden from guests.
     match /memberPrices/{id} {
       allow read: if signed() && (me().role == 'customer' || me().role in ['staff', 'admin']);
-      allow write: if false;
+      // Synced from the ERP; admins may set a price on the website (the
+      // sync then leaves it alone).
+      allow write: if isAdmin()
+        && request.resource.data.keys().hasOnly(['price', 'setInShop'])
+        && request.resource.data.price is number && request.resource.data.price >= 0
+        && request.resource.data.setInShop is bool;
     }
     match /staffPrices/{id} {
       allow read: if isStaff() || isCatalogue();
