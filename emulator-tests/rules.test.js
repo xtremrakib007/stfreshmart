@@ -68,6 +68,13 @@ describe('products',()=>{
     await assertFails(updateDoc(doc(customer(),'products/ACTIVE1'),{retailPrice:0}));
     await assertFails(deleteDoc(doc(as('staff'),'products/ACTIVE1')));
   });
+  test('admins may set a member price on the website; nobody else can',async()=>{
+    await assertSucceeds(setDoc(doc(as('admin'),'memberPrices/ACTIVE1'),{price:9,setInShop:true}));
+    await assertFails(setDoc(doc(as('admin'),'memberPrices/ACTIVE1'),{price:9,setInShop:true,extra:1}));
+    await assertFails(setDoc(doc(as('admin'),'memberPrices/ACTIVE1'),{price:-1,setInShop:true}));
+    await assertFails(setDoc(doc(as('staff'),'memberPrices/ACTIVE1'),{price:1,setInShop:true}));
+    await assertFails(setDoc(doc(customer(),'memberPrices/ACTIVE1'),{price:1,setInShop:true}));
+  });
   test('the Excel import shape: no stock or cost fields on products, costs in productPrivate',async()=>{
     // Existing product, merged without stock: allowed.
     await assertSucceeds(setDoc(doc(as('admin'),'products/ACTIVE1'),{name:'Active',retailPrice:12,promoPrice:0,priceSlabs:[]},{merge:true}));

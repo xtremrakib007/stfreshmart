@@ -68,6 +68,7 @@ export function ImportTab(){
       const minCtnIdx=findCol(['MINIMUM SELLING PRICE CTN','MIN SELLING PRICE CTN','SELLING PRICE CTN','MIN PRICE CTN','MIN CTN']);
       const purchaseIdx=findCol(['PURCHASE PRICE','COST','CTN COST','PURCHASE COST','HARGA BELI','KOS']);
       const staffIdx=findCol(['STAFF PRICE','STAFF_PRICE','STAFF','HARGA STAFF']);
+      const memberIdx=findCol(['MEMBER PRICE','MEMBER_PRICE','MEMBER','CUSTOMER PRICE','LOGIN PRICE','LOGGED IN PRICE','WEBSITE MEMBER PRICE','HARGA AHLI']);
       const promoIdx=findCol(['PROMO PRICE','PROMO_PRICE','PROMO','PROMOTION PRICE','SALE PRICE','HARGA PROMO']);
       const imgIdx=findCol(['IMAGE_URL','IMAGE URL','IMAGE','PHOTO','PICTURE','URL']);
 
@@ -126,6 +127,10 @@ export function ImportTab(){
         let sp=staffIdx!==-1?parseNum(row[staffIdx]):NaN;
         if(isNaN(sp)||sp<0) sp=rp;
 
+        // Logged-in customer price: blank = unchanged, 0 = back to the ERP price.
+        let memberPrice:number|undefined=memberIdx!==-1?parseNum(row[memberIdx]):NaN;
+        if(isNaN(memberPrice as number)||(memberPrice as number)<0) memberPrice=undefined;
+
         // Promo Price
         let promoPrice=promoIdx!==-1?parseNum(row[promoIdx]):0;
         if(isNaN(promoPrice)||promoPrice<0) promoPrice=0;
@@ -165,6 +170,7 @@ export function ImportTab(){
               unit:unit||out[existingIdx].unit,
               retailPrice:rp||out[existingIdx].retailPrice,
               promoPrice:promoPrice||out[existingIdx].promoPrice,
+              memberPrice:memberPrice??out[existingIdx].memberPrice,
               staffPrice:sp||out[existingIdx].staffPrice,
               priceSlabs:priceSlabs.length>0?priceSlabs:out[existingIdx].priceSlabs,
               purchasePrice:purchasePrice||out[existingIdx].purchasePrice,
@@ -186,6 +192,7 @@ export function ImportTab(){
           unit,
           retailPrice:rp,
           promoPrice,
+          memberPrice,
           staffPrice:sp,
           priceSlabs:priceSlabs.length>0?priceSlabs:(existingProd?.priceSlabs||[]),
           purchasePrice,
@@ -219,7 +226,7 @@ export function ImportTab(){
     let erpCount=0;
     const failed:string[]=[];
     const addRow=(b:ReturnType<typeof writeBatch>,r:any)=>{
-        const {staffPrice,isNew,imageUrl,hasPreservedPhoto,stock,purchasePrice,minPricePcs,minPriceCtn,...p}=r;
+        const {staffPrice,isNew,imageUrl,hasPreservedPhoto,stock,purchasePrice,minPricePcs,minPriceCtn,memberPrice,...p}=r;
         const existingProd=products.find(prod=>prod.sku.toUpperCase()===r.sku.toUpperCase()||prod.id.toUpperCase()===r.sku.toUpperCase());
         const ex:any=existingProd||{};
         const priv:any={};
@@ -236,8 +243,19 @@ export function ImportTab(){
         const privId=existingProd?.id||r.sku;
         if(Object.keys(priv).length)b.set(doc(db,'productPrivate',privId),priv,{merge:true});
         b.set(doc(db,'staffPrices',privId),{price:staffPrice});
+        // Logged-in customer price, set here: the ERP sync leaves it alone.
+        // 0 hands it back to the ERP.
+        if(memberPrice!==undefined){
+          if(memberPrice>0)b.set(doc(db,'memberPrices',privId),{price:memberPrice,setInShop:true});
+          else if(existingProd?.erpManaged)b.set(doc(db,'memberPrices',privId),{price:0,setInShop:false});
+        }
         if(existingProd?.erpManaged){
-          b.set(doc(db,'products',existingProd.id),{promoPrice:p.promoPrice||0,priceSlabs:p.priceSlabs||[],...cleanup},{merge:true});
+          // Website price for visitors: a price that differs from the ERP's is
+          // kept on the website (the sync leaves it); blank follows the ERP again.
+          const priceFields:any={};
+          if(!(p.retailPrice>0))priceFields.retailPriceSetInShop=false;
+          else if(p.retailPrice!==existingProd.retailPrice)Object.assign(priceFields,{retailPrice:p.retailPrice,retailPriceSetInShop:true});
+          b.set(doc(db,'products',existingProd.id),{promoPrice:p.promoPrice||0,priceSlabs:p.priceSlabs||[],...priceFields,...cleanup},{merge:true});
           return;
         }
         const data:any = {
@@ -269,7 +287,7 @@ export function ImportTab(){
         setMsg(`Imported ${rows.length-failed.length} of ${rows.length} products. Not saved (permission refused): ${failed.slice(0,20).join(', ')}${failed.length>20?` and ${failed.length-20} more`:''}.`);
         setBusy(false);return;
       }
-      setMsg(`Success! Imported ${rows.length} products. Existing photos and stock were kept.`+(erpCount?` ${erpCount} are linked to the ERP: their name, price, photo and stock come from the ERP, so only promo prices, slabs, staff prices and costs were updated.`:''));setRows([]);
+      setMsg(`Success! Imported ${rows.length} products. Existing photos and stock were kept.`+(erpCount?` ${erpCount} are linked to the ERP: their name, price, photo and stock come from the ERP, so their stock, name and photo stay with the ERP; website prices that differ from the ERP's are kept on the website.`:''));setRows([]);
     }catch(err:any){setMsg(`Import failed: ${err?.message||'Check connection and permissions.'}`)}setBusy(false);
   }
 
@@ -328,7 +346,7 @@ export function ImportTab(){
     <div className="space-y-3 rounded-lg border border-line bg-white p-4">
       <h2 className="font-bold text-base">1. Import Products from Excel / CSV</h2>
       <p className="text-sm text-ink/70">
-        Stock values in the spreadsheet are preview-only; new products start at zero and existing stock is preserved. Use the Inventory tab to record stock movements. Upload a file with columns: <code className="bg-frost px-1.5 py-0.5 rounded text-xs font-semibold">SKU</code>, <code className="bg-frost px-1.5 py-0.5 rounded text-xs font-semibold">NAME</code>, <code className="bg-frost px-1.5 py-0.5 rounded text-xs font-semibold">CATEGORY</code>, <code className="bg-frost px-1.5 py-0.5 rounded text-xs font-semibold">STOCK</code>, <code className="bg-frost px-1.5 py-0.5 rounded text-xs font-semibold">UNIT</code>, <code className="bg-frost px-1.5 py-0.5 rounded text-xs font-semibold">RETAIL PRICE</code>, <code className="bg-frost px-1.5 py-0.5 rounded text-xs font-semibold">STAFF PRICE</code>, and optional <code className="bg-frost px-1.5 py-0.5 rounded text-xs font-semibold">IMAGE_URL</code>.
+        Stock values in the spreadsheet are preview-only; new products start at zero and existing stock is preserved. Use the Inventory tab to record stock movements. Upload a file with columns: <code className="bg-frost px-1.5 py-0.5 rounded text-xs font-semibold">SKU</code>, <code className="bg-frost px-1.5 py-0.5 rounded text-xs font-semibold">NAME</code>, <code className="bg-frost px-1.5 py-0.5 rounded text-xs font-semibold">CATEGORY</code>, <code className="bg-frost px-1.5 py-0.5 rounded text-xs font-semibold">STOCK</code>, <code className="bg-frost px-1.5 py-0.5 rounded text-xs font-semibold">UNIT</code>, <code className="bg-frost px-1.5 py-0.5 rounded text-xs font-semibold">RETAIL PRICE</code>, <code className="bg-frost px-1.5 py-0.5 rounded text-xs font-semibold">STAFF PRICE</code>, optional <code className="bg-frost px-1.5 py-0.5 rounded text-xs font-semibold">MEMBER PRICE</code> (logged-in customers; RETAIL PRICE is for visitors), and optional <code className="bg-frost px-1.5 py-0.5 rounded text-xs font-semibold">IMAGE_URL</code>.
       </p>
       <input type="file" accept=".csv,.xls,.xlsx" onChange={e=>e.target.files&&load(e.target.files[0])}/>
       {errs.length>0&&<ul role="alert" className="list-disc pl-5 text-sm text-label">{errs.slice(0,20).map(x=><li key={x}>{x}</li>)}</ul>}
@@ -343,6 +361,7 @@ export function ImportTab(){
                 <th className="p-2">Category</th>
                 <th className="p-2">Stock</th>
                 <th className="p-2">Retail</th>
+                <th className="p-2">Member</th>
                 <th className="p-2">Slabs</th>
                 <th className="p-2">Staff</th>
                 <th className="p-2">Cost</th>
@@ -352,12 +371,13 @@ export function ImportTab(){
             </thead>
             <tbody>
               {rows.slice(0,100).map(r=><tr key={r.sku} className="border-b border-line hover:bg-frost/40">
-                <td className="p-2 font-medium">{r.isNew?'New':erpLinked(r.sku)?<span title="Linked to the ERP: only promo, slabs, staff price and costs are imported">ERP</span>:'Update'}</td>
+                <td className="p-2 font-medium">{r.isNew?'New':erpLinked(r.sku)?<span title="Linked to the ERP: prices are imported; name, photo and stock stay with the ERP">ERP</span>:'Update'}</td>
                 <td className="p-2 font-mono">{r.sku}</td>
                 <td className="p-2 font-medium">{r.name}</td>
                 <td className="p-2"><span className="rounded bg-frost px-1.5 py-0.5 font-medium border border-line text-ink">{r.category}</span></td>
                 <td className="p-2">{r.stock} {r.unit}</td>
                 <td className="p-2 font-semibold">RM{r.retailPrice?.toFixed(2)}</td>
+                <td className="p-2">{r.memberPrice>0?`RM${r.memberPrice.toFixed(2)}`:r.memberPrice===0?'ERP':'-'}</td>
                 <td className="p-2">
                   {r.priceSlabs&&r.priceSlabs.length>0 ? (
                     <span className="bg-blue-50 text-blue-800 px-1 py-0.5 rounded font-medium border border-blue-200" title={r.priceSlabs.map((s:any)=>`≥${s.minQty}: RM${s.price.toFixed(2)}`).join(' | ')}>
