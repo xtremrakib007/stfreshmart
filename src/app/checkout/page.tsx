@@ -91,8 +91,14 @@ export default function Checkout(){
       setDone({ref,lines:verifiedLines,total:verified.total,currency:verified.currency||settings.currency,method:M[m],when,address});
       window.scrollTo(0,0);
     }catch(e:any){
-      const code=e?.code||'';
-      setErr(code==='functions/failed-precondition'?(e.message||'A product price or stock level changed. Review your cart and try again.'):'Could not save the order. Check your connection and try again.');
+      const code=String(e?.code||'');
+      // Reasons the server gives (stock, price, limits, missing details) are
+      // shown as they are; anything else shows its code so it can be traced.
+      const shown=['functions/failed-precondition','functions/invalid-argument','functions/resource-exhausted','functions/permission-denied','functions/unauthenticated'];
+      if(shown.includes(code)&&e?.message)setErr(e.message);
+      else if(code==='functions/unavailable'||code==='functions/deadline-exceeded'||!code)setErr('Could not reach the server. Check your connection and try again.');
+      else setErr(`Could not save the order (${code.replace('functions/','')}). Please try again or contact us.`);
+      console.error('[checkout]',code,e?.message);
       setBusy(false);
     }
   }
