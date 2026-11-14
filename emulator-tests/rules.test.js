@@ -1,271 +1,435 @@
 'use strict';
-const {test,before,beforeEach,after,describe}=require('node:test');
-const fs=require('node:fs');
-const path=require('node:path');
-const {initializeTestEnvironment,assertSucceeds,assertFails}=require('@firebase/rules-unit-testing');
-const {deleteField,doc,getDoc,setDoc,updateDoc,deleteDoc,addDoc,collection,serverTimestamp,setLogLevel}=require('firebase/firestore');
+const {test, before, beforeEach, after, describe} = require('node:test');
+const fs = require('node:fs');
+const path = require('node:path');
+const {
+  initializeTestEnvironment,
+  assertSucceeds,
+  assertFails,
+} = require('@firebase/rules-unit-testing');
+const {
+  deleteField,
+  doc,
+  getDoc,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  addDoc,
+  collection,
+  serverTimestamp,
+  setLogLevel,
+} = require('firebase/firestore');
 
 // Denied writes are expected here; keep the SDK from logging each one.
 setLogLevel('silent');
-const {ref,uploadBytes,getBytes}=require('firebase/storage');
-const {PROJECT_ID}=require('./helpers');
+const {ref, uploadBytes, getBytes} = require('firebase/storage');
+const {PROJECT_ID} = require('./helpers');
 
-const root=path.join(__dirname,'..');
+const root = path.join(__dirname, '..');
 let env;
 
-before(async()=>{
-  env=await initializeTestEnvironment({
-    projectId:PROJECT_ID,
-    firestore:{rules:fs.readFileSync(path.join(root,'firestore.rules'),'utf8')},
-    storage:{rules:fs.readFileSync(path.join(root,'storage.rules'),'utf8'),host:'127.0.0.1',port:9199}
+before(async () => {
+  env = await initializeTestEnvironment({
+    projectId: PROJECT_ID,
+    firestore: {rules: fs.readFileSync(path.join(root, 'firestore.rules'), 'utf8')},
+    storage: {
+      rules: fs.readFileSync(path.join(root, 'storage.rules'), 'utf8'),
+      host: '127.0.0.1',
+      port: 9199,
+    },
   });
 });
-after(()=>env.cleanup());
+after(() => env.cleanup());
 
-beforeEach(async()=>{
+beforeEach(async () => {
   await env.clearFirestore();
   await env.clearStorage();
-  await env.withSecurityRulesDisabled(async ctx=>{
-    const d=ctx.firestore();
-    await setDoc(doc(d,'users/admin'),{role:'admin',active:true});
-    await setDoc(doc(d,'users/inactiveAdmin'),{role:'admin',active:false});
-    await setDoc(doc(d,'users/staff'),{role:'staff',active:true});
-    await setDoc(doc(d,'users/inactiveStaff'),{role:'staff',active:false});
-    await setDoc(doc(d,'products/ACTIVE1'),{name:'Active',status:'active',retailPrice:10,stock:5});
-    await setDoc(doc(d,'products/HIDDEN1'),{name:'Hidden',status:'inactive',retailPrice:10,stock:5});
-    await setDoc(doc(d,'productPrivate/ACTIVE1'),{purchasePrice:4});
-    await setDoc(doc(d,'staffPrices/ACTIVE1'),{price:8});
-    await setDoc(doc(d,'orders/order1'),{status:'Pending',total:10});
-    await setDoc(doc(d,'inventoryHistory/h1'),{sku:'ACTIVE1',from:5,to:4,reason:'manual'});
-    await setDoc(doc(d,'settings/main'),{currency:'RM'});
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const d = ctx.firestore();
+    await setDoc(doc(d, 'users/admin'), {role: 'admin', active: true});
+    await setDoc(doc(d, 'users/inactiveAdmin'), {role: 'admin', active: false});
+    await setDoc(doc(d, 'users/staff'), {role: 'staff', active: true});
+    await setDoc(doc(d, 'users/inactiveStaff'), {role: 'staff', active: false});
+    await setDoc(doc(d, 'products/ACTIVE1'), {
+      name: 'Active',
+      status: 'active',
+      retailPrice: 10,
+      stock: 5,
+    });
+    await setDoc(doc(d, 'products/HIDDEN1'), {
+      name: 'Hidden',
+      status: 'inactive',
+      retailPrice: 10,
+      stock: 5,
+    });
+    await setDoc(doc(d, 'productPrivate/ACTIVE1'), {purchasePrice: 4});
+    await setDoc(doc(d, 'staffPrices/ACTIVE1'), {price: 8});
+    await setDoc(doc(d, 'orders/order1'), {status: 'Pending', total: 10});
+    await setDoc(doc(d, 'inventoryHistory/h1'), {sku: 'ACTIVE1', from: 5, to: 4, reason: 'manual'});
+    await setDoc(doc(d, 'settings/main'), {currency: 'RM'});
   });
 });
 
-const guest=()=>env.unauthenticatedContext().firestore();
-const as=uid=>env.authenticatedContext(uid).firestore();
+const guest = () => env.unauthenticatedContext().firestore();
+const as = (uid) => env.authenticatedContext(uid).firestore();
 // Signed in but without a users/{uid} profile, as a customer account would be.
-const customer=()=>as('customer');
+const customer = () => as('customer');
 
-describe('products',()=>{
-  test('anyone can read active products',async()=>{
-    await assertSucceeds(getDoc(doc(guest(),'products/ACTIVE1')));
+describe('products', () => {
+  test('anyone can read active products', async () => {
+    await assertSucceeds(getDoc(doc(guest(), 'products/ACTIVE1')));
   });
-  test('guests and customers cannot read inactive products',async()=>{
-    await assertFails(getDoc(doc(guest(),'products/HIDDEN1')));
-    await assertFails(getDoc(doc(customer(),'products/HIDDEN1')));
+  test('guests and customers cannot read inactive products', async () => {
+    await assertFails(getDoc(doc(guest(), 'products/HIDDEN1')));
+    await assertFails(getDoc(doc(customer(), 'products/HIDDEN1')));
   });
-  test('active staff can read inactive products, inactive staff cannot',async()=>{
-    await assertSucceeds(getDoc(doc(as('staff'),'products/HIDDEN1')));
-    await assertFails(getDoc(doc(as('inactiveStaff'),'products/HIDDEN1')));
+  test('active staff can read inactive products, inactive staff cannot', async () => {
+    await assertSucceeds(getDoc(doc(as('staff'), 'products/HIDDEN1')));
+    await assertFails(getDoc(doc(as('inactiveStaff'), 'products/HIDDEN1')));
   });
-  test('only active admins can write products',async()=>{
-    await assertSucceeds(setDoc(doc(as('admin'),'products/NEW1'),{name:'New',status:'active',retailPrice:1,stock:0}));
-    await assertFails(setDoc(doc(as('admin'),'products/NEW_STOCK'),{name:'New',status:'active',retailPrice:1,stock:1}));
-    await assertFails(updateDoc(doc(as('admin'),'products/ACTIVE1'),{stock:6}));
-    await assertSucceeds(updateDoc(doc(as('admin'),'products/ACTIVE1'),{retailPrice:11}));
-    await assertFails(setDoc(doc(as('staff'),'products/NEW2'),{name:'New',status:'active'}));
-    await assertFails(setDoc(doc(as('inactiveAdmin'),'products/NEW3'),{name:'New',status:'active'}));
-    await assertFails(updateDoc(doc(customer(),'products/ACTIVE1'),{retailPrice:0}));
-    await assertFails(deleteDoc(doc(as('staff'),'products/ACTIVE1')));
+  test('only active admins can write products', async () => {
+    await assertSucceeds(
+      setDoc(doc(as('admin'), 'products/NEW1'), {
+        name: 'New',
+        status: 'active',
+        retailPrice: 1,
+        stock: 0,
+      }),
+    );
+    await assertFails(
+      setDoc(doc(as('admin'), 'products/NEW_STOCK'), {
+        name: 'New',
+        status: 'active',
+        retailPrice: 1,
+        stock: 1,
+      }),
+    );
+    await assertFails(updateDoc(doc(as('admin'), 'products/ACTIVE1'), {stock: 6}));
+    await assertSucceeds(updateDoc(doc(as('admin'), 'products/ACTIVE1'), {retailPrice: 11}));
+    await assertFails(setDoc(doc(as('staff'), 'products/NEW2'), {name: 'New', status: 'active'}));
+    await assertFails(
+      setDoc(doc(as('inactiveAdmin'), 'products/NEW3'), {name: 'New', status: 'active'}),
+    );
+    await assertFails(updateDoc(doc(customer(), 'products/ACTIVE1'), {retailPrice: 0}));
+    await assertFails(deleteDoc(doc(as('staff'), 'products/ACTIVE1')));
   });
-  test('admins may set a member price on the website; nobody else can',async()=>{
-    await assertSucceeds(setDoc(doc(as('admin'),'memberPrices/ACTIVE1'),{price:9,setInShop:true}));
-    await assertFails(setDoc(doc(as('admin'),'memberPrices/ACTIVE1'),{price:9,setInShop:true,extra:1}));
-    await assertFails(setDoc(doc(as('admin'),'memberPrices/ACTIVE1'),{price:-1,setInShop:true}));
-    await assertFails(setDoc(doc(as('staff'),'memberPrices/ACTIVE1'),{price:1,setInShop:true}));
-    await assertFails(setDoc(doc(customer(),'memberPrices/ACTIVE1'),{price:1,setInShop:true}));
+  test('admins may set a member price on the website; nobody else can', async () => {
+    await assertSucceeds(
+      setDoc(doc(as('admin'), 'memberPrices/ACTIVE1'), {price: 9, setInShop: true}),
+    );
+    await assertFails(
+      setDoc(doc(as('admin'), 'memberPrices/ACTIVE1'), {price: 9, setInShop: true, extra: 1}),
+    );
+    await assertFails(
+      setDoc(doc(as('admin'), 'memberPrices/ACTIVE1'), {price: -1, setInShop: true}),
+    );
+    await assertFails(
+      setDoc(doc(as('staff'), 'memberPrices/ACTIVE1'), {price: 1, setInShop: true}),
+    );
+    await assertFails(setDoc(doc(customer(), 'memberPrices/ACTIVE1'), {price: 1, setInShop: true}));
   });
-  test('the Excel import shape: no stock or cost fields on products, costs in productPrivate',async()=>{
+  test('the Excel import shape: no stock or cost fields on products, costs in productPrivate', async () => {
     // Existing product, merged without stock: allowed.
-    await assertSucceeds(setDoc(doc(as('admin'),'products/ACTIVE1'),{name:'Active',retailPrice:12,promoPrice:0,priceSlabs:[]},{merge:true}));
+    await assertSucceeds(
+      setDoc(
+        doc(as('admin'), 'products/ACTIVE1'),
+        {name: 'Active', retailPrice: 12, promoPrice: 0, priceSlabs: []},
+        {merge: true},
+      ),
+    );
     // The old import sent cost fields on the product: refused.
-    await assertFails(setDoc(doc(as('admin'),'products/ACTIVE1'),{purchasePrice:4},{merge:true}));
-    await assertSucceeds(setDoc(doc(as('admin'),'productPrivate/ACTIVE1'),{purchasePrice:4,minPricePcs:5},{merge:true}));
+    await assertFails(
+      setDoc(doc(as('admin'), 'products/ACTIVE1'), {purchasePrice: 4}, {merge: true}),
+    );
+    await assertSucceeds(
+      setDoc(
+        doc(as('admin'), 'productPrivate/ACTIVE1'),
+        {purchasePrice: 4, minPricePcs: 5},
+        {merge: true},
+      ),
+    );
     // A legacy record that still holds cost fields: removing them in the same save is allowed.
-    await env.withSecurityRulesDisabled(async c=>{await setDoc(doc(c.firestore(),'products/LEGACY1'),{name:'Old',status:'active',retailPrice:5,stock:3,purchasePrice:2,staffPrice:4});});
-    await assertFails(setDoc(doc(as('admin'),'products/LEGACY1'),{retailPrice:6},{merge:true}));
-    await assertSucceeds(setDoc(doc(as('admin'),'products/LEGACY1'),{retailPrice:6,purchasePrice:deleteField(),staffPrice:deleteField()},{merge:true}));
+    await env.withSecurityRulesDisabled(async (c) => {
+      await setDoc(doc(c.firestore(), 'products/LEGACY1'), {
+        name: 'Old',
+        status: 'active',
+        retailPrice: 5,
+        stock: 3,
+        purchasePrice: 2,
+        staffPrice: 4,
+      });
+    });
+    await assertFails(
+      setDoc(doc(as('admin'), 'products/LEGACY1'), {retailPrice: 6}, {merge: true}),
+    );
+    await assertSucceeds(
+      setDoc(
+        doc(as('admin'), 'products/LEGACY1'),
+        {retailPrice: 6, purchasePrice: deleteField(), staffPrice: deleteField()},
+        {merge: true},
+      ),
+    );
   });
-  test('private cost fields cannot be stored on product documents',async()=>{
-    for(const key of ['purchasePrice','minPricePcs','minPriceCtn','staffPrice']){
-      await assertFails(setDoc(doc(as('admin'),'products/NEW1'),{name:'New',status:'active',[key]:1}));
-      await assertFails(updateDoc(doc(as('admin'),'products/ACTIVE1'),{[key]:1}));
+  test('private cost fields cannot be stored on product documents', async () => {
+    for (const key of ['purchasePrice', 'minPricePcs', 'minPriceCtn', 'staffPrice']) {
+      await assertFails(
+        setDoc(doc(as('admin'), 'products/NEW1'), {name: 'New', status: 'active', [key]: 1}),
+      );
+      await assertFails(updateDoc(doc(as('admin'), 'products/ACTIVE1'), {[key]: 1}));
     }
   });
 });
 
-describe('productPrivate',()=>{
-  test('only active admins can read or write private costs',async()=>{
-    await assertSucceeds(getDoc(doc(as('admin'),'productPrivate/ACTIVE1')));
-    await assertSucceeds(setDoc(doc(as('admin'),'productPrivate/ACTIVE1'),{purchasePrice:5}));
-    await assertFails(getDoc(doc(as('staff'),'productPrivate/ACTIVE1')));
-    await assertFails(getDoc(doc(as('inactiveAdmin'),'productPrivate/ACTIVE1')));
-    await assertFails(getDoc(doc(customer(),'productPrivate/ACTIVE1')));
-    await assertFails(getDoc(doc(guest(),'productPrivate/ACTIVE1')));
+describe('productPrivate', () => {
+  test('only active admins can read or write private costs', async () => {
+    await assertSucceeds(getDoc(doc(as('admin'), 'productPrivate/ACTIVE1')));
+    await assertSucceeds(setDoc(doc(as('admin'), 'productPrivate/ACTIVE1'), {purchasePrice: 5}));
+    await assertFails(getDoc(doc(as('staff'), 'productPrivate/ACTIVE1')));
+    await assertFails(getDoc(doc(as('inactiveAdmin'), 'productPrivate/ACTIVE1')));
+    await assertFails(getDoc(doc(customer(), 'productPrivate/ACTIVE1')));
+    await assertFails(getDoc(doc(guest(), 'productPrivate/ACTIVE1')));
   });
 });
 
-describe('staffPrices',()=>{
-  test('active staff can read staff prices',async()=>{
-    await assertSucceeds(getDoc(doc(as('staff'),'staffPrices/ACTIVE1')));
-    await assertSucceeds(getDoc(doc(as('admin'),'staffPrices/ACTIVE1')));
+describe('staffPrices', () => {
+  test('active staff can read staff prices', async () => {
+    await assertSucceeds(getDoc(doc(as('staff'), 'staffPrices/ACTIVE1')));
+    await assertSucceeds(getDoc(doc(as('admin'), 'staffPrices/ACTIVE1')));
   });
-  test('customers, guests and inactive staff cannot read staff prices',async()=>{
-    await assertFails(getDoc(doc(guest(),'staffPrices/ACTIVE1')));
-    await assertFails(getDoc(doc(customer(),'staffPrices/ACTIVE1')));
-    await assertFails(getDoc(doc(as('inactiveStaff'),'staffPrices/ACTIVE1')));
+  test('customers, guests and inactive staff cannot read staff prices', async () => {
+    await assertFails(getDoc(doc(guest(), 'staffPrices/ACTIVE1')));
+    await assertFails(getDoc(doc(customer(), 'staffPrices/ACTIVE1')));
+    await assertFails(getDoc(doc(as('inactiveStaff'), 'staffPrices/ACTIVE1')));
   });
-  test('only admins can write staff prices',async()=>{
-    await assertSucceeds(setDoc(doc(as('admin'),'staffPrices/ACTIVE1'),{price:7}));
-    await assertFails(setDoc(doc(as('staff'),'staffPrices/ACTIVE1'),{price:1}));
+  test('only admins can write staff prices', async () => {
+    await assertSucceeds(setDoc(doc(as('admin'), 'staffPrices/ACTIVE1'), {price: 7}));
+    await assertFails(setDoc(doc(as('staff'), 'staffPrices/ACTIVE1'), {price: 1}));
   });
 });
 
-describe('users',()=>{
-  test('users can read their own profile, admins can read any',async()=>{
-    await assertSucceeds(getDoc(doc(as('staff'),'users/staff')));
-    await assertSucceeds(getDoc(doc(as('admin'),'users/staff')));
-    await assertFails(getDoc(doc(as('staff'),'users/admin')));
-    await assertFails(getDoc(doc(guest(),'users/staff')));
+describe('users', () => {
+  test('users can read their own profile, admins can read any', async () => {
+    await assertSucceeds(getDoc(doc(as('staff'), 'users/staff')));
+    await assertSucceeds(getDoc(doc(as('admin'), 'users/staff')));
+    await assertFails(getDoc(doc(as('staff'), 'users/admin')));
+    await assertFails(getDoc(doc(guest(), 'users/staff')));
   });
-  test('no client can write profiles, including role escalation',async()=>{
-    await assertFails(updateDoc(doc(as('staff'),'users/staff'),{role:'admin'}));
-    await assertFails(updateDoc(doc(as('inactiveStaff'),'users/inactiveStaff'),{active:true}));
-    await assertFails(setDoc(doc(customer(),'users/customer'),{role:'admin',active:true}));
-    await assertFails(setDoc(doc(as('admin'),'users/someone'),{role:'staff',active:true}));
+  test('no client can write profiles, including role escalation', async () => {
+    await assertFails(updateDoc(doc(as('staff'), 'users/staff'), {role: 'admin'}));
+    await assertFails(updateDoc(doc(as('inactiveStaff'), 'users/inactiveStaff'), {active: true}));
+    await assertFails(setDoc(doc(customer(), 'users/customer'), {role: 'admin', active: true}));
+    await assertFails(setDoc(doc(as('admin'), 'users/someone'), {role: 'staff', active: true}));
   });
-  test('a customer cannot mark their own account set up; login codes are never readable',async()=>{
-    await env.withSecurityRulesDisabled(async ctx=>{
-      await setDoc(doc(ctx.firestore(),'users/m60123456789'),{role:'customer',active:true,mustChangePassword:true});
-      await setDoc(doc(ctx.firestore(),'loginCodes/60123456789'),{hash:'h',salt:'s'});
+  test('a customer cannot mark their own account set up; login codes are never readable', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'users/m60123456789'), {
+        role: 'customer',
+        active: true,
+        mustChangePassword: true,
+      });
+      await setDoc(doc(ctx.firestore(), 'loginCodes/60123456789'), {hash: 'h', salt: 's'});
     });
-    const cust=env.authenticatedContext('m60123456789').firestore();
-    await assertFails(updateDoc(doc(cust,'users/m60123456789'),{mustChangePassword:false}));
-    await assertFails(getDoc(doc(cust,'loginCodes/60123456789')));
-    await assertFails(getDoc(doc(as('admin'),'loginCodes/60123456789')));
-    await assertFails(getDoc(doc(guest(),'loginCodes/60123456789')));
+    const cust = env.authenticatedContext('m60123456789').firestore();
+    await assertFails(updateDoc(doc(cust, 'users/m60123456789'), {mustChangePassword: false}));
+    await assertFails(getDoc(doc(cust, 'loginCodes/60123456789')));
+    await assertFails(getDoc(doc(as('admin'), 'loginCodes/60123456789')));
+    await assertFails(getDoc(doc(guest(), 'loginCodes/60123456789')));
   });
 });
 
-describe('catalogue role (Sales App reps)',()=>{
-  test('reads staff prices; cannot read orders, stock history, suppliers or private prices',async()=>{
-    await env.withSecurityRulesDisabled(async ctx=>{
-      const d=ctx.firestore();
-      await setDoc(doc(d,'users/rep'),{role:'catalogue',active:true});
+describe('catalogue role (Sales App reps)', () => {
+  test('reads staff prices; cannot read orders, stock history, suppliers or private prices', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const d = ctx.firestore();
+      await setDoc(doc(d, 'users/rep'), {role: 'catalogue', active: true});
     });
-    const rep=as('rep');
-    await assertSucceeds(getDoc(doc(rep,'staffPrices/ACTIVE1')));
-    await assertFails(getDoc(doc(rep,'orders/order1')));
-    await assertFails(getDoc(doc(rep,'inventoryHistory/h1')));
-    await assertFails(getDoc(doc(rep,'productPrivate/ACTIVE1')));
-    await assertFails(getDoc(doc(rep,'suppliers/s1')));
-    await assertFails(getDoc(doc(rep,'products/HIDDEN1')),'inactive products stay hidden');
+    const rep = as('rep');
+    await assertSucceeds(getDoc(doc(rep, 'staffPrices/ACTIVE1')));
+    await assertFails(getDoc(doc(rep, 'orders/order1')));
+    await assertFails(getDoc(doc(rep, 'inventoryHistory/h1')));
+    await assertFails(getDoc(doc(rep, 'productPrivate/ACTIVE1')));
+    await assertFails(getDoc(doc(rep, 'suppliers/s1')));
+    await assertFails(getDoc(doc(rep, 'products/HIDDEN1')), 'inactive products stay hidden');
   });
 });
 
-describe('orders',()=>{
-  const order={customer:{name:'A',phone:'1',company:''},method:'SELF PICKUP',delivery:{},
-    items:[{sku:'ACTIVE1',qty:1,price:0}],total:0,status:'Pending',placedBy:'customer',message:'x'};
-  test('clients cannot create orders directly',async()=>{
-    await assertFails(addDoc(collection(guest(),'orders'),{...order,createdAt:serverTimestamp()}));
-    await assertFails(addDoc(collection(customer(),'orders'),{...order,createdAt:serverTimestamp()}));
-    await assertFails(addDoc(collection(as('admin'),'orders'),{...order,createdAt:serverTimestamp()}));
+describe('orders', () => {
+  const order = {
+    customer: {name: 'A', phone: '1', company: ''},
+    method: 'SELF PICKUP',
+    delivery: {},
+    items: [{sku: 'ACTIVE1', qty: 1, price: 0}],
+    total: 0,
+    status: 'Pending',
+    placedBy: 'customer',
+    message: 'x',
+  };
+  test('clients cannot create orders directly', async () => {
+    await assertFails(
+      addDoc(collection(guest(), 'orders'), {...order, createdAt: serverTimestamp()}),
+    );
+    await assertFails(
+      addDoc(collection(customer(), 'orders'), {...order, createdAt: serverTimestamp()}),
+    );
+    await assertFails(
+      addDoc(collection(as('admin'), 'orders'), {...order, createdAt: serverTimestamp()}),
+    );
   });
-  test('clients cannot update orders directly',async()=>{
-    await assertFails(updateDoc(doc(as('staff'),'orders/order1'),{status:'Accepted'}));
-    await assertFails(updateDoc(doc(as('admin'),'orders/order1'),{total:0}));
+  test('clients cannot update orders directly', async () => {
+    await assertFails(updateDoc(doc(as('staff'), 'orders/order1'), {status: 'Accepted'}));
+    await assertFails(updateDoc(doc(as('admin'), 'orders/order1'), {total: 0}));
   });
-  test('only active staff can read orders',async()=>{
-    await assertSucceeds(getDoc(doc(as('staff'),'orders/order1')));
-    await assertFails(getDoc(doc(as('inactiveStaff'),'orders/order1')));
-    await assertFails(getDoc(doc(customer(),'orders/order1')));
-    await assertFails(getDoc(doc(guest(),'orders/order1')));
+  test('only active staff can read orders', async () => {
+    await assertSucceeds(getDoc(doc(as('staff'), 'orders/order1')));
+    await assertFails(getDoc(doc(as('inactiveStaff'), 'orders/order1')));
+    await assertFails(getDoc(doc(customer(), 'orders/order1')));
+    await assertFails(getDoc(doc(guest(), 'orders/order1')));
   });
-  test('only admins can delete orders',async()=>{
-    await assertFails(deleteDoc(doc(as('staff'),'orders/order1')));
-    await assertSucceeds(deleteDoc(doc(as('admin'),'orders/order1')));
+  test('only admins can delete orders', async () => {
+    await assertFails(deleteDoc(doc(as('staff'), 'orders/order1')));
+    await assertSucceeds(deleteDoc(doc(as('admin'), 'orders/order1')));
   });
 });
 
-describe('orderStatusHistory',()=>{
-  test('active staff can read status audit entries but clients cannot',async()=>{
-    await env.withSecurityRulesDisabled(async ctx=>{
-      await setDoc(doc(ctx.firestore(),'orderStatusHistory/status1'),{
-        orderId:'order1',from:'Pending',to:'Accepted',changedBy:'admin',actorRole:'admin',at:new Date()
+describe('orderStatusHistory', () => {
+  test('active staff can read status audit entries but clients cannot', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'orderStatusHistory/status1'), {
+        orderId: 'order1',
+        from: 'Pending',
+        to: 'Accepted',
+        changedBy: 'admin',
+        actorRole: 'admin',
+        at: new Date(),
       });
     });
-    await assertSucceeds(getDoc(doc(as('staff'),'orderStatusHistory/status1')));
-    await assertSucceeds(getDoc(doc(as('admin'),'orderStatusHistory/status1')));
-    await assertFails(getDoc(doc(customer(),'orderStatusHistory/status1')));
-    await assertFails(getDoc(doc(guest(),'orderStatusHistory/status1')));
+    await assertSucceeds(getDoc(doc(as('staff'), 'orderStatusHistory/status1')));
+    await assertSucceeds(getDoc(doc(as('admin'), 'orderStatusHistory/status1')));
+    await assertFails(getDoc(doc(customer(), 'orderStatusHistory/status1')));
+    await assertFails(getDoc(doc(guest(), 'orderStatusHistory/status1')));
   });
-  test('clients cannot create, modify or delete order status audit entries',async()=>{
-    const entry={orderId:'order1',from:'Pending',to:'Accepted',changedBy:'admin',actorRole:'admin',at:serverTimestamp()};
-    await env.withSecurityRulesDisabled(async ctx=>{
-      await setDoc(doc(ctx.firestore(),'orderStatusHistory/status1'),{
-        orderId:'order1',from:'Pending',to:'Accepted',changedBy:'admin',actorRole:'admin',at:new Date()
+  test('clients cannot create, modify or delete order status audit entries', async () => {
+    const entry = {
+      orderId: 'order1',
+      from: 'Pending',
+      to: 'Accepted',
+      changedBy: 'admin',
+      actorRole: 'admin',
+      at: serverTimestamp(),
+    };
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'orderStatusHistory/status1'), {
+        orderId: 'order1',
+        from: 'Pending',
+        to: 'Accepted',
+        changedBy: 'admin',
+        actorRole: 'admin',
+        at: new Date(),
       });
     });
-    await assertFails(addDoc(collection(as('admin'),'orderStatusHistory'),entry));
-    await assertFails(updateDoc(doc(as('admin'),'orderStatusHistory/status1'),{to:'Delivered'}));
-    await assertFails(deleteDoc(doc(as('admin'),'orderStatusHistory/status1')));
+    await assertFails(addDoc(collection(as('admin'), 'orderStatusHistory'), entry));
+    await assertFails(updateDoc(doc(as('admin'), 'orderStatusHistory/status1'), {to: 'Delivered'}));
+    await assertFails(deleteDoc(doc(as('admin'), 'orderStatusHistory/status1')));
   });
 });
 
-describe('inventoryHistory',()=>{
-  const manual=()=>({sku:'ACTIVE1',from:5,to:6,reason:'manual',at:serverTimestamp()});
-  test('stock history can only be written by trusted server-side functions',async()=>{
-    await assertFails(addDoc(collection(as('admin'),'inventoryHistory'),manual()));
+describe('inventoryHistory', () => {
+  const manual = () => ({sku: 'ACTIVE1', from: 5, to: 6, reason: 'manual', at: serverTimestamp()});
+  test('stock history can only be written by trusted server-side functions', async () => {
+    await assertFails(addDoc(collection(as('admin'), 'inventoryHistory'), manual()));
   });
-  test('invalid or non-admin history entries are rejected',async()=>{
-    await assertFails(addDoc(collection(as('staff'),'inventoryHistory'),manual()));
-    await assertFails(addDoc(collection(as('admin'),'inventoryHistory'),{...manual(),reason:'order abc'}));
-    await assertFails(addDoc(collection(as('admin'),'inventoryHistory'),{...manual(),to:-1}));
-    await assertFails(addDoc(collection(as('admin'),'inventoryHistory'),{...manual(),changedBy:'x'}));
-    await assertFails(addDoc(collection(as('admin'),'inventoryHistory'),{...manual(),at:new Date(0)}));
+  test('invalid or non-admin history entries are rejected', async () => {
+    await assertFails(addDoc(collection(as('staff'), 'inventoryHistory'), manual()));
+    await assertFails(
+      addDoc(collection(as('admin'), 'inventoryHistory'), {...manual(), reason: 'order abc'}),
+    );
+    await assertFails(addDoc(collection(as('admin'), 'inventoryHistory'), {...manual(), to: -1}));
+    await assertFails(
+      addDoc(collection(as('admin'), 'inventoryHistory'), {...manual(), changedBy: 'x'}),
+    );
+    await assertFails(
+      addDoc(collection(as('admin'), 'inventoryHistory'), {...manual(), at: new Date(0)}),
+    );
   });
-  test('history is append-only and readable by staff only',async()=>{
-    await assertFails(updateDoc(doc(as('admin'),'inventoryHistory/h1'),{to:0}));
-    await assertFails(deleteDoc(doc(as('admin'),'inventoryHistory/h1')));
-    await assertSucceeds(getDoc(doc(as('staff'),'inventoryHistory/h1')));
-    await assertFails(getDoc(doc(guest(),'inventoryHistory/h1')));
-  });
-});
-
-describe('settings',()=>{
-  test('settings are public to read and admin-only to write',async()=>{
-    await assertSucceeds(getDoc(doc(guest(),'settings/main')));
-    await assertSucceeds(setDoc(doc(as('admin'),'settings/main'),{currency:'RM'}));
-    await assertFails(setDoc(doc(as('staff'),'settings/main'),{currency:'USD'}));
+  test('history is append-only and readable by staff only', async () => {
+    await assertFails(updateDoc(doc(as('admin'), 'inventoryHistory/h1'), {to: 0}));
+    await assertFails(deleteDoc(doc(as('admin'), 'inventoryHistory/h1')));
+    await assertSucceeds(getDoc(doc(as('staff'), 'inventoryHistory/h1')));
+    await assertFails(getDoc(doc(guest(), 'inventoryHistory/h1')));
   });
 });
 
-describe('storage',()=>{
-  const image=new Uint8Array([137,80,78,71]);
-  const storageAs=uid=>env.authenticatedContext(uid).storage();
+describe('settings', () => {
+  test('settings are public to read and admin-only to write', async () => {
+    await assertSucceeds(getDoc(doc(guest(), 'settings/main')));
+    await assertSucceeds(setDoc(doc(as('admin'), 'settings/main'), {currency: 'RM'}));
+    await assertFails(setDoc(doc(as('staff'), 'settings/main'), {currency: 'USD'}));
+  });
+});
+
+describe('storage', () => {
+  const image = new Uint8Array([137, 80, 78, 71]);
+  const storageAs = (uid) => env.authenticatedContext(uid).storage();
   // firebase-tools routes Storage-to-Firestore rule lookups through HTTPS_PROXY even for
   // 127.0.0.1, so any check that calls firestore.get() fails behind a proxy.
-  const proxied=!!(process.env.HTTPS_PROXY||process.env.https_proxy||process.env.HTTP_PROXY||process.env.http_proxy);
-  test('active admins can upload product images',{skip:proxied&&'HTTPS_PROXY is set; emulator cross-service rules cannot run behind a proxy'},async()=>{
-    await assertSucceeds(uploadBytes(ref(storageAs('admin'),'products/a.png'),image,{contentType:'image/png'}));
+  const proxied = !!(
+    process.env.HTTPS_PROXY ||
+    process.env.https_proxy ||
+    process.env.HTTP_PROXY ||
+    process.env.http_proxy
+  );
+  test(
+    'active admins can upload product images',
+    {skip: proxied && 'HTTPS_PROXY is set; emulator cross-service rules cannot run behind a proxy'},
+    async () => {
+      await assertSucceeds(
+        uploadBytes(ref(storageAs('admin'), 'products/a.png'), image, {contentType: 'image/png'}),
+      );
+    },
+  );
+  test('staff, inactive admins and guests cannot upload', async () => {
+    await assertFails(
+      uploadBytes(ref(storageAs('staff'), 'products/a.png'), image, {contentType: 'image/png'}),
+    );
+    await assertFails(
+      uploadBytes(ref(storageAs('inactiveAdmin'), 'products/a.png'), image, {
+        contentType: 'image/png',
+      }),
+    );
+    await assertFails(
+      uploadBytes(ref(env.unauthenticatedContext().storage(), 'products/a.png'), image, {
+        contentType: 'image/png',
+      }),
+    );
   });
-  test('staff, inactive admins and guests cannot upload',async()=>{
-    await assertFails(uploadBytes(ref(storageAs('staff'),'products/a.png'),image,{contentType:'image/png'}));
-    await assertFails(uploadBytes(ref(storageAs('inactiveAdmin'),'products/a.png'),image,{contentType:'image/png'}));
-    await assertFails(uploadBytes(ref(env.unauthenticatedContext().storage(),'products/a.png'),image,{contentType:'image/png'}));
+  test('non-images, files of 5 MB or more, and other paths are rejected', async () => {
+    await assertFails(
+      uploadBytes(ref(storageAs('admin'), 'products/a.html'), image, {contentType: 'text/html'}),
+    );
+    await assertFails(
+      uploadBytes(ref(storageAs('admin'), 'products/a.svg'), image, {contentType: 'image/svg+xml'}),
+    );
+    await assertFails(
+      uploadBytes(ref(storageAs('admin'), 'products/big.png'), new Uint8Array(5 * 1024 * 1024), {
+        contentType: 'image/png',
+      }),
+    );
+    await assertFails(
+      uploadBytes(ref(storageAs('admin'), 'other/a.png'), image, {contentType: 'image/png'}),
+    );
   });
-  test('non-images, files of 5 MB or more, and other paths are rejected',async()=>{
-    await assertFails(uploadBytes(ref(storageAs('admin'),'products/a.html'),image,{contentType:'text/html'}));
-    await assertFails(uploadBytes(ref(storageAs('admin'),'products/a.svg'),image,{contentType:'image/svg+xml'}));
-    await assertFails(uploadBytes(ref(storageAs('admin'),'products/big.png'),new Uint8Array(5*1024*1024),{contentType:'image/png'}));
-    await assertFails(uploadBytes(ref(storageAs('admin'),'other/a.png'),image,{contentType:'image/png'}));
+  test('product images are publicly readable', async () => {
+    await env.withSecurityRulesDisabled((ctx) =>
+      uploadBytes(ref(ctx.storage(), 'products/a.png'), image, {contentType: 'image/png'}),
+    );
+    await assertSucceeds(getBytes(ref(env.unauthenticatedContext().storage(), 'products/a.png')));
   });
-  test('product images are publicly readable',async()=>{
-    await env.withSecurityRulesDisabled(ctx=>uploadBytes(ref(ctx.storage(),'products/a.png'),image,{contentType:'image/png'}));
-    await assertSucceeds(getBytes(ref(env.unauthenticatedContext().storage(),'products/a.png')));
-  });
-  test('files outside products are not publicly readable',async()=>{
-    await env.withSecurityRulesDisabled(ctx=>uploadBytes(ref(ctx.storage(),'private/invoice.pdf'),image,{contentType:'application/pdf'}));
-    await assertFails(getBytes(ref(env.unauthenticatedContext().storage(),'private/invoice.pdf')));
+  test('files outside products are not publicly readable', async () => {
+    await env.withSecurityRulesDisabled((ctx) =>
+      uploadBytes(ref(ctx.storage(), 'private/invoice.pdf'), image, {
+        contentType: 'application/pdf',
+      }),
+    );
+    await assertFails(getBytes(ref(env.unauthenticatedContext().storage(), 'private/invoice.pdf')));
   });
 });

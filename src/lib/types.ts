@@ -1,6 +1,14 @@
-export type Role = 'customer'|'staff'|'admin'|'catalogue';
-export const UNITS = ['KG','CTN','PCS','BOX','PACK'] as const;
-export const ORDER_STATUS = ['Pending','Accepted','Preparing','Ready','Out For Delivery','Delivered','Cancelled'] as const;
+export type Role = 'customer' | 'staff' | 'admin' | 'catalogue';
+export const UNITS = ['KG', 'CTN', 'PCS', 'BOX', 'PACK'] as const;
+export const ORDER_STATUS = [
+  'Pending',
+  'Accepted',
+  'Preparing',
+  'Ready',
+  'Out For Delivery',
+  'Delivered',
+  'Cancelled',
+] as const;
 export interface PriceSlab {
   minQty: number;
   price: number;
@@ -26,4 +34,12 @@ export interface Product {
   erpManaged?: boolean;
   erpProductId?: string;
 }
-export interface Settings { companyName:string; whatsappNumber:string; lowStockThreshold:number; currency:string; logoUrl?:string; supportEmail?:string; supportPhone?:string; }
+export interface Settings {
+  companyName: string;
+  whatsappNumber: string;
+  lowStockThreshold: number;
+  currency: string;
+  logoUrl?: string;
+  supportEmail?: string;
+  supportPhone?: string;
+}

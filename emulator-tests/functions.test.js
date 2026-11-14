@@ -1,555 +1,989 @@
 'use strict';
-const {test,beforeEach,describe}=require('node:test');
-const assert=require('node:assert/strict');
-const {admin,db,auth,resetEmulators,createUser,call}=require('./helpers');
+const {test, beforeEach, describe} = require('node:test');
+const assert = require('node:assert/strict');
+const {admin, db, auth, resetEmulators, createUser, call} = require('./helpers');
 
-const pickup={date:'2026-11-01',time:'10:00',collector:'Ali'};
-const customer={name:'Test Customer',phone:'0123456789',company:''};
-let requestSeq=0;
+const pickup = {date: '2026-11-01', time: '10:00', collector: 'Ali'};
+const customer = {name: 'Test Customer', phone: '0123456789', company: ''};
+let requestSeq = 0;
 // Each guest order gets its own phone number: guests are limited to a few orders an hour per number.
-const orderData=(items,extra={})=>{const n=++requestSeq;return {requestId:`emulator-checkout-request-${n}`,customer:{...customer,phone:'01'+String(20000000+n)},method:'SELF PICKUP',delivery:pickup,items,...extra};};
+const orderData = (items, extra = {}) => {
+  const n = ++requestSeq;
+  return {
+    requestId: `emulator-checkout-request-${n}`,
+    customer: {...customer, phone: '01' + String(20000000 + n)},
+    method: 'SELF PICKUP',
+    delivery: pickup,
+    items,
+    ...extra,
+  };
+};
 
-let adminToken,staffToken,inactiveStaffToken,inactiveAdminToken,customerToken;
+let adminToken, staffToken, inactiveStaffToken, inactiveAdminToken, customerToken;
 
-beforeEach(async()=>{
+beforeEach(async () => {
   await resetEmulators();
-  adminToken=await createUser('admin',{role:'admin',active:true});
-  staffToken=await createUser('staff',{role:'staff',active:true});
-  inactiveStaffToken=await createUser('inactiveStaff',{role:'staff',active:false});
-  inactiveAdminToken=await createUser('inactiveAdmin',{role:'admin',active:false});
-  customerToken=await createUser('customer');
-  await db.doc('products/RICE5').set({name:'Rice 5kg',unit:'BAG',status:'active',retailPrice:20,stock:50,
-    priceSlabs:[{minQty:10,price:18},{minQty:30,price:16}]});
-  await db.doc('products/OIL1').set({name:'Oil 1L',unit:'BTL',status:'active',retailPrice:8,promoPrice:7,stock:5});
-  await db.doc('products/HIDDEN').set({name:'Hidden',status:'inactive',retailPrice:5,stock:100});
-  await db.doc('staffPrices/RICE5').set({price:15});
+  adminToken = await createUser('admin', {role: 'admin', active: true});
+  staffToken = await createUser('staff', {role: 'staff', active: true});
+  inactiveStaffToken = await createUser('inactiveStaff', {role: 'staff', active: false});
+  inactiveAdminToken = await createUser('inactiveAdmin', {role: 'admin', active: false});
+  customerToken = await createUser('customer');
+  await db.doc('products/RICE5').set({
+    name: 'Rice 5kg',
+    unit: 'BAG',
+    status: 'active',
+    retailPrice: 20,
+    stock: 50,
+    priceSlabs: [
+      {minQty: 10, price: 18},
+      {minQty: 30, price: 16},
+    ],
+  });
+  await db
+    .doc('products/OIL1')
+    .set({name: 'Oil 1L', unit: 'BTL', status: 'active', retailPrice: 8, promoPrice: 7, stock: 5});
+  await db
+    .doc('products/HIDDEN')
+    .set({name: 'Hidden', status: 'inactive', retailPrice: 5, stock: 100});
+  await db.doc('staffPrices/RICE5').set({price: 15});
 });
 
-const errorStatus=r=>r.error&&r.error.status;
-const stock=async sku=>(await db.doc(`products/${sku}`).get()).data().stock;
+const errorStatus = (r) => r.error && r.error.status;
+const stock = async (sku) => (await db.doc(`products/${sku}`).get()).data().stock;
 
-describe('createOrder',()=>{
-  test('prices guest orders on the server and ignores client-supplied totals',async()=>{
-    const r=await call('createOrder',orderData({RICE5:2,OIL1:1},{total:0,prices:{RICE5:0}}));
-    assert.equal(r.result.total,2*20+7);
-    const order=(await db.doc(`orders/${r.result.orderId}`).get()).data();
-    assert.equal(order.total,47);
-    assert.equal(order.status,'Pending');
-    assert.equal(order.placedBy,'customer');
-    assert.deepEqual(order.items.map(i=>[i.sku,i.qty,i.price]),[['RICE5',2,20],['OIL1',1,7]]);
+describe('createOrder', () => {
+  test('prices guest orders on the server and ignores client-supplied totals', async () => {
+    const r = await call(
+      'createOrder',
+      orderData({RICE5: 2, OIL1: 1}, {total: 0, prices: {RICE5: 0}}),
+    );
+    assert.equal(r.result.total, 2 * 20 + 7);
+    const order = (await db.doc(`orders/${r.result.orderId}`).get()).data();
+    assert.equal(order.total, 47);
+    assert.equal(order.status, 'Pending');
+    assert.equal(order.placedBy, 'customer');
+    assert.deepEqual(
+      order.items.map((i) => [i.sku, i.qty, i.price]),
+      [
+        ['RICE5', 2, 20],
+        ['OIL1', 1, 7],
+      ],
+    );
   });
 
-  test('returns the original order for a repeated checkout request ID',async()=>{
-    const data=orderData({RICE5:2},{requestId:'same-checkout-request-id-0001'});
-    const first=await call('createOrder',data);
-    const retry=await call('createOrder',data);
-    assert.equal(retry.result.orderId,first.result.orderId);
-    assert.equal(retry.result.total,first.result.total);
-    assert.equal((await db.collection('orders').get()).size,1);
+  test('returns the original order for a repeated checkout request ID', async () => {
+    const data = orderData({RICE5: 2}, {requestId: 'same-checkout-request-id-0001'});
+    const first = await call('createOrder', data);
+    const retry = await call('createOrder', data);
+    assert.equal(retry.result.orderId, first.result.orderId);
+    assert.equal(retry.result.total, first.result.total);
+    assert.equal((await db.collection('orders').get()).size, 1);
   });
 
-  test('returns the original order on retry even after stock becomes unavailable',async()=>{
-    const data=orderData({OIL1:4},{requestId:'retry-after-stock-change-0001'});
-    const first=await call('createOrder',data);
-    await db.doc('products/OIL1').update({stock:0,status:'inactive'});
-    const retry=await call('createOrder',data);
-    assert.equal(retry.result.orderId,first.result.orderId);
-    assert.equal(retry.result.total,first.result.total);
-    assert.equal((await db.collection('orders').get()).size,1);
+  test('returns the original order on retry even after stock becomes unavailable', async () => {
+    const data = orderData({OIL1: 4}, {requestId: 'retry-after-stock-change-0001'});
+    const first = await call('createOrder', data);
+    await db.doc('products/OIL1').update({stock: 0, status: 'inactive'});
+    const retry = await call('createOrder', data);
+    assert.equal(retry.result.orderId, first.result.orderId);
+    assert.equal(retry.result.total, first.result.total);
+    assert.equal((await db.collection('orders').get()).size, 1);
   });
 
-  test('concurrent retries with the same checkout request ID create one order',async()=>{
-    const data=orderData({RICE5:2},{requestId:'parallel-checkout-request-0001'});
-    const [a,b]=await Promise.all([call('createOrder',data),call('createOrder',data)]);
-    assert.equal(a.result.orderId,b.result.orderId);
-    assert.equal((await db.collection('orders').get()).size,1);
-    assert.equal((await db.collection('checkoutRequests').get()).size,1);
+  test('concurrent retries with the same checkout request ID create one order', async () => {
+    const data = orderData({RICE5: 2}, {requestId: 'parallel-checkout-request-0001'});
+    const [a, b] = await Promise.all([call('createOrder', data), call('createOrder', data)]);
+    assert.equal(a.result.orderId, b.result.orderId);
+    assert.equal((await db.collection('orders').get()).size, 1);
+    assert.equal((await db.collection('checkoutRequests').get()).size, 1);
   });
 
-  test('rejects reuse of a checkout request ID with changed order details',async()=>{
-    const requestId='changed-payload-checkout-0001';
-    const first=await call('createOrder',orderData({RICE5:2},{requestId}));
-    const changed=await call('createOrder',orderData({RICE5:3},{requestId}));
-    assert.equal(errorStatus(changed),'FAILED_PRECONDITION');
-    assert.equal((await db.collection('orders').get()).size,1);
-    assert.equal(first.result.total,40);
+  test('rejects reuse of a checkout request ID with changed order details', async () => {
+    const requestId = 'changed-payload-checkout-0001';
+    const first = await call('createOrder', orderData({RICE5: 2}, {requestId}));
+    const changed = await call('createOrder', orderData({RICE5: 3}, {requestId}));
+    assert.equal(errorStatus(changed), 'FAILED_PRECONDITION');
+    assert.equal((await db.collection('orders').get()).size, 1);
+    assert.equal(first.result.total, 40);
   });
 
-  test('rejects missing or malformed checkout request IDs',async()=>{
-    const missing=orderData({RICE5:1});
+  test('rejects missing or malformed checkout request IDs', async () => {
+    const missing = orderData({RICE5: 1});
     delete missing.requestId;
-    assert.equal(errorStatus(await call('createOrder',missing)),'INVALID_ARGUMENT');
-    assert.equal(errorStatus(await call('createOrder',orderData({RICE5:1},{requestId:'short'}))),'INVALID_ARGUMENT');
+    assert.equal(errorStatus(await call('createOrder', missing)), 'INVALID_ARGUMENT');
+    assert.equal(
+      errorStatus(await call('createOrder', orderData({RICE5: 1}, {requestId: 'short'}))),
+      'INVALID_ARGUMENT',
+    );
   });
 
-  test('applies the highest matching quantity price slab',async()=>{
-    assert.equal((await call('createOrder',orderData({RICE5:10}))).result.total,180);
-    assert.equal((await call('createOrder',orderData({RICE5:30}))).result.total,480);
+  test('applies the highest matching quantity price slab', async () => {
+    assert.equal((await call('createOrder', orderData({RICE5: 10}))).result.total, 180);
+    assert.equal((await call('createOrder', orderData({RICE5: 30}))).result.total, 480);
   });
 
-  test('uses staff prices only for active staff',async()=>{
-    assert.equal((await call('createOrder',orderData({RICE5:2}),staffToken)).result.total,30);
-    assert.equal((await call('createOrder',orderData({RICE5:2}),inactiveStaffToken)).result.total,40);
-    assert.equal((await call('createOrder',orderData({RICE5:2}),customerToken)).result.total,40);
+  test('uses staff prices only for active staff', async () => {
+    assert.equal((await call('createOrder', orderData({RICE5: 2}), staffToken)).result.total, 30);
+    assert.equal(
+      (await call('createOrder', orderData({RICE5: 2}), inactiveStaffToken)).result.total,
+      40,
+    );
+    assert.equal(
+      (await call('createOrder', orderData({RICE5: 2}), customerToken)).result.total,
+      40,
+    );
   });
 
-  test('concurrent different checkouts cannot reserve more stock than available',async()=>{
-    const first=orderData({OIL1:4},{requestId:'parallel-stock-reservation-0001'});
-    const second=orderData({OIL1:4},{requestId:'parallel-stock-reservation-0002'});
-    const results=await Promise.all([call('createOrder',first),call('createOrder',second)]);
-    const successes=results.filter(result=>result.result);
-    const failures=results.filter(result=>result.error);
-    assert.equal(successes.length,1);
-    assert.equal(failures.length,1);
-    assert.equal(errorStatus(failures[0]),'FAILED_PRECONDITION');
-    assert.equal(await stock('OIL1'),1);
-    assert.equal((await db.collection('orders').get()).size,1);
-    const history=(await db.collection('inventoryHistory').get()).docs.map(doc=>doc.data());
-    assert.equal(history.filter(entry=>entry.type==='order_reservation').length,1);
+  test('concurrent different checkouts cannot reserve more stock than available', async () => {
+    const first = orderData({OIL1: 4}, {requestId: 'parallel-stock-reservation-0001'});
+    const second = orderData({OIL1: 4}, {requestId: 'parallel-stock-reservation-0002'});
+    const results = await Promise.all([call('createOrder', first), call('createOrder', second)]);
+    const successes = results.filter((result) => result.result);
+    const failures = results.filter((result) => result.error);
+    assert.equal(successes.length, 1);
+    assert.equal(failures.length, 1);
+    assert.equal(errorStatus(failures[0]), 'FAILED_PRECONDITION');
+    assert.equal(await stock('OIL1'), 1);
+    assert.equal((await db.collection('orders').get()).size, 1);
+    const history = (await db.collection('inventoryHistory').get()).docs.map((doc) => doc.data());
+    assert.equal(history.filter((entry) => entry.type === 'order_reservation').length, 1);
   });
 
-  test('expired reservation pagination skips a malformed record and processes later pages',async()=>{
-    const Timestamp=admin.firestore.Timestamp;
-    const expiredAt=Date.now()-5*60*1000;
+  test('expired reservation pagination skips a malformed record and processes later pages', async () => {
+    const Timestamp = admin.firestore.Timestamp;
+    const expiredAt = Date.now() - 5 * 60 * 1000;
     await db.doc('orders/a-malformed-expired-reservation').set({
-      status:'Pending',stockReserved:true,stockDeducted:false,
-      reservationExpiresAt:Timestamp.fromMillis(expiredAt-1000),
-      items:[{sku:'OIL1',qty:'not-a-number'}]
+      status: 'Pending',
+      stockReserved: true,
+      stockDeducted: false,
+      reservationExpiresAt: Timestamp.fromMillis(expiredAt - 1000),
+      items: [{sku: 'OIL1', qty: 'not-a-number'}],
     });
-    const batchSize=400;
-    let batch=db.batch();
-    for(let i=0;i<batchSize;i++){
-      batch.set(db.doc(`orders/z-expired-reservation-${String(i).padStart(3,'0')}`),{
-        status:'Pending',stockReserved:true,stockDeducted:false,
-        reservationExpiresAt:Timestamp.fromMillis(expiredAt),
-        items:[{sku:'OIL1',qty:1}]
+    const batchSize = 400;
+    let batch = db.batch();
+    for (let i = 0; i < batchSize; i++) {
+      batch.set(db.doc(`orders/z-expired-reservation-${String(i).padStart(3, '0')}`), {
+        status: 'Pending',
+        stockReserved: true,
+        stockDeducted: false,
+        reservationExpiresAt: Timestamp.fromMillis(expiredAt),
+        items: [{sku: 'OIL1', qty: 1}],
       });
-      if((i+1)%400===0)await batch.commit();
+      if ((i + 1) % 400 === 0) await batch.commit();
     }
-    const response=await fetch('http://127.0.0.1:5001/demo-stfreshmart/asia-southeast1/expireStockReservations-0',{method:'POST'});
-    assert.ok(response.ok,`scheduler invocation returned ${response.status}: ${await response.text()}`);
-    const malformed=(await db.doc('orders/a-malformed-expired-reservation').get()).data();
-    assert.equal(malformed.status,'Pending','invalid reservation must not be cancelled or release stock');
-    const orders=await db.collection('orders').where('stockReserved','==',false).get();
-    assert.equal(orders.size,batchSize);
-    assert.equal(await stock('OIL1'),5+batchSize);
-    const history=await db.collection('inventoryHistory').where('type','==','reservation_release').get();
-    assert.equal(history.size,batchSize);
+    const response = await fetch(
+      'http://127.0.0.1:5001/demo-stfreshmart/asia-southeast1/expireStockReservations-0',
+      {method: 'POST'},
+    );
+    assert.ok(
+      response.ok,
+      `scheduler invocation returned ${response.status}: ${await response.text()}`,
+    );
+    const malformed = (await db.doc('orders/a-malformed-expired-reservation').get()).data();
+    assert.equal(
+      malformed.status,
+      'Pending',
+      'invalid reservation must not be cancelled or release stock',
+    );
+    const orders = await db.collection('orders').where('stockReserved', '==', false).get();
+    assert.equal(orders.size, batchSize);
+    assert.equal(await stock('OIL1'), 5 + batchSize);
+    const history = await db
+      .collection('inventoryHistory')
+      .where('type', '==', 'reservation_release')
+      .get();
+    assert.equal(history.size, batchSize);
   });
 
-  test('reserves stock atomically when an order is placed',async()=>{
-    const result=await call('createOrder',orderData({RICE5:5}));
-    assert.equal(await stock('RICE5'),45);
-    const order=(await db.doc(`orders/${result.result.orderId}`).get()).data();
-    assert.equal(order.stockReserved,true);
-    assert.equal(order.stockDeducted,false);
+  test('reserves stock atomically when an order is placed', async () => {
+    const result = await call('createOrder', orderData({RICE5: 5}));
+    assert.equal(await stock('RICE5'), 45);
+    const order = (await db.doc(`orders/${result.result.orderId}`).get()).data();
+    assert.equal(order.stockReserved, true);
+    assert.equal(order.stockDeducted, false);
     assert.ok(order.reservationExpiresAt);
-    const history=(await db.collection('inventoryHistory').get()).docs.map(d=>d.data());
-    assert.equal(history.length,1);
-    assert.equal(history[0].type,'order_reservation');
-    assert.equal(history[0].sku,'RICE5');
-    assert.equal(history[0].quantity,5);
+    const history = (await db.collection('inventoryHistory').get()).docs.map((d) => d.data());
+    assert.equal(history.length, 1);
+    assert.equal(history[0].type, 'order_reservation');
+    assert.equal(history[0].sku, 'RICE5');
+    assert.equal(history[0].quantity, 5);
   });
 
-  test('customers cannot order inactive products, active staff can',async()=>{
-    assert.equal(errorStatus(await call('createOrder',orderData({HIDDEN:1}))),'FAILED_PRECONDITION');
-    assert.ok((await call('createOrder',orderData({HIDDEN:1}),staffToken)).result);
+  test('customers cannot order inactive products, active staff can', async () => {
+    assert.equal(
+      errorStatus(await call('createOrder', orderData({HIDDEN: 1}))),
+      'FAILED_PRECONDITION',
+    );
+    assert.ok((await call('createOrder', orderData({HIDDEN: 1}), staffToken)).result);
   });
 
-  test('rejects orders above available stock',async()=>{
-    assert.equal(errorStatus(await call('createOrder',orderData({OIL1:6}))),'FAILED_PRECONDITION');
+  test('rejects orders above available stock', async () => {
+    assert.equal(
+      errorStatus(await call('createOrder', orderData({OIL1: 6}))),
+      'FAILED_PRECONDITION',
+    );
   });
 
-  test('rejects invalid quantities',async()=>{
-    for(const qty of ['5',1.5,0,-1,100001,null])
-      assert.equal(errorStatus(await call('createOrder',orderData({RICE5:qty}))),'INVALID_ARGUMENT',`qty ${qty}`);
+  test('rejects invalid quantities', async () => {
+    for (const qty of ['5', 1.5, 0, -1, 100001, null])
+      assert.equal(
+        errorStatus(await call('createOrder', orderData({RICE5: qty}))),
+        'INVALID_ARGUMENT',
+        `qty ${qty}`,
+      );
   });
 
-  test('rejects malformed and case-duplicate SKUs',async()=>{
-    assert.equal(errorStatus(await call('createOrder',orderData({'RICE5/../x':1}))),'INVALID_ARGUMENT');
-    assert.equal(errorStatus(await call('createOrder',orderData({RICE5:1,rice5:1}))),'INVALID_ARGUMENT');
-    assert.equal(errorStatus(await call('createOrder',orderData({}))),'INVALID_ARGUMENT');
-    assert.equal(errorStatus(await call('createOrder',orderData(['RICE5']))),'INVALID_ARGUMENT');
+  test('rejects malformed and case-duplicate SKUs', async () => {
+    assert.equal(
+      errorStatus(await call('createOrder', orderData({'RICE5/../x': 1}))),
+      'INVALID_ARGUMENT',
+    );
+    assert.equal(
+      errorStatus(await call('createOrder', orderData({RICE5: 1, rice5: 1}))),
+      'INVALID_ARGUMENT',
+    );
+    assert.equal(errorStatus(await call('createOrder', orderData({}))), 'INVALID_ARGUMENT');
+    assert.equal(errorStatus(await call('createOrder', orderData(['RICE5']))), 'INVALID_ARGUMENT');
   });
 
-  test('requires delivery details for the chosen method',async()=>{
-    assert.equal(errorStatus(await call('createOrder',{customer,method:'SELF PICKUP',delivery:{},items:{RICE5:1}})),'INVALID_ARGUMENT');
-    assert.equal(errorStatus(await call('createOrder',{customer,method:'STANDARD DELIVERY',delivery:{date:'2026-11-01'},items:{RICE5:1}})),'INVALID_ARGUMENT');
-    assert.equal(errorStatus(await call('createOrder',{customer,method:'FREE DELIVERY',delivery:pickup,items:{RICE5:1}})),'INVALID_ARGUMENT');
-    assert.equal(errorStatus(await call('createOrder',{customer:{name:'',phone:'1'},method:'SELF PICKUP',delivery:pickup,items:{RICE5:1}})),'INVALID_ARGUMENT');
-  });
-});
-
-describe('updateOrderStatus',()=>{
-  const placeOrder=async items=>(await db.collection('orders').add({status:'Pending',items,total:0})).id;
-
-  test('rejects signed-out users, customers and inactive staff',async()=>{
-    const id=await placeOrder([{sku:'RICE5',qty:1}]);
-    assert.equal(errorStatus(await call('updateOrderStatus',{orderId:id,to:'Accepted'})),'UNAUTHENTICATED');
-    assert.equal(errorStatus(await call('updateOrderStatus',{orderId:id,to:'Accepted'},customerToken)),'PERMISSION_DENIED');
-    assert.equal(errorStatus(await call('updateOrderStatus',{orderId:id,to:'Accepted'},inactiveStaffToken)),'PERMISSION_DENIED');
-    assert.equal((await db.doc(`orders/${id}`).get()).data().status,'Pending');
-  });
-
-  test('accepting deducts stock and records history; cancelling restores it',async()=>{
-    const id=await placeOrder([{sku:'RICE5',qty:3},{sku:'OIL1',qty:2}]);
-    assert.ok((await call('updateOrderStatus',{orderId:id,to:'Accepted'},staffToken)).result);
-    assert.equal(await stock('RICE5'),47);
-    assert.equal(await stock('OIL1'),3);
-    const order=(await db.doc(`orders/${id}`).get()).data();
-    assert.equal(order.status,'Accepted');
-    assert.equal(order.stockDeducted,true);
-    const history=(await db.collection('inventoryHistory').get()).docs.map(d=>d.data());
-    assert.equal(history.length,2);
-    assert.ok(history.every(h=>h.reason===`order ${id}`&&h.changedBy==='staff'));
-
-    assert.ok((await call('updateOrderStatus',{orderId:id,to:'Cancelled'},staffToken)).result);
-    assert.equal(await stock('RICE5'),50);
-    assert.equal(await stock('OIL1'),5);
-    assert.equal((await db.doc(`orders/${id}`).get()).data().stockDeducted,false);
-  });
-
-  test('combines duplicate SKU lines before deducting stock',async()=>{
-    const id=await placeOrder([{sku:'RICE5',qty:2},{sku:'rice5',qty:3}]);
-    assert.ok((await call('updateOrderStatus',{orderId:id,to:'Accepted'},staffToken)).result);
-    assert.equal(await stock('RICE5'),45);
-  });
-
-  test('refuses acceptance without enough stock and changes nothing',async()=>{
-    const id=await placeOrder([{sku:'RICE5',qty:2},{sku:'OIL1',qty:6}]);
-    assert.equal(errorStatus(await call('updateOrderStatus',{orderId:id,to:'Accepted'},staffToken)),'FAILED_PRECONDITION');
-    assert.equal(await stock('RICE5'),50);
-    assert.equal((await db.doc(`orders/${id}`).get()).data().status,'Pending');
-    assert.equal((await db.collection('inventoryHistory').get()).size,0);
-  });
-
-  test('allows only valid status transitions',async()=>{
-    const id=await placeOrder([{sku:'RICE5',qty:1}]);
-    assert.equal(errorStatus(await call('updateOrderStatus',{orderId:id,to:'Delivered'},staffToken)),'FAILED_PRECONDITION');
-    for(const to of ['Accepted','Preparing','Ready','Out For Delivery','Delivered'])
-      assert.ok((await call('updateOrderStatus',{orderId:id,to},staffToken)).result,to);
-    assert.equal(errorStatus(await call('updateOrderStatus',{orderId:id,to:'Cancelled'},staffToken)),'FAILED_PRECONDITION');
-    assert.equal(await stock('RICE5'),49);
-  });
-
-  test('rejects invalid order IDs and invalid stored items',async()=>{
-    assert.equal(errorStatus(await call('updateOrderStatus',{orderId:'a/b',to:'Accepted'},staffToken)),'INVALID_ARGUMENT');
-    assert.equal(errorStatus(await call('updateOrderStatus',{orderId:'missing',to:'Accepted'},staffToken)),'NOT_FOUND');
-    const id=await placeOrder([{sku:'../users/admin',qty:1}]);
-    assert.equal(errorStatus(await call('updateOrderStatus',{orderId:id,to:'Accepted'},staffToken)),'FAILED_PRECONDITION');
+  test('requires delivery details for the chosen method', async () => {
+    assert.equal(
+      errorStatus(
+        await call('createOrder', {
+          customer,
+          method: 'SELF PICKUP',
+          delivery: {},
+          items: {RICE5: 1},
+        }),
+      ),
+      'INVALID_ARGUMENT',
+    );
+    assert.equal(
+      errorStatus(
+        await call('createOrder', {
+          customer,
+          method: 'STANDARD DELIVERY',
+          delivery: {date: '2026-11-01'},
+          items: {RICE5: 1},
+        }),
+      ),
+      'INVALID_ARGUMENT',
+    );
+    assert.equal(
+      errorStatus(
+        await call('createOrder', {
+          customer,
+          method: 'FREE DELIVERY',
+          delivery: pickup,
+          items: {RICE5: 1},
+        }),
+      ),
+      'INVALID_ARGUMENT',
+    );
+    assert.equal(
+      errorStatus(
+        await call('createOrder', {
+          customer: {name: '', phone: '1'},
+          method: 'SELF PICKUP',
+          delivery: pickup,
+          items: {RICE5: 1},
+        }),
+      ),
+      'INVALID_ARGUMENT',
+    );
   });
 });
 
-describe('staff management',()=>{
-  test('only active admins can manage staff',async()=>{
-    const data={name:'New Staff',email:'new@example.test',role:'staff'};
-    assert.equal(errorStatus(await call('createStaff',data)),'UNAUTHENTICATED');
-    assert.equal(errorStatus(await call('createStaff',data,staffToken)),'PERMISSION_DENIED');
-    assert.equal(errorStatus(await call('createStaff',data,inactiveAdminToken)),'PERMISSION_DENIED');
-    assert.equal(errorStatus(await call('setStaffActive',{uid:'staff',active:false},staffToken)),'PERMISSION_DENIED');
-    assert.equal(errorStatus(await call('resetStaffPassword',{uid:'staff'},staffToken)),'PERMISSION_DENIED');
+describe('updateOrderStatus', () => {
+  const placeOrder = async (items) =>
+    (await db.collection('orders').add({status: 'Pending', items, total: 0})).id;
+
+  test('rejects signed-out users, customers and inactive staff', async () => {
+    const id = await placeOrder([{sku: 'RICE5', qty: 1}]);
+    assert.equal(
+      errorStatus(await call('updateOrderStatus', {orderId: id, to: 'Accepted'})),
+      'UNAUTHENTICATED',
+    );
+    assert.equal(
+      errorStatus(await call('updateOrderStatus', {orderId: id, to: 'Accepted'}, customerToken)),
+      'PERMISSION_DENIED',
+    );
+    assert.equal(
+      errorStatus(
+        await call('updateOrderStatus', {orderId: id, to: 'Accepted'}, inactiveStaffToken),
+      ),
+      'PERMISSION_DENIED',
+    );
+    assert.equal((await db.doc(`orders/${id}`).get()).data().status, 'Pending');
   });
 
-  test('createStaff creates an Auth account, profile and reset link',async()=>{
-    const r=await call('createStaff',{name:' New Staff ',email:' NEW@Example.test ',role:'staff'},adminToken);
+  test('accepting deducts stock and records history; cancelling restores it', async () => {
+    const id = await placeOrder([
+      {sku: 'RICE5', qty: 3},
+      {sku: 'OIL1', qty: 2},
+    ]);
+    assert.ok((await call('updateOrderStatus', {orderId: id, to: 'Accepted'}, staffToken)).result);
+    assert.equal(await stock('RICE5'), 47);
+    assert.equal(await stock('OIL1'), 3);
+    const order = (await db.doc(`orders/${id}`).get()).data();
+    assert.equal(order.status, 'Accepted');
+    assert.equal(order.stockDeducted, true);
+    const history = (await db.collection('inventoryHistory').get()).docs.map((d) => d.data());
+    assert.equal(history.length, 2);
+    assert.ok(history.every((h) => h.reason === `order ${id}` && h.changedBy === 'staff'));
+
+    assert.ok((await call('updateOrderStatus', {orderId: id, to: 'Cancelled'}, staffToken)).result);
+    assert.equal(await stock('RICE5'), 50);
+    assert.equal(await stock('OIL1'), 5);
+    assert.equal((await db.doc(`orders/${id}`).get()).data().stockDeducted, false);
+  });
+
+  test('combines duplicate SKU lines before deducting stock', async () => {
+    const id = await placeOrder([
+      {sku: 'RICE5', qty: 2},
+      {sku: 'rice5', qty: 3},
+    ]);
+    assert.ok((await call('updateOrderStatus', {orderId: id, to: 'Accepted'}, staffToken)).result);
+    assert.equal(await stock('RICE5'), 45);
+  });
+
+  test('refuses acceptance without enough stock and changes nothing', async () => {
+    const id = await placeOrder([
+      {sku: 'RICE5', qty: 2},
+      {sku: 'OIL1', qty: 6},
+    ]);
+    assert.equal(
+      errorStatus(await call('updateOrderStatus', {orderId: id, to: 'Accepted'}, staffToken)),
+      'FAILED_PRECONDITION',
+    );
+    assert.equal(await stock('RICE5'), 50);
+    assert.equal((await db.doc(`orders/${id}`).get()).data().status, 'Pending');
+    assert.equal((await db.collection('inventoryHistory').get()).size, 0);
+  });
+
+  test('allows only valid status transitions', async () => {
+    const id = await placeOrder([{sku: 'RICE5', qty: 1}]);
+    assert.equal(
+      errorStatus(await call('updateOrderStatus', {orderId: id, to: 'Delivered'}, staffToken)),
+      'FAILED_PRECONDITION',
+    );
+    for (const to of ['Accepted', 'Preparing', 'Ready', 'Out For Delivery', 'Delivered'])
+      assert.ok((await call('updateOrderStatus', {orderId: id, to}, staffToken)).result, to);
+    assert.equal(
+      errorStatus(await call('updateOrderStatus', {orderId: id, to: 'Cancelled'}, staffToken)),
+      'FAILED_PRECONDITION',
+    );
+    assert.equal(await stock('RICE5'), 49);
+  });
+
+  test('rejects invalid order IDs and invalid stored items', async () => {
+    assert.equal(
+      errorStatus(await call('updateOrderStatus', {orderId: 'a/b', to: 'Accepted'}, staffToken)),
+      'INVALID_ARGUMENT',
+    );
+    assert.equal(
+      errorStatus(
+        await call('updateOrderStatus', {orderId: 'missing', to: 'Accepted'}, staffToken),
+      ),
+      'NOT_FOUND',
+    );
+    const id = await placeOrder([{sku: '../users/admin', qty: 1}]);
+    assert.equal(
+      errorStatus(await call('updateOrderStatus', {orderId: id, to: 'Accepted'}, staffToken)),
+      'FAILED_PRECONDITION',
+    );
+  });
+});
+
+describe('staff management', () => {
+  test('only active admins can manage staff', async () => {
+    const data = {name: 'New Staff', email: 'new@example.test', role: 'staff'};
+    assert.equal(errorStatus(await call('createStaff', data)), 'UNAUTHENTICATED');
+    assert.equal(errorStatus(await call('createStaff', data, staffToken)), 'PERMISSION_DENIED');
+    assert.equal(
+      errorStatus(await call('createStaff', data, inactiveAdminToken)),
+      'PERMISSION_DENIED',
+    );
+    assert.equal(
+      errorStatus(await call('setStaffActive', {uid: 'staff', active: false}, staffToken)),
+      'PERMISSION_DENIED',
+    );
+    assert.equal(
+      errorStatus(await call('resetStaffPassword', {uid: 'staff'}, staffToken)),
+      'PERMISSION_DENIED',
+    );
+  });
+
+  test('createStaff creates an Auth account, profile and reset link', async () => {
+    const r = await call(
+      'createStaff',
+      {name: ' New Staff ', email: ' NEW@Example.test ', role: 'staff'},
+      adminToken,
+    );
     assert.ok(r.result.link);
-    const profile=(await db.doc(`users/${r.result.uid}`).get()).data();
-    assert.equal(profile.email,'new@example.test');
-    assert.equal(profile.name,'New Staff');
-    assert.equal(profile.active,true);
-    assert.equal((await auth.getUser(r.result.uid)).email,'new@example.test');
+    const profile = (await db.doc(`users/${r.result.uid}`).get()).data();
+    assert.equal(profile.email, 'new@example.test');
+    assert.equal(profile.name, 'New Staff');
+    assert.equal(profile.active, true);
+    assert.equal((await auth.getUser(r.result.uid)).email, 'new@example.test');
   });
 
-  test('createStaff validates input and rejects existing emails',async()=>{
-    for(const data of [{name:'',email:'a@b.co',role:'staff'},{name:'A',email:'not-an-email',role:'staff'},{name:'A',email:'a@b.co',role:'customer'}])
-      assert.equal(errorStatus(await call('createStaff',data,adminToken)),'INVALID_ARGUMENT');
-    const before=(await db.collection('users').get()).size;
-    assert.equal(errorStatus(await call('createStaff',{name:'Dup',email:'staff@example.test',role:'staff'},adminToken)),'ALREADY_EXISTS');
-    assert.equal((await db.collection('users').get()).size,before);
+  test('createStaff validates input and rejects existing emails', async () => {
+    for (const data of [
+      {name: '', email: 'a@b.co', role: 'staff'},
+      {name: 'A', email: 'not-an-email', role: 'staff'},
+      {name: 'A', email: 'a@b.co', role: 'customer'},
+    ])
+      assert.equal(errorStatus(await call('createStaff', data, adminToken)), 'INVALID_ARGUMENT');
+    const before = (await db.collection('users').get()).size;
+    assert.equal(
+      errorStatus(
+        await call(
+          'createStaff',
+          {name: 'Dup', email: 'staff@example.test', role: 'staff'},
+          adminToken,
+        ),
+      ),
+      'ALREADY_EXISTS',
+    );
+    assert.equal((await db.collection('users').get()).size, before);
   });
 
-  test('setStaffActive updates both Auth and the profile',async()=>{
-    assert.ok((await call('setStaffActive',{uid:'staff',active:false},adminToken)).result);
-    assert.equal((await auth.getUser('staff')).disabled,true);
-    assert.equal((await db.doc('users/staff').get()).data().active,false);
+  test('setStaffActive updates both Auth and the profile', async () => {
+    assert.ok((await call('setStaffActive', {uid: 'staff', active: false}, adminToken)).result);
+    assert.equal((await auth.getUser('staff')).disabled, true);
+    assert.equal((await db.doc('users/staff').get()).data().active, false);
   });
 
-  test('setStaffActive rejects self-changes, bad input and non-staff accounts',async()=>{
-    assert.equal(errorStatus(await call('setStaffActive',{uid:'admin',active:false},adminToken)),'FAILED_PRECONDITION');
-    assert.equal(errorStatus(await call('setStaffActive',{uid:'staff',active:'false'},adminToken)),'INVALID_ARGUMENT');
-    assert.equal(errorStatus(await call('setStaffActive',{uid:'customer',active:false},adminToken)),'NOT_FOUND');
-    assert.equal((await auth.getUser('customer')).disabled,false);
+  test('setStaffActive rejects self-changes, bad input and non-staff accounts', async () => {
+    assert.equal(
+      errorStatus(await call('setStaffActive', {uid: 'admin', active: false}, adminToken)),
+      'FAILED_PRECONDITION',
+    );
+    assert.equal(
+      errorStatus(await call('setStaffActive', {uid: 'staff', active: 'false'}, adminToken)),
+      'INVALID_ARGUMENT',
+    );
+    assert.equal(
+      errorStatus(await call('setStaffActive', {uid: 'customer', active: false}, adminToken)),
+      'NOT_FOUND',
+    );
+    assert.equal((await auth.getUser('customer')).disabled, false);
   });
 
-  test('resetStaffPassword works only for staff accounts',async()=>{
-    assert.ok((await call('resetStaffPassword',{uid:'staff'},adminToken)).result.link);
-    assert.equal(errorStatus(await call('resetStaffPassword',{uid:'customer'},adminToken)),'NOT_FOUND');
-    assert.equal(errorStatus(await call('resetStaffPassword',{uid:''},adminToken)),'INVALID_ARGUMENT');
+  test('resetStaffPassword works only for staff accounts', async () => {
+    assert.ok((await call('resetStaffPassword', {uid: 'staff'}, adminToken)).result.link);
+    assert.equal(
+      errorStatus(await call('resetStaffPassword', {uid: 'customer'}, adminToken)),
+      'NOT_FOUND',
+    );
+    assert.equal(
+      errorStatus(await call('resetStaffPassword', {uid: ''}, adminToken)),
+      'INVALID_ARGUMENT',
+    );
   });
 });
 
-describe('migratePrivateProductFields',()=>{
-  test('is admin-only',async()=>{
-    assert.equal(errorStatus(await call('migratePrivateProductFields',{},staffToken)),'PERMISSION_DENIED');
+describe('migratePrivateProductFields', () => {
+  test('is admin-only', async () => {
+    assert.equal(
+      errorStatus(await call('migratePrivateProductFields', {}, staffToken)),
+      'PERMISSION_DENIED',
+    );
   });
 
-  test('moves private fields across batches and is safe to rerun',async()=>{
-    const writer=db.bulkWriter();
-    for(let i=0;i<450;i++)
-      writer.set(db.doc(`products/LEGACY${i}`),{name:`Legacy ${i}`,status:'active',stock:1,purchasePrice:i,minPricePcs:i+1});
+  test('moves private fields across batches and is safe to rerun', async () => {
+    const writer = db.bulkWriter();
+    for (let i = 0; i < 450; i++)
+      writer.set(db.doc(`products/LEGACY${i}`), {
+        name: `Legacy ${i}`,
+        status: 'active',
+        stock: 1,
+        purchasePrice: i,
+        minPricePcs: i + 1,
+      });
     await writer.close();
-    await db.doc('productPrivate/LEGACY0').set({minPriceCtn:99});
+    await db.doc('productPrivate/LEGACY0').set({minPriceCtn: 99});
 
-    const r=await call('migratePrivateProductFields',{},adminToken);
-    assert.equal(r.result.migrated,450);
-    const product=(await db.doc('products/LEGACY449').get()).data();
-    assert.equal(product.purchasePrice,undefined);
-    assert.equal(product.minPricePcs,undefined);
-    assert.deepEqual((await db.doc('productPrivate/LEGACY449').get()).data(),{purchasePrice:449,minPricePcs:450});
-    assert.deepEqual((await db.doc('productPrivate/LEGACY0').get()).data(),{purchasePrice:0,minPricePcs:1,minPriceCtn:99});
+    const r = await call('migratePrivateProductFields', {}, adminToken);
+    assert.equal(r.result.migrated, 450);
+    const product = (await db.doc('products/LEGACY449').get()).data();
+    assert.equal(product.purchasePrice, undefined);
+    assert.equal(product.minPricePcs, undefined);
+    assert.deepEqual((await db.doc('productPrivate/LEGACY449').get()).data(), {
+      purchasePrice: 449,
+      minPricePcs: 450,
+    });
+    assert.deepEqual((await db.doc('productPrivate/LEGACY0').get()).data(), {
+      purchasePrice: 0,
+      minPricePcs: 1,
+      minPriceCtn: 99,
+    });
 
-    assert.equal((await call('migratePrivateProductFields',{},adminToken)).result.migrated,0);
+    assert.equal((await call('migratePrivateProductFields', {}, adminToken)).result.migrated, 0);
   });
 });
 
-describe('adjustStock',()=>{
-  test('only active admins can adjust stock',async()=>{
-    assert.equal(errorStatus(await call('adjustStock',{sku:'RICE5',delta:2,reason:'delivery received'},staffToken)),'PERMISSION_DENIED');
-    assert.equal(errorStatus(await call('adjustStock',{sku:'RICE5',delta:2,reason:'delivery received'},customerToken)),'PERMISSION_DENIED');
-    assert.equal(errorStatus(await call('adjustStock',{sku:'RICE5',delta:2,reason:'delivery received'},inactiveAdminToken)),'PERMISSION_DENIED');
-    assert.equal(await stock('RICE5'),50);
+describe('adjustStock', () => {
+  test('only active admins can adjust stock', async () => {
+    assert.equal(
+      errorStatus(
+        await call(
+          'adjustStock',
+          {sku: 'RICE5', delta: 2, reason: 'delivery received'},
+          staffToken,
+        ),
+      ),
+      'PERMISSION_DENIED',
+    );
+    assert.equal(
+      errorStatus(
+        await call(
+          'adjustStock',
+          {sku: 'RICE5', delta: 2, reason: 'delivery received'},
+          customerToken,
+        ),
+      ),
+      'PERMISSION_DENIED',
+    );
+    assert.equal(
+      errorStatus(
+        await call(
+          'adjustStock',
+          {sku: 'RICE5', delta: 2, reason: 'delivery received'},
+          inactiveAdminToken,
+        ),
+      ),
+      'PERMISSION_DENIED',
+    );
+    assert.equal(await stock('RICE5'), 50);
   });
 
-  test('adjusts stock and writes audit history atomically',async()=>{
-    const r=await call('adjustStock',{sku:' rice5 ',delta:7,reason:'Supplier delivery PO-104'},adminToken);
-    assert.deepEqual(r.result,{sku:'RICE5',from:50,to:57});
-    assert.equal(await stock('RICE5'),57);
-    const rows=(await db.collection('inventoryHistory').get()).docs.map(d=>d.data());
-    assert.equal(rows.length,1);
-    assert.equal(rows[0].sku,'RICE5');
-    assert.equal(rows[0].from,50);
-    assert.equal(rows[0].to,57);
-    assert.equal(rows[0].reason,'adjustment: Supplier delivery PO-104');
-    assert.equal(rows[0].changedBy,'admin');
+  test('adjusts stock and writes audit history atomically', async () => {
+    const r = await call(
+      'adjustStock',
+      {sku: ' rice5 ', delta: 7, reason: 'Supplier delivery PO-104'},
+      adminToken,
+    );
+    assert.deepEqual(r.result, {sku: 'RICE5', from: 50, to: 57});
+    assert.equal(await stock('RICE5'), 57);
+    const rows = (await db.collection('inventoryHistory').get()).docs.map((d) => d.data());
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].sku, 'RICE5');
+    assert.equal(rows[0].from, 50);
+    assert.equal(rows[0].to, 57);
+    assert.equal(rows[0].reason, 'adjustment: Supplier delivery PO-104');
+    assert.equal(rows[0].changedBy, 'admin');
     assert.ok(rows[0].at);
   });
 
-  test('rejects invalid changes, missing products and negative resulting stock',async()=>{
-    for(const data of [
-      {sku:'RICE5',delta:0,reason:'count'},
-      {sku:'RICE5',delta:1.5,reason:'count'},
-      {sku:'RICE5',delta:100001,reason:'count'},
-      {sku:'RICE5',delta:1,reason:''},
-      {sku:'../RICE5',delta:1,reason:'count'},
-      {sku:'MISSING',delta:1,reason:'count'}
-    ]){
-      const r=await call('adjustStock',data,adminToken);
-      assert.ok(r.error,JSON.stringify(data));
+  test('rejects invalid changes, missing products and negative resulting stock', async () => {
+    for (const data of [
+      {sku: 'RICE5', delta: 0, reason: 'count'},
+      {sku: 'RICE5', delta: 1.5, reason: 'count'},
+      {sku: 'RICE5', delta: 100001, reason: 'count'},
+      {sku: 'RICE5', delta: 1, reason: ''},
+      {sku: '../RICE5', delta: 1, reason: 'count'},
+      {sku: 'MISSING', delta: 1, reason: 'count'},
+    ]) {
+      const r = await call('adjustStock', data, adminToken);
+      assert.ok(r.error, JSON.stringify(data));
     }
-    assert.equal(errorStatus(await call('adjustStock',{sku:'OIL1',delta:-6,reason:'count correction'},adminToken)),'FAILED_PRECONDITION');
-    assert.equal(await stock('OIL1'),5);
-    assert.equal((await db.collection('inventoryHistory').get()).size,0);
+    assert.equal(
+      errorStatus(
+        await call('adjustStock', {sku: 'OIL1', delta: -6, reason: 'count correction'}, adminToken),
+      ),
+      'FAILED_PRECONDITION',
+    );
+    assert.equal(await stock('OIL1'), 5);
+    assert.equal((await db.collection('inventoryHistory').get()).size, 0);
   });
 });
 
-describe('receiveStock',()=>{
-  test('only active admins can record supplier deliveries',async()=>{
-    const data={sku:'RICE5',quantity:4,supplier:'Supplier Sdn Bhd',reference:'DN-204'};
-    assert.equal(errorStatus(await call('receiveStock',data,staffToken)),'PERMISSION_DENIED');
-    assert.equal(errorStatus(await call('receiveStock',data,customerToken)),'PERMISSION_DENIED');
-    assert.equal(errorStatus(await call('receiveStock',data,inactiveAdminToken)),'PERMISSION_DENIED');
-    assert.equal(await stock('RICE5'),50);
-    assert.equal((await db.collection('inventoryHistory').get()).size,0);
+describe('receiveStock', () => {
+  test('only active admins can record supplier deliveries', async () => {
+    const data = {sku: 'RICE5', quantity: 4, supplier: 'Supplier Sdn Bhd', reference: 'DN-204'};
+    assert.equal(errorStatus(await call('receiveStock', data, staffToken)), 'PERMISSION_DENIED');
+    assert.equal(errorStatus(await call('receiveStock', data, customerToken)), 'PERMISSION_DENIED');
+    assert.equal(
+      errorStatus(await call('receiveStock', data, inactiveAdminToken)),
+      'PERMISSION_DENIED',
+    );
+    assert.equal(await stock('RICE5'), 50);
+    assert.equal((await db.collection('inventoryHistory').get()).size, 0);
   });
 
-  test('receives stock and records supplier, reference and admin atomically',async()=>{
-    const r=await call('receiveStock',{sku:' rice5 ',quantity:4,supplier:' Supplier Sdn Bhd ',reference:' DN-204 '},adminToken);
-    assert.deepEqual(r.result,{sku:'RICE5',from:50,to:54,quantity:4,supplier:'Supplier Sdn Bhd',reference:'DN-204'});
-    assert.equal(await stock('RICE5'),54);
-    const rows=(await db.collection('inventoryHistory').get()).docs.map(d=>d.data());
-    assert.equal(rows.length,1);
-    assert.equal(rows[0].type,'supplier_receipt');
-    assert.equal(rows[0].supplier,'Supplier Sdn Bhd');
-    assert.equal(rows[0].reference,'DN-204');
-    assert.equal(rows[0].quantity,4);
-    assert.equal(rows[0].changedBy,'admin');
+  test('receives stock and records supplier, reference and admin atomically', async () => {
+    const r = await call(
+      'receiveStock',
+      {sku: ' rice5 ', quantity: 4, supplier: ' Supplier Sdn Bhd ', reference: ' DN-204 '},
+      adminToken,
+    );
+    assert.deepEqual(r.result, {
+      sku: 'RICE5',
+      from: 50,
+      to: 54,
+      quantity: 4,
+      supplier: 'Supplier Sdn Bhd',
+      reference: 'DN-204',
+    });
+    assert.equal(await stock('RICE5'), 54);
+    const rows = (await db.collection('inventoryHistory').get()).docs.map((d) => d.data());
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].type, 'supplier_receipt');
+    assert.equal(rows[0].supplier, 'Supplier Sdn Bhd');
+    assert.equal(rows[0].reference, 'DN-204');
+    assert.equal(rows[0].quantity, 4);
+    assert.equal(rows[0].changedBy, 'admin');
     assert.ok(rows[0].at);
   });
 
-  test('rejects invalid receipt details and missing products without changing stock',async()=>{
-    for(const data of [
-      {sku:'RICE5',quantity:0,supplier:'Supplier',reference:'DN-1'},
-      {sku:'RICE5',quantity:1.5,supplier:'Supplier',reference:'DN-1'},
-      {sku:'RICE5',quantity:100001,supplier:'Supplier',reference:'DN-1'},
-      {sku:'RICE5',quantity:1,supplier:'',reference:'DN-1'},
-      {sku:'RICE5',quantity:1,supplier:'Supplier',reference:''},
-      {sku:'../RICE5',quantity:1,supplier:'Supplier',reference:'DN-1'},
-      {sku:'MISSING',quantity:1,supplier:'Supplier',reference:'DN-1'}
-    ]) assert.ok((await call('receiveStock',data,adminToken)).error,JSON.stringify(data));
-    assert.equal(await stock('RICE5'),50);
-    assert.equal((await db.collection('inventoryHistory').get()).size,0);
+  test('rejects invalid receipt details and missing products without changing stock', async () => {
+    for (const data of [
+      {sku: 'RICE5', quantity: 0, supplier: 'Supplier', reference: 'DN-1'},
+      {sku: 'RICE5', quantity: 1.5, supplier: 'Supplier', reference: 'DN-1'},
+      {sku: 'RICE5', quantity: 100001, supplier: 'Supplier', reference: 'DN-1'},
+      {sku: 'RICE5', quantity: 1, supplier: '', reference: 'DN-1'},
+      {sku: 'RICE5', quantity: 1, supplier: 'Supplier', reference: ''},
+      {sku: '../RICE5', quantity: 1, supplier: 'Supplier', reference: 'DN-1'},
+      {sku: 'MISSING', quantity: 1, supplier: 'Supplier', reference: 'DN-1'},
+    ])
+      assert.ok((await call('receiveStock', data, adminToken)).error, JSON.stringify(data));
+    assert.equal(await stock('RICE5'), 50);
+    assert.equal((await db.collection('inventoryHistory').get()).size, 0);
   });
 });
 
-describe('reconcileStockCount',()=>{
-  test('only active admins can reconcile physical counts',async()=>{
-    const data={sku:'RICE5',expectedStock:50,countedStock:47,reason:'Weekly stock count'};
-    assert.equal(errorStatus(await call('reconcileStockCount',data,staffToken)),'PERMISSION_DENIED');
-    assert.equal(errorStatus(await call('reconcileStockCount',data,customerToken)),'PERMISSION_DENIED');
-    assert.equal(errorStatus(await call('reconcileStockCount',data,inactiveAdminToken)),'PERMISSION_DENIED');
-    assert.equal(await stock('RICE5'),50);
-    assert.equal((await db.collection('inventoryHistory').get()).size,0);
+describe('reconcileStockCount', () => {
+  test('only active admins can reconcile physical counts', async () => {
+    const data = {sku: 'RICE5', expectedStock: 50, countedStock: 47, reason: 'Weekly stock count'};
+    assert.equal(
+      errorStatus(await call('reconcileStockCount', data, staffToken)),
+      'PERMISSION_DENIED',
+    );
+    assert.equal(
+      errorStatus(await call('reconcileStockCount', data, customerToken)),
+      'PERMISSION_DENIED',
+    );
+    assert.equal(
+      errorStatus(await call('reconcileStockCount', data, inactiveAdminToken)),
+      'PERMISSION_DENIED',
+    );
+    assert.equal(await stock('RICE5'), 50);
+    assert.equal((await db.collection('inventoryHistory').get()).size, 0);
   });
 
-  test('reconciles physical stock and audits variance atomically',async()=>{
-    const r=await call('reconcileStockCount',{sku:' rice5 ',expectedStock:50,countedStock:47,reason:' Weekly count aisle A '},adminToken);
-    assert.deepEqual(r.result,{sku:'RICE5',from:50,to:47,variance:-3});
-    assert.equal(await stock('RICE5'),47);
-    const rows=(await db.collection('inventoryHistory').get()).docs.map(d=>d.data());
-    assert.equal(rows.length,1);
-    assert.equal(rows[0].type,'stock_count');
-    assert.equal(rows[0].from,50);
-    assert.equal(rows[0].to,47);
-    assert.equal(rows[0].variance,-3);
-    assert.equal(rows[0].expectedStock,50);
-    assert.equal(rows[0].countedStock,47);
-    assert.equal(rows[0].reason,'stock_count: Weekly count aisle A');
-    assert.equal(rows[0].changedBy,'admin');
+  test('reconciles physical stock and audits variance atomically', async () => {
+    const r = await call(
+      'reconcileStockCount',
+      {sku: ' rice5 ', expectedStock: 50, countedStock: 47, reason: ' Weekly count aisle A '},
+      adminToken,
+    );
+    assert.deepEqual(r.result, {sku: 'RICE5', from: 50, to: 47, variance: -3});
+    assert.equal(await stock('RICE5'), 47);
+    const rows = (await db.collection('inventoryHistory').get()).docs.map((d) => d.data());
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].type, 'stock_count');
+    assert.equal(rows[0].from, 50);
+    assert.equal(rows[0].to, 47);
+    assert.equal(rows[0].variance, -3);
+    assert.equal(rows[0].expectedStock, 50);
+    assert.equal(rows[0].countedStock, 47);
+    assert.equal(rows[0].reason, 'stock_count: Weekly count aisle A');
+    assert.equal(rows[0].changedBy, 'admin');
     assert.ok(rows[0].at);
   });
 
-  test('rejects stale counts, invalid values and missing products without changing stock',async()=>{
-    await db.doc('products/RICE5').update({stock:51});
-    const stale=await call('reconcileStockCount',{sku:'RICE5',expectedStock:50,countedStock:47,reason:'count'},adminToken);
-    assert.equal(errorStatus(stale),'FAILED_PRECONDITION');
-    for(const data of [
-      {sku:'RICE5',expectedStock:-1,countedStock:47,reason:'count'},
-      {sku:'RICE5',expectedStock:51,countedStock:-1,reason:'count'},
-      {sku:'RICE5',expectedStock:51,countedStock:1.5,reason:'count'},
-      {sku:'RICE5',expectedStock:51,countedStock:47,reason:''},
-      {sku:'../RICE5',expectedStock:51,countedStock:47,reason:'count'},
-      {sku:'MISSING',expectedStock:0,countedStock:0,reason:'count'}
-    ]) assert.ok((await call('reconcileStockCount',data,adminToken)).error,JSON.stringify(data));
-    assert.equal(await stock('RICE5'),51);
-    assert.equal((await db.collection('inventoryHistory').get()).size,0);
+  test('rejects stale counts, invalid values and missing products without changing stock', async () => {
+    await db.doc('products/RICE5').update({stock: 51});
+    const stale = await call(
+      'reconcileStockCount',
+      {sku: 'RICE5', expectedStock: 50, countedStock: 47, reason: 'count'},
+      adminToken,
+    );
+    assert.equal(errorStatus(stale), 'FAILED_PRECONDITION');
+    for (const data of [
+      {sku: 'RICE5', expectedStock: -1, countedStock: 47, reason: 'count'},
+      {sku: 'RICE5', expectedStock: 51, countedStock: -1, reason: 'count'},
+      {sku: 'RICE5', expectedStock: 51, countedStock: 1.5, reason: 'count'},
+      {sku: 'RICE5', expectedStock: 51, countedStock: 47, reason: ''},
+      {sku: '../RICE5', expectedStock: 51, countedStock: 47, reason: 'count'},
+      {sku: 'MISSING', expectedStock: 0, countedStock: 0, reason: 'count'},
+    ])
+      assert.ok((await call('reconcileStockCount', data, adminToken)).error, JSON.stringify(data));
+    assert.equal(await stock('RICE5'), 51);
+    assert.equal((await db.collection('inventoryHistory').get()).size, 0);
   });
 });
 
-
-describe('saveSupplier',()=>{
-  test('admin creates and updates supplier records with normalized fields',async()=>{
-    const created=await call('saveSupplier',{name:'  Penang Wholesale  ',contactName:'  Mei  ',phone:'0123456789',email:'mei@example.com',address:'Penang',notes:'Main supplier'},adminToken);
+describe('saveSupplier', () => {
+  test('admin creates and updates supplier records with normalized fields', async () => {
+    const created = await call(
+      'saveSupplier',
+      {
+        name: '  Penang Wholesale  ',
+        contactName: '  Mei  ',
+        phone: '0123456789',
+        email: 'mei@example.com',
+        address: 'Penang',
+        notes: 'Main supplier',
+      },
+      adminToken,
+    );
     assert.ok(created.result.supplierId);
-    const saved=(await db.doc(`suppliers/${created.result.supplierId}`).get()).data();
-    assert.equal(saved.name,'Penang Wholesale');
-    assert.equal(saved.contactName,'Mei');
-    assert.equal(saved.active,true);
-    const updated=await call('saveSupplier',{supplierId:created.result.supplierId,name:'Penang Wholesale Sdn Bhd',active:false},adminToken);
-    assert.equal(updated.result.supplierId,created.result.supplierId);
-    const changed=(await db.doc(`suppliers/${created.result.supplierId}`).get()).data();
-    assert.equal(changed.name,'Penang Wholesale Sdn Bhd');
-    assert.equal(changed.active,false);
-    assert.equal(changed.phone,'');
+    const saved = (await db.doc(`suppliers/${created.result.supplierId}`).get()).data();
+    assert.equal(saved.name, 'Penang Wholesale');
+    assert.equal(saved.contactName, 'Mei');
+    assert.equal(saved.active, true);
+    const updated = await call(
+      'saveSupplier',
+      {supplierId: created.result.supplierId, name: 'Penang Wholesale Sdn Bhd', active: false},
+      adminToken,
+    );
+    assert.equal(updated.result.supplierId, created.result.supplierId);
+    const changed = (await db.doc(`suppliers/${created.result.supplierId}`).get()).data();
+    assert.equal(changed.name, 'Penang Wholesale Sdn Bhd');
+    assert.equal(changed.active, false);
+    assert.equal(changed.phone, '');
   });
-  test('supplier writes require active admin access',async()=>{
-    const r=await call('saveSupplier',{name:'Not allowed'},staffToken);
-    assert.equal(errorStatus(r),'PERMISSION_DENIED');
-    const inactive=await call('saveSupplier',{name:'Not allowed'},inactiveAdminToken);
-    assert.equal(errorStatus(inactive),'PERMISSION_DENIED');
+  test('supplier writes require active admin access', async () => {
+    const r = await call('saveSupplier', {name: 'Not allowed'}, staffToken);
+    assert.equal(errorStatus(r), 'PERMISSION_DENIED');
+    const inactive = await call('saveSupplier', {name: 'Not allowed'}, inactiveAdminToken);
+    assert.equal(errorStatus(inactive), 'PERMISSION_DENIED');
   });
-  test('supplier validation rejects missing name, invalid email, and malformed ID',async()=>{
-    assert.equal(errorStatus(await call('saveSupplier',{name:'  '},adminToken)),'INVALID_ARGUMENT');
-    assert.equal(errorStatus(await call('saveSupplier',{name:'Supplier',email:'not-an-email'},adminToken)),'INVALID_ARGUMENT');
-    assert.equal(errorStatus(await call('saveSupplier',{supplierId:'../users',name:'Supplier'},adminToken)),'INVALID_ARGUMENT');
-    assert.equal((await db.collection('suppliers').get()).size,0);
+  test('supplier validation rejects missing name, invalid email, and malformed ID', async () => {
+    assert.equal(
+      errorStatus(await call('saveSupplier', {name: '  '}, adminToken)),
+      'INVALID_ARGUMENT',
+    );
+    assert.equal(
+      errorStatus(
+        await call('saveSupplier', {name: 'Supplier', email: 'not-an-email'}, adminToken),
+      ),
+      'INVALID_ARGUMENT',
+    );
+    assert.equal(
+      errorStatus(
+        await call('saveSupplier', {supplierId: '../users', name: 'Supplier'}, adminToken),
+      ),
+      'INVALID_ARGUMENT',
+    );
+    assert.equal((await db.collection('suppliers').get()).size, 0);
   });
 });
 
 // ── WhatsApp login codes (the STSB backend writes loginCodes/{digits}) ──
-const crypto=require('crypto');
-const PHONE='60123456789',UID='m'+PHONE;
-async function seedCode(code,extra={}){
-  const salt='s4lt';
-  await db.doc(`loginCodes/${PHONE}`).set({digits:PHONE,salt,hash:crypto.createHash('sha256').update(`${salt}:${PHONE}:${code}`).digest('hex'),
-    expiresAtMs:Date.now()+600000,attempts:0,sentAtMs:[Date.now()],...extra});
-}
-async function seedCustomer(extra={}){
-  await auth.createUser({uid:UID,email:`${PHONE}@customer.stfreshmart.my`,password:'random-nobody-knows-1'});
-  await db.doc(`users/${UID}`).set({role:'customer',active:true,name:'Kedai A',phone:PHONE,mustChangePassword:true,...extra});
-}
-describe('verifyLoginCode',()=>{
-  test('the right code sets the password, sets up the account and logs in',async()=>{
-    await seedCustomer();await seedCode('123456');
-    const r=await call('verifyLoginCode',{phone:'012-345 6789',code:'123456',password:'my-own-pass'});
-    assert.ok(r.result&&typeof r.result.token==='string',JSON.stringify(r));
-    assert.equal((await db.doc(`users/${UID}`).get()).data().mustChangePassword,false);
-    assert.equal((await db.doc(`loginCodes/${PHONE}`).get()).exists,false,'a code works once');
-    const again=await call('verifyLoginCode',{phone:PHONE,code:'123456',password:'my-own-pass'});
-    assert.equal(errorStatus(again),'FAILED_PRECONDITION');
-    // the new password works
-    const res=await fetch(`http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake-api-key`,{
-      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:`${PHONE}@customer.stfreshmart.my`,password:'my-own-pass',returnSecureToken:true})});
-    assert.ok((await res.json()).idToken,'signs in with the new password');
+const crypto = require('crypto');
+const PHONE = '60123456789',
+  UID = 'm' + PHONE;
+async function seedCode(code, extra = {}) {
+  const salt = 's4lt';
+  await db.doc(`loginCodes/${PHONE}`).set({
+    digits: PHONE,
+    salt,
+    hash: crypto.createHash('sha256').update(`${salt}:${PHONE}:${code}`).digest('hex'),
+    expiresAtMs: Date.now() + 600000,
+    attempts: 0,
+    sentAtMs: [Date.now()],
+    ...extra,
   });
-  test('wrong codes are counted and stop working after 5 tries',async()=>{
-    await seedCustomer();await seedCode('123456');
-    for(let i=0;i<5;i++)assert.equal(errorStatus(await call('verifyLoginCode',{phone:PHONE,code:'000000',password:'my-own-pass'})),'PERMISSION_DENIED');
-    assert.equal(errorStatus(await call('verifyLoginCode',{phone:PHONE,code:'123456',password:'my-own-pass'})),'FAILED_PRECONDITION','even the right code is refused now');
-    assert.equal((await db.doc(`users/${UID}`).get()).data().mustChangePassword,true);
+}
+async function seedCustomer(extra = {}) {
+  await auth.createUser({
+    uid: UID,
+    email: `${PHONE}@customer.stfreshmart.my`,
+    password: 'random-nobody-knows-1',
   });
-  test('expired codes, bad input, weak passwords and switched-off accounts are refused',async()=>{
-    await seedCustomer();await seedCode('123456',{expiresAtMs:Date.now()-1});
-    assert.equal(errorStatus(await call('verifyLoginCode',{phone:PHONE,code:'123456',password:'my-own-pass'})),'FAILED_PRECONDITION');
+  await db.doc(`users/${UID}`).set({
+    role: 'customer',
+    active: true,
+    name: 'Kedai A',
+    phone: PHONE,
+    mustChangePassword: true,
+    ...extra,
+  });
+}
+describe('verifyLoginCode', () => {
+  test('the right code sets the password, sets up the account and logs in', async () => {
+    await seedCustomer();
     await seedCode('123456');
-    assert.equal(errorStatus(await call('verifyLoginCode',{phone:'05-254 1234',code:'123456',password:'my-own-pass'})),'INVALID_ARGUMENT','landline');
-    assert.equal(errorStatus(await call('verifyLoginCode',{phone:PHONE,code:'12345',password:'my-own-pass'})),'INVALID_ARGUMENT');
-    assert.equal(errorStatus(await call('verifyLoginCode',{phone:PHONE,code:'123456',password:'short'})),'INVALID_ARGUMENT');
-    assert.equal(errorStatus(await call('verifyLoginCode',{phone:PHONE,code:'123456',password:'0123456789'})),'INVALID_ARGUMENT','the phone number');
-    assert.equal((await db.doc(`loginCodes/${PHONE}`).get()).data().attempts,0,'input errors do not use up tries');
-    await db.doc(`users/${UID}`).update({active:false});
-    assert.equal(errorStatus(await call('verifyLoginCode',{phone:PHONE,code:'123456',password:'my-own-pass'})),'PERMISSION_DENIED');
+    const r = await call('verifyLoginCode', {
+      phone: '012-345 6789',
+      code: '123456',
+      password: 'my-own-pass',
+    });
+    assert.ok(r.result && typeof r.result.token === 'string', JSON.stringify(r));
+    assert.equal((await db.doc(`users/${UID}`).get()).data().mustChangePassword, false);
+    assert.equal((await db.doc(`loginCodes/${PHONE}`).get()).exists, false, 'a code works once');
+    const again = await call('verifyLoginCode', {
+      phone: PHONE,
+      code: '123456',
+      password: 'my-own-pass',
+    });
+    assert.equal(errorStatus(again), 'FAILED_PRECONDITION');
+    // the new password works
+    const res = await fetch(
+      `http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake-api-key`,
+      {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          email: `${PHONE}@customer.stfreshmart.my`,
+          password: 'my-own-pass',
+          returnSecureToken: true,
+        }),
+      },
+    );
+    assert.ok((await res.json()).idToken, 'signs in with the new password');
+  });
+  test('wrong codes are counted and stop working after 5 tries', async () => {
+    await seedCustomer();
+    await seedCode('123456');
+    for (let i = 0; i < 5; i++)
+      assert.equal(
+        errorStatus(
+          await call('verifyLoginCode', {phone: PHONE, code: '000000', password: 'my-own-pass'}),
+        ),
+        'PERMISSION_DENIED',
+      );
+    assert.equal(
+      errorStatus(
+        await call('verifyLoginCode', {phone: PHONE, code: '123456', password: 'my-own-pass'}),
+      ),
+      'FAILED_PRECONDITION',
+      'even the right code is refused now',
+    );
+    assert.equal((await db.doc(`users/${UID}`).get()).data().mustChangePassword, true);
+  });
+  test('expired codes, bad input, weak passwords and switched-off accounts are refused', async () => {
+    await seedCustomer();
+    await seedCode('123456', {expiresAtMs: Date.now() - 1});
+    assert.equal(
+      errorStatus(
+        await call('verifyLoginCode', {phone: PHONE, code: '123456', password: 'my-own-pass'}),
+      ),
+      'FAILED_PRECONDITION',
+    );
+    await seedCode('123456');
+    assert.equal(
+      errorStatus(
+        await call('verifyLoginCode', {
+          phone: '05-254 1234',
+          code: '123456',
+          password: 'my-own-pass',
+        }),
+      ),
+      'INVALID_ARGUMENT',
+      'landline',
+    );
+    assert.equal(
+      errorStatus(
+        await call('verifyLoginCode', {phone: PHONE, code: '12345', password: 'my-own-pass'}),
+      ),
+      'INVALID_ARGUMENT',
+    );
+    assert.equal(
+      errorStatus(await call('verifyLoginCode', {phone: PHONE, code: '123456', password: 'short'})),
+      'INVALID_ARGUMENT',
+    );
+    assert.equal(
+      errorStatus(
+        await call('verifyLoginCode', {phone: PHONE, code: '123456', password: '0123456789'}),
+      ),
+      'INVALID_ARGUMENT',
+      'the phone number',
+    );
+    assert.equal(
+      (await db.doc(`loginCodes/${PHONE}`).get()).data().attempts,
+      0,
+      'input errors do not use up tries',
+    );
+    await db.doc(`users/${UID}`).update({active: false});
+    assert.equal(
+      errorStatus(
+        await call('verifyLoginCode', {phone: PHONE, code: '123456', password: 'my-own-pass'}),
+      ),
+      'PERMISSION_DENIED',
+    );
   });
 });
 
-describe('guest checkout limit',()=>{
-  test('a phone number gets 3 guest orders an hour; logged-in customers are not limited by it',async()=>{
-    const same=(n)=>({requestId:`limit-check-${n}-xxxxxxxx`,customer:{name:'G',phone:'0198765432',company:''},method:'SELF PICKUP',delivery:pickup,items:{RICE5:1}});
-    for(let i=1;i<=3;i++)assert.ok((await call('createOrder',same(i))).result,`order ${i}`);
-    const fourth=await call('createOrder',same(4));
-    assert.equal(errorStatus(fourth),'RESOURCE_EXHAUSTED');
-    assert.match(fourth.error.message,/Too many orders/);
-    assert.ok((await call('createOrder',same(3))).result,'a retry of an earlier order still returns it');
-    assert.ok((await call('createOrder',same(5),staffToken)).result,'logged-in orders are not guest-limited');
+describe('guest checkout limit', () => {
+  test('a phone number gets 3 guest orders an hour; logged-in customers are not limited by it', async () => {
+    const same = (n) => ({
+      requestId: `limit-check-${n}-xxxxxxxx`,
+      customer: {name: 'G', phone: '0198765432', company: ''},
+      method: 'SELF PICKUP',
+      delivery: pickup,
+      items: {RICE5: 1},
+    });
+    for (let i = 1; i <= 3; i++)
+      assert.ok((await call('createOrder', same(i))).result, `order ${i}`);
+    const fourth = await call('createOrder', same(4));
+    assert.equal(errorStatus(fourth), 'RESOURCE_EXHAUSTED');
+    assert.match(fourth.error.message, /Too many orders/);
+    assert.ok(
+      (await call('createOrder', same(3))).result,
+      'a retry of an earlier order still returns it',
+    );
+    assert.ok(
+      (await call('createOrder', same(5), staffToken)).result,
+      'logged-in orders are not guest-limited',
+    );
   });
 });
 
-describe('STSB Catalogue auto-login and the catalogue role',()=>{
-  const ticket=async(id,stsbRole)=>{const t=crypto.randomBytes(32).toString('hex');
-    await db.doc(`ssoTickets/${t}`).set({stsbUid:id,name:'Ali',email:'ali@x.my',stsbRole,expiresAtMs:Date.now()+60000});return t;};
-  test('sales reps and sub admins become catalogue users; STSB admins become staff',async()=>{
-    const r=await call('redeemSsoTicket',{ticket:await ticket('rep1','sales_rep')});
-    assert.ok(r.result&&r.result.token);
-    assert.equal((await db.doc('users/stsb_rep1').get()).data().role,'catalogue');
-    await call('redeemSsoTicket',{ticket:await ticket('sub1','sub_admin')});
-    assert.equal((await db.doc('users/stsb_sub1').get()).data().role,'catalogue');
-    await call('redeemSsoTicket',{ticket:await ticket('boss1','admin')});
-    assert.equal((await db.doc('users/stsb_boss1').get()).data().role,'staff');
+describe('STSB Catalogue auto-login and the catalogue role', () => {
+  const ticket = async (id, stsbRole) => {
+    const t = crypto.randomBytes(32).toString('hex');
+    await db.doc(`ssoTickets/${t}`).set({
+      stsbUid: id,
+      name: 'Ali',
+      email: 'ali@x.my',
+      stsbRole,
+      expiresAtMs: Date.now() + 60000,
+    });
+    return t;
+  };
+  test('sales reps and sub admins become catalogue users; STSB admins become staff', async () => {
+    const r = await call('redeemSsoTicket', {ticket: await ticket('rep1', 'sales_rep')});
+    assert.ok(r.result && r.result.token);
+    assert.equal((await db.doc('users/stsb_rep1').get()).data().role, 'catalogue');
+    await call('redeemSsoTicket', {ticket: await ticket('sub1', 'sub_admin')});
+    assert.equal((await db.doc('users/stsb_sub1').get()).data().role, 'catalogue');
+    await call('redeemSsoTicket', {ticket: await ticket('boss1', 'admin')});
+    assert.equal((await db.doc('users/stsb_boss1').get()).data().role, 'staff');
   });
-  test('older auto-login accounts made as staff are moved to catalogue at the next login',async()=>{
-    await db.doc('users/stsb_rep2').set({role:'staff',active:true,source:'stsb',stsbUid:'rep2'});
-    await call('redeemSsoTicket',{ticket:await ticket('rep2','sales_rep')});
-    assert.equal((await db.doc('users/stsb_rep2').get()).data().role,'catalogue');
+  test('older auto-login accounts made as staff are moved to catalogue at the next login', async () => {
+    await db
+      .doc('users/stsb_rep2')
+      .set({role: 'staff', active: true, source: 'stsb', stsbUid: 'rep2'});
+    await call('redeemSsoTicket', {ticket: await ticket('rep2', 'sales_rep')});
+    assert.equal((await db.doc('users/stsb_rep2').get()).data().role, 'catalogue');
   });
-  test('a catalogue user orders at staff prices, but cannot manage orders',async()=>{
-    const repToken=await createUser('rep3',{role:'catalogue',active:true});
-    const r=await call('createOrder',orderData({RICE5:2}),repToken);
-    assert.equal(r.result.lines[0].price,15,'staff price');
-    assert.equal(errorStatus(await call('createOrder',orderData({HIDDEN:1}),repToken)),'FAILED_PRECONDITION','only active products');
-    assert.equal(errorStatus(await call('updateOrderStatus',{orderId:r.result.orderId,to:'Accepted'},repToken)),'PERMISSION_DENIED');
+  test('a catalogue user orders at staff prices, but cannot manage orders', async () => {
+    const repToken = await createUser('rep3', {role: 'catalogue', active: true});
+    const r = await call('createOrder', orderData({RICE5: 2}), repToken);
+    assert.equal(r.result.lines[0].price, 15, 'staff price');
+    assert.equal(
+      errorStatus(await call('createOrder', orderData({HIDDEN: 1}), repToken)),
+      'FAILED_PRECONDITION',
+      'only active products',
+    );
+    assert.equal(
+      errorStatus(
+        await call('updateOrderStatus', {orderId: r.result.orderId, to: 'Accepted'}, repToken),
+      ),
+      'PERMISSION_DENIED',
+    );
   });
-  test('a shop admin can switch a catalogue account off, and it is not logged in again',async()=>{
-    await call('redeemSsoTicket',{ticket:await ticket('rep4','sales_rep')});
-    assert.ok((await call('setStaffActive',{uid:'stsb_rep4',active:false},adminToken)).result);
-    assert.equal(errorStatus(await call('redeemSsoTicket',{ticket:await ticket('rep4','sales_rep')})),'PERMISSION_DENIED');
+  test('a shop admin can switch a catalogue account off, and it is not logged in again', async () => {
+    await call('redeemSsoTicket', {ticket: await ticket('rep4', 'sales_rep')});
+    assert.ok((await call('setStaffActive', {uid: 'stsb_rep4', active: false}, adminToken)).result);
+    assert.equal(
+      errorStatus(await call('redeemSsoTicket', {ticket: await ticket('rep4', 'sales_rep')})),
+      'PERMISSION_DENIED',
+    );
   });
 });
