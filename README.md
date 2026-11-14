@@ -1,6 +1,7 @@
 # Sairah Trading Sdn Bhd, Perak: Wholesale Ordering
 
 ## Go-live steps
+
 1. Create a Firebase project. Set Firestore and Storage location to `asia-southeast1` (Singapore, closest to Perak). Enable Email/Password sign-in. Upgrade to Blaze (Cloud Functions needs it; costs depend on usage).
 2. Install dependencies: `npm i` and `cd functions && npm i && cd ..`. Copy `.env.example` to `.env.local` and fill in the web app keys.
 3. Select the Firebase project with `firebase use --add`, then run `npm run build` and `firebase deploy --only functions,hosting,storage`. **Do not deploy Firestore rules yet**; migrate legacy private-price fields first.
@@ -13,7 +14,19 @@
 10. After deploying Functions, verify the `expireStockReservations` Cloud Scheduler job exists and its executions succeed. It should run every 10 minutes in `Asia/Kuala_Lumpur`; this scheduled job cancels pending orders whose stock reservation has expired and releases the reserved stock. Confirm this in Cloud Scheduler and Cloud Logging rather than assuming deployment succeeded.
 11. Configure and test Firebase App Check for the production web app before setting `ENFORCE_CHECKOUT_APP_CHECK=true` in the Functions environment. Enforcement is opt-in and remains disabled unless the value is exactly `true`. Verify legitimate customer checkout first after enabling it.
 
+## Prices, cartons and wholesale customers
+
+- **Customer types:** visitors (not logged in), logged-in customers, wholesale customers (shop accounts whose ERP outlet is in the 📦 Wholesale category), and staff/Sales App reps (staff prices).
+- **Price lists:** each type has a piece price, a carton price and quantity slabs, counted in pieces or in cartons. A customer pays the lowest price of the lists they qualify for: wholesale customers also get logged-in prices, and everyone gets visitor prices.
+- **One rule for the website and checkout:** the rule is in `functions/pricing.js`. The website imports the same file (`src/lib/pricing.ts`), so the price shown is the price charged; `createOrder` checks it again inside the stock transaction.
+- **Cartons:** a product is sold by the carton when it has a carton size of 2 or more and a carton price. Customers buy a product's cartons and pieces together (one cart line, e.g. 2 CTN + 5 BTL); checkout prices each part with its own price and slabs. Stock is counted in pieces; carton order lines record `byCarton`, `ctnSize` and `pieces`. A product can be sold by the carton only (`cartonOnly`, for everyone, staff included): set in ERP Settings → Online shop for all products with a carton size, or per product (Website sells this product); for website-only products in Admin → Products. Products without a carton size always sell by the piece.
+- **Where prices are set:**
+  - ERP products: in the STSB ERP product editor (Online shop prices) or its product Excel sheet, with default markups in ERP Settings → Online shop.
+  - Website-only products: in Admin → Products and Admin → Import (`MEMBER PRICE`, `WHOLESALE PRICE` columns).
+- **Where they are stored:** `products` (visitor prices), `memberPrices`, `wholesalePrices` (readable only by wholesale customers and staff) and `staffPrices`.
+
 ## How it is secured
+
 - Staff prices are in `staffPrices/{sku}`; rules allow only active staff/admin to read them.
 - Customers can read active product documents; private cost and minimum-price values belong in the admin-only `productPrivate/{sku}` collection.
 - Orders must be created through the `createOrder` Cloud Function, which recalculates prices and reserves stock atomically before saving the pending order.
@@ -28,14 +41,17 @@
 - Staff order workflow transitions are validated server-side; direct client order creation and updates are denied.
 
 ## Known limits / before production
+
 - Deployment/migration sequence matters: deploy the callable and admin UI, sign in as an administrator, use Admin > Products > “Migrate legacy private price fields”, verify completion, and only then deploy the hardened Firestore rules. Until migration completes, legacy fields in existing product documents may still be readable by clients. Back up Firestore first.
 - The migration is admin-only and safe to rerun, but verify the reported counts and sample documents before tightening rules.
 - The reservation expiry scheduler requires a successful Functions deployment and a working Cloud Scheduler job. Confirm scheduler execution and inspect logs before relying on automatic stock release; do not assume a passing CI run means production has been deployed.
 - Firebase App Check enforcement for checkout is intentionally disabled by default until the production web app is registered, attested, and tested. Do not enable enforcement before validating the legitimate customer flow.
-- Order alerts are in-app (sound, badge, tab title) while the admin page is open. No push or email yet.
+- Order alerts here are in-app (sound, badge, tab title) while the admin page is open. Once an order reaches the STSB ERP (within seconds through the order ping, at most 2 minutes through the scheduled pull), ERP admins get an app notification, and the staff numbers set in ERP → Settings → WhatsApp → “New website order alerts to staff” get a WhatsApp message (sent by `wa-sender`, held during its night hours).
 - Run build, function checks, and Firebase Emulator security-rule tests before deploying.
 
 ## Tests
+
+- Formatting and lint: `npm run format:check` and `npm run lint` (`npm run format` fixes formatting).
 - Source checks: `cd functions && npm run test:security`.
 - Emulator tests (Firestore rules, Storage rules and all Cloud Functions against the Firebase Emulator Suite): `cd emulator-tests && npm install && npm test`. Requires Node 22 and Java 11+. Uses the offline `demo-stfreshmart` project, so no real Firebase data is touched.
 - Behind an HTTP(S) proxy, the Firebase CLI routes the Storage emulator's Firestore lookups through the proxy, so the admin image-upload test is skipped there. Run without a proxy to cover it.

@@ -1,7 +1,17 @@
-export type Role = 'customer'|'staff'|'admin'|'catalogue';
-export const UNITS = ['KG','CTN','PCS','BOX','PACK'] as const;
-export const ORDER_STATUS = ['Pending','Accepted','Preparing','Ready','Out For Delivery','Delivered','Cancelled'] as const;
+export type Role = 'customer' | 'staff' | 'admin' | 'catalogue';
+export const UNITS = ['KG', 'CTN', 'PCS', 'BOX', 'PACK'] as const;
+export const ORDER_STATUS = [
+  'Pending',
+  'Accepted',
+  'Preparing',
+  'Ready',
+  'Out For Delivery',
+  'Delivered',
+  'Cancelled',
+] as const;
 export interface PriceSlab {
+  /** 'CTN' for a carton slab; pieces when left out (slabs made before cartons). */
+  unit?: 'PCS' | 'CTN';
   minQty: number;
   price: number;
 }
@@ -18,6 +28,13 @@ export interface Product {
   promoPrice?: number;
   staffPrice?: number;
   priceSlabs?: PriceSlab[];
+  /** 'erp' when the ERP manages the visitor slabs (edit them there). */
+  priceSlabsFrom?: string;
+  /** Pieces per carton (2+) and the visitor carton price: sold by the carton online. */
+  ctnSize?: number;
+  ctnPrice?: number;
+  /** Sold by the carton only on the website (no single pieces, for anyone). */
+  cartonOnly?: boolean;
   purchasePrice?: number;
   minPricePcs?: number;
   minPriceCtn?: number;
@@ -26,4 +43,72 @@ export interface Product {
   erpManaged?: boolean;
   erpProductId?: string;
 }
-export interface Settings { companyName:string; whatsappNumber:string; lowStockThreshold:number; currency:string; logoUrl?:string; supportEmail?:string; supportPhone?:string; }
+export interface Settings {
+  companyName: string;
+  whatsappNumber: string;
+  lowStockThreshold: number;
+  currency: string;
+  logoUrl?: string;
+  supportEmail?: string;
+  supportPhone?: string;
+}
+
+/** A Firestore Timestamp as read by the web SDK, or missing while a server timestamp is pending. */
+export interface TimestampLike {
+  toDate: () => Date;
+}
+
+export interface OrderItem {
+  sku: string;
+  name: string;
+  qty: number;
+  unit: string;
+  price: number;
+  /** Carton lines: qty cartons of ctnSize pieces each. */
+  byCarton?: boolean;
+  ctnSize?: number;
+  pieces?: number;
+}
+
+/** Delivery or pickup details, as cleaned by the createOrder function. */
+export interface OrderDelivery {
+  name?: string;
+  phone?: string;
+  company?: string;
+  address?: string;
+  city?: string;
+  state?: string;
+  postcode?: string;
+  date?: string;
+  time?: string;
+  collector?: string;
+  collectorPhone?: string;
+  vehicle?: string;
+  instructions?: string;
+  notes?: string;
+  reason?: string;
+}
+
+export interface Order {
+  id: string;
+  customer: {name: string; phone: string; company?: string};
+  method: string;
+  delivery?: OrderDelivery;
+  items: OrderItem[];
+  total: number;
+  currency?: string;
+  status: (typeof ORDER_STATUS)[number];
+  placedBy?: string;
+  customerUid?: string;
+  message?: string;
+  erpOrderId?: string;
+  createdAt?: TimestampLike | null;
+}
+
+export interface Banner {
+  id: string;
+  imageUrl: string;
+  title?: string;
+  active: boolean;
+  order: number;
+}

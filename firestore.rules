@@ -20,6 +20,15 @@ service cloud.firestore {
     function isCatalogue() {
       return signed() && me().role == 'catalogue';
     }
+    // memberPrices / wholesalePrices: the piece price (and whether the website
+    // set it); carton price and slabs come from the ERP sync.
+    function validPriceList() {
+      return request.resource.data.keys().hasOnly(['price', 'setInShop', 'ctnPrice', 'slabs', 'erpSyncedAt'])
+        && request.resource.data.price is number && request.resource.data.price >= 0
+        && request.resource.data.setInShop is bool
+        && (!('ctnPrice' in request.resource.data) || (request.resource.data.ctnPrice is number && request.resource.data.ctnPrice >= 0))
+        && (!('slabs' in request.resource.data) || request.resource.data.slabs is list);
+    }
     function validCustomerOrder() {
       return request.resource.data.keys().hasOnly([
           'customer', 'method', 'delivery', 'items', 'total', 'status',
@@ -76,10 +85,16 @@ service cloud.firestore {
       allow read: if signed() && (me().role == 'customer' || me().role in ['staff', 'admin']);
       // Synced from the ERP; admins may set a price on the website (the
       // sync then leaves it alone).
-      allow write: if isAdmin()
-        && request.resource.data.keys().hasOnly(['price', 'setInShop'])
-        && request.resource.data.price is number && request.resource.data.price >= 0
-        && request.resource.data.setInShop is bool;
+      allow write: if isAdmin() && validPriceList();
+    }
+    // Wholesale customer prices (synced from the ERP): only customers whose
+    // account the ERP marked wholesale (users docs are written by trusted
+    // functions only) and staff may read them.
+    match /wholesalePrices/{id} {
+      allow read: if signed()
+        && ((me().role == 'customer' && me().get('priceTier', '') == 'wholesale')
+          || me().role in ['staff', 'admin']);
+      allow write: if isAdmin() && validPriceList();
     }
     match /staffPrices/{id} {
       allow read: if isStaff() || isCatalogue();

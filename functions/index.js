@@ -1,720 +1,1182 @@
-const {onCall,HttpsError}=require('firebase-functions/v2/https');
-const {onSchedule}=require('firebase-functions/v2/scheduler');
-const admin=require('firebase-admin');
-const {FieldValue,Timestamp}=require('firebase-admin/firestore');
-const crypto=require('crypto');
+const {onCall, HttpsError} = require('firebase-functions/v2/https');
+const {onSchedule} = require('firebase-functions/v2/scheduler');
+const admin = require('firebase-admin');
+const {FieldValue, Timestamp} = require('firebase-admin/firestore');
+const crypto = require('crypto');
+const pricing = require('./pricing.js');
 admin.initializeApp();
-const opt={region:'asia-southeast1'};
-const db=admin.firestore();
+const opt = {region: 'asia-southeast1'};
+const db = admin.firestore();
 
-async function guard(req){
-  if(!req.auth)throw new HttpsError('unauthenticated','Log in first.');
-  const s=await db.doc(`users/${req.auth.uid}`).get();
-  if(!s.exists||s.data().role!=='admin'||!s.data().active)throw new HttpsError('permission-denied','Admins only.');
+async function guard(req) {
+  if (!req.auth) throw new HttpsError('unauthenticated', 'Log in first.');
+  const s = await db.doc(`users/${req.auth.uid}`).get();
+  if (!s.exists || s.data().role !== 'admin' || !s.data().active)
+    throw new HttpsError('permission-denied', 'Admins only.');
 }
-exports.createStaff=onCall(opt,async req=>{await guard(req);
-  const {name,email,phone='',role}=req.data||{};
-  if(typeof name!=='string'||!name.trim()||name.trim().length>100)
-    throw new HttpsError('invalid-argument','Name must be 1–100 characters.');
-  if(typeof email!=='string'||email.trim().length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))
-    throw new HttpsError('invalid-argument','A valid email address is required.');
-  if(typeof phone!=='string'||phone.length>30)
-    throw new HttpsError('invalid-argument','Phone must be a text value up to 30 characters.');
-  if(!['staff','admin'].includes(role))
-    throw new HttpsError('invalid-argument','A valid staff role is required.');
-  const cleanName=name.trim();
-  const cleanEmail=email.trim().toLowerCase();
-  const cleanPhone=phone.trim();
+exports.createStaff = onCall(opt, async (req) => {
+  await guard(req);
+  const {name, email, phone = '', role} = req.data || {};
+  if (typeof name !== 'string' || !name.trim() || name.trim().length > 100)
+    throw new HttpsError('invalid-argument', 'Name must be 1–100 characters.');
+  if (
+    typeof email !== 'string' ||
+    email.trim().length > 254 ||
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
+  )
+    throw new HttpsError('invalid-argument', 'A valid email address is required.');
+  if (typeof phone !== 'string' || phone.length > 30)
+    throw new HttpsError('invalid-argument', 'Phone must be a text value up to 30 characters.');
+  if (!['staff', 'admin'].includes(role))
+    throw new HttpsError('invalid-argument', 'A valid staff role is required.');
+  const cleanName = name.trim();
+  const cleanEmail = email.trim().toLowerCase();
+  const cleanPhone = phone.trim();
   let u;
-  try{
-    u=await admin.auth().createUser({email:cleanEmail,displayName:cleanName,password:crypto.randomBytes(32).toString('base64url')});
-    await db.doc(`users/${u.uid}`).create({name:cleanName,email:cleanEmail,phone:cleanPhone,role,active:true,createdAt:FieldValue.serverTimestamp()});
-    const link=await admin.auth().generatePasswordResetLink(cleanEmail);
-    return {uid:u.uid,link};
-  }catch(e){
-    if(u){
-      try{await db.doc(`users/${u.uid}`).delete();}catch(cleanupError){console.error('Failed to clean up staff profile after creation failure.',cleanupError);}
-      try{await admin.auth().deleteUser(u.uid);}catch(cleanupError){console.error('Failed to clean up Auth account after creation failure.',cleanupError);}
+  try {
+    u = await admin.auth().createUser({
+      email: cleanEmail,
+      displayName: cleanName,
+      password: crypto.randomBytes(32).toString('base64url'),
+    });
+    await db.doc(`users/${u.uid}`).create({
+      name: cleanName,
+      email: cleanEmail,
+      phone: cleanPhone,
+      role,
+      active: true,
+      createdAt: FieldValue.serverTimestamp(),
+    });
+    const link = await admin.auth().generatePasswordResetLink(cleanEmail);
+    return {uid: u.uid, link};
+  } catch (e) {
+    if (u) {
+      try {
+        await db.doc(`users/${u.uid}`).delete();
+      } catch (cleanupError) {
+        console.error('Failed to clean up staff profile after creation failure.', cleanupError);
+      }
+      try {
+        await admin.auth().deleteUser(u.uid);
+      } catch (cleanupError) {
+        console.error('Failed to clean up Auth account after creation failure.', cleanupError);
+      }
     }
-    if(e instanceof HttpsError)throw e;
-    if(e.code==='auth/email-already-exists')
-      throw new HttpsError('already-exists','An account with this email already exists.');
-    console.error('Staff account creation failed.',e);
-    throw new HttpsError('internal','Could not create the staff account. Please retry.');
+    if (e instanceof HttpsError) throw e;
+    if (e.code === 'auth/email-already-exists')
+      throw new HttpsError('already-exists', 'An account with this email already exists.');
+    console.error('Staff account creation failed.', e);
+    throw new HttpsError('internal', 'Could not create the staff account. Please retry.');
   }
 });
-exports.setStaffActive=onCall(opt,async req=>{await guard(req);
-  const {uid,active}=req.data||{};
-  if(typeof uid!=='string'||!uid.trim()||uid.length>128)throw new HttpsError('invalid-argument','A valid staff user ID is required.');
-  if(typeof active!=='boolean')throw new HttpsError('invalid-argument','Active status must be true or false.');
-  const targetUid=uid.trim();
-  if(targetUid===req.auth.uid)throw new HttpsError('failed-precondition','You cannot change your own account status.');
-  const userRef=db.doc(`users/${targetUid}`);
+exports.setStaffActive = onCall(opt, async (req) => {
+  await guard(req);
+  const {uid, active} = req.data || {};
+  if (typeof uid !== 'string' || !uid.trim() || uid.length > 128)
+    throw new HttpsError('invalid-argument', 'A valid staff user ID is required.');
+  if (typeof active !== 'boolean')
+    throw new HttpsError('invalid-argument', 'Active status must be true or false.');
+  const targetUid = uid.trim();
+  if (targetUid === req.auth.uid)
+    throw new HttpsError('failed-precondition', 'You cannot change your own account status.');
+  const userRef = db.doc(`users/${targetUid}`);
   // Every staff-status change writes this coordination document. Firestore transaction
   // retries serialize concurrent admin deactivations before the active-admin count is trusted.
-  const adminAccessLockRef=db.doc('settings/adminAccessLock');
+  const adminAccessLockRef = db.doc('settings/adminAccessLock');
   let previousActive;
-  await db.runTransaction(async tx=>{
-    const target=await tx.get(userRef);
-    if(!target.exists||!['staff','admin','catalogue'].includes(target.data().role))
-      throw new HttpsError('not-found','Staff account not found.');
-    previousActive=target.data().active===true;
-    if(!active&&target.data().role==='admin'&&previousActive){
-      const admins=await tx.get(db.collection('users').where('role','==','admin').where('active','==',true));
-      if(admins.size<=1)
-        throw new HttpsError('failed-precondition','The last active admin cannot be deactivated. Add or activate another admin first.');
+  await db.runTransaction(async (tx) => {
+    const target = await tx.get(userRef);
+    if (!target.exists || !['staff', 'admin', 'catalogue'].includes(target.data().role))
+      throw new HttpsError('not-found', 'Staff account not found.');
+    previousActive = target.data().active === true;
+    if (!active && target.data().role === 'admin' && previousActive) {
+      const admins = await tx.get(
+        db.collection('users').where('role', '==', 'admin').where('active', '==', true),
+      );
+      if (admins.size <= 1)
+        throw new HttpsError(
+          'failed-precondition',
+          'The last active admin cannot be deactivated. Add or activate another admin first.',
+        );
     }
-    tx.set(adminAccessLockRef,{updatedAt:FieldValue.serverTimestamp()},{merge:true});
-    tx.update(userRef,{active});
+    tx.set(adminAccessLockRef, {updatedAt: FieldValue.serverTimestamp()}, {merge: true});
+    tx.update(userRef, {active});
   });
   let authUser;
-  try{authUser=await admin.auth().getUser(targetUid);}
-  catch(e){
+  try {
+    authUser = await admin.auth().getUser(targetUid);
+  } catch (e) {
     // Restore the profile state if Auth lookup fails after the Firestore transaction.
-    try{await userRef.update({active:previousActive});}
-    catch(rollbackError){console.error('Failed to restore staff profile after Auth lookup failure.',rollbackError);}
-    if(e.code==='auth/user-not-found')throw new HttpsError('not-found','Staff authentication account not found.');
+    try {
+      await userRef.update({active: previousActive});
+    } catch (rollbackError) {
+      console.error('Failed to restore staff profile after Auth lookup failure.', rollbackError);
+    }
+    if (e.code === 'auth/user-not-found')
+      throw new HttpsError('not-found', 'Staff authentication account not found.');
     throw e;
   }
-  const previousDisabled=authUser.disabled===true;
-  try{
-    await admin.auth().updateUser(targetUid,{disabled:!active});
-  }catch(e){
-    try{await userRef.update({active:previousActive});}
-    catch(rollbackError){console.error('Failed to restore staff profile after Auth status update failure.',rollbackError);}
-    throw new HttpsError('internal','Could not update staff status. Please retry or verify the account status.');
+  const previousDisabled = authUser.disabled === true;
+  try {
+    await admin.auth().updateUser(targetUid, {disabled: !active});
+  } catch (e) {
+    try {
+      await userRef.update({active: previousActive});
+    } catch (rollbackError) {
+      console.error(
+        'Failed to restore staff profile after Auth status update failure.',
+        rollbackError,
+      );
+    }
+    throw new HttpsError(
+      'internal',
+      'Could not update staff status. Please retry or verify the account status.',
+    );
   }
-  return {ok:true};
+  return {ok: true};
 });
-exports.resetStaffPassword=onCall(opt,async req=>{await guard(req);
-  const data=req.data||{};
-  if(typeof data.uid!=='string'||!data.uid.trim()||data.uid.trim().length>128)
-    throw new HttpsError('invalid-argument','A valid staff user ID is required.');
-  const uid=data.uid.trim();
-  const profile=await db.doc(`users/${uid}`).get();
-  if(!profile.exists||!['staff','admin'].includes(profile.data().role))
-    throw new HttpsError('not-found','Staff account not found.');
+exports.resetStaffPassword = onCall(opt, async (req) => {
+  await guard(req);
+  const data = req.data || {};
+  if (typeof data.uid !== 'string' || !data.uid.trim() || data.uid.trim().length > 128)
+    throw new HttpsError('invalid-argument', 'A valid staff user ID is required.');
+  const uid = data.uid.trim();
+  const profile = await db.doc(`users/${uid}`).get();
+  if (!profile.exists || !['staff', 'admin'].includes(profile.data().role))
+    throw new HttpsError('not-found', 'Staff account not found.');
   let user;
-  try{user=await admin.auth().getUser(uid);}
-  catch(e){if(e.code==='auth/user-not-found')throw new HttpsError('not-found','Staff authentication account not found.');throw e;}
-  if(!user.email)throw new HttpsError('failed-precondition','This staff account has no email address for password recovery.');
-  try{return {link:await admin.auth().generatePasswordResetLink(user.email)};}
-  catch(e){console.error('Staff password reset link generation failed.',e);throw new HttpsError('internal','Could not generate a password reset link.');}
+  try {
+    user = await admin.auth().getUser(uid);
+  } catch (e) {
+    if (e.code === 'auth/user-not-found')
+      throw new HttpsError('not-found', 'Staff authentication account not found.');
+    throw e;
+  }
+  if (!user.email)
+    throw new HttpsError(
+      'failed-precondition',
+      'This staff account has no email address for password recovery.',
+    );
+  try {
+    return {link: await admin.auth().generatePasswordResetLink(user.email)};
+  } catch (e) {
+    console.error('Staff password reset link generation failed.', e);
+    throw new HttpsError('internal', 'Could not generate a password reset link.');
+  }
 });
 // Guest checkout limits: GUEST_ORDERS_PER_HOUR per phone number and
 // GUEST_ORDERS_PER_IP per connection (hashed; the address is not kept).
-const GUEST_ORDERS_PER_HOUR=3,GUEST_ORDERS_PER_IP=6;
-async function guestCheckoutLimit(phone,raw){
-  const now=Date.now(),hour=3600e3;
-  const digits=String(phone||'').replace(/\D/g,'').replace(/^0/,'60')||'none';
-  const ip=String((raw&&(raw.headers&&raw.headers['x-forwarded-for']||raw.ip))||'').split(',')[0].trim()||'unknown';
-  const keys=[['phone_'+digits.slice(0,20),GUEST_ORDERS_PER_HOUR]];
+const GUEST_ORDERS_PER_HOUR = 3,
+  GUEST_ORDERS_PER_IP = 6;
+async function guestCheckoutLimit(phone, raw) {
+  const now = Date.now(),
+    hour = 3600e3;
+  const digits =
+    String(phone || '')
+      .replace(/\D/g, '')
+      .replace(/^0/, '60') || 'none';
+  const ip =
+    String((raw && ((raw.headers && raw.headers['x-forwarded-for']) || raw.ip)) || '')
+      .split(',')[0]
+      .trim() || 'unknown';
+  const keys = [['phone_' + digits.slice(0, 20), GUEST_ORDERS_PER_HOUR]];
   // Requests always come from the internet; loopback is only the local test emulator.
-  if(!['unknown','127.0.0.1','::1','::ffff:127.0.0.1'].includes(ip))
-    keys.push(['ip_'+crypto.createHash('sha256').update(ip).digest('hex').slice(0,32),GUEST_ORDERS_PER_IP]);
-  await db.runTransaction(async tx=>{
-    const refs=keys.map(([k])=>db.doc(`checkoutLimits/${k}`));
-    const snaps=await Promise.all(refs.map(r=>tx.get(r)));
-    const recent=snaps.map(s=>(s.exists&&Array.isArray(s.data().at)?s.data().at:[]).filter(t=>now-t<hour));
-    keys.forEach(([,max],i)=>{
-      if(recent[i].length>=max)throw new HttpsError('resource-exhausted','Too many orders from this phone or connection in the last hour. Please try again later, log in, or call the shop.');
+  if (!['unknown', '127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(ip))
+    keys.push([
+      'ip_' + crypto.createHash('sha256').update(ip).digest('hex').slice(0, 32),
+      GUEST_ORDERS_PER_IP,
+    ]);
+  await db.runTransaction(async (tx) => {
+    const refs = keys.map(([k]) => db.doc(`checkoutLimits/${k}`));
+    const snaps = await Promise.all(refs.map((r) => tx.get(r)));
+    const recent = snaps.map((s) =>
+      (s.exists && Array.isArray(s.data().at) ? s.data().at : []).filter((t) => now - t < hour),
+    );
+    keys.forEach(([, max], i) => {
+      if (recent[i].length >= max)
+        throw new HttpsError(
+          'resource-exhausted',
+          'Too many orders from this phone or connection in the last hour. Please try again later, log in, or call the shop.',
+        );
     });
-    refs.forEach((r,i)=>tx.set(r,{at:[...recent[i],now],updatedAt:FieldValue.serverTimestamp()}));
+    refs.forEach((r, i) =>
+      tx.set(r, {at: [...recent[i], now], updatedAt: FieldValue.serverTimestamp()}),
+    );
   });
 }
 
 // All customer order prices are recalculated here. The browser submits only product IDs and quantities.
 // Enforcement is explicitly opt-in until the production web app is attested and verified.
-const checkoutAppCheckEnforced=process.env.ENFORCE_CHECKOUT_APP_CHECK==='true';
-exports.createOrder=onCall({...opt, enforceAppCheck:checkoutAppCheckEnforced},async req=>{
-  const data=req.data||{};
-  const requestId=data.requestId;
-  if(typeof requestId!=='string'||! /^[A-Za-z0-9_-]{16,128}$/.test(requestId))
-    throw new HttpsError('invalid-argument','A valid checkout request ID is required.');
-  const customer=data.customer||{};
-  const method=data.method;
-  const delivery=data.delivery||{};
-  const requested=data.items;
-  if(!['STANDARD DELIVERY','URGENT DELIVERY','SELF PICKUP'].includes(method))
-    throw new HttpsError('invalid-argument','Invalid delivery method.');
-  if(typeof customer.name!=='string'||!customer.name.trim()||customer.name.trim().length>120||
-     typeof customer.phone!=='string'||!customer.phone.trim()||customer.phone.trim().length>40||
-     typeof (customer.company||'')!=='string'||(customer.company||'').length>160)
-    throw new HttpsError('invalid-argument','Valid customer name and phone are required.');
-  if(!requested||typeof requested!=='object'||Array.isArray(requested)||Object.keys(requested).length<1||Object.keys(requested).length>100)
-    throw new HttpsError('invalid-argument','Choose between 1 and 100 products.');
-  for(const key of ['address','city','state','postcode','date','time','collector','collectorPhone','vehicle','instructions','notes','reason']){
-    if(delivery[key]!==undefined&&(typeof delivery[key]!=='string'||delivery[key].length>500))
-      throw new HttpsError('invalid-argument','Invalid delivery details.');
+const checkoutAppCheckEnforced = process.env.ENFORCE_CHECKOUT_APP_CHECK === 'true';
+exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}, async (req) => {
+  const data = req.data || {};
+  const requestId = data.requestId;
+  if (typeof requestId !== 'string' || !/^[A-Za-z0-9_-]{16,128}$/.test(requestId))
+    throw new HttpsError('invalid-argument', 'A valid checkout request ID is required.');
+  const customer = data.customer || {};
+  const method = data.method;
+  const delivery = data.delivery || {};
+  // Quantities by SKU: items are bought by the piece (the product's unit),
+  // cartons by the carton. Older clients send items only.
+  const requested = data.items == null ? {} : data.items;
+  const requestedCtn = data.cartons == null ? {} : data.cartons;
+  if (!['STANDARD DELIVERY', 'URGENT DELIVERY', 'SELF PICKUP'].includes(method))
+    throw new HttpsError('invalid-argument', 'Invalid delivery method.');
+  if (
+    typeof customer.name !== 'string' ||
+    !customer.name.trim() ||
+    customer.name.trim().length > 120 ||
+    typeof customer.phone !== 'string' ||
+    !customer.phone.trim() ||
+    customer.phone.trim().length > 40 ||
+    typeof (customer.company || '') !== 'string' ||
+    (customer.company || '').length > 160
+  )
+    throw new HttpsError('invalid-argument', 'Valid customer name and phone are required.');
+  if (
+    !requested ||
+    typeof requested !== 'object' ||
+    Array.isArray(requested) ||
+    !requestedCtn ||
+    typeof requestedCtn !== 'object' ||
+    Array.isArray(requestedCtn) ||
+    Object.keys(requested).length + Object.keys(requestedCtn).length < 1 ||
+    Object.keys(requested).length + Object.keys(requestedCtn).length > 100
+  )
+    throw new HttpsError('invalid-argument', 'Choose between 1 and 100 products.');
+  for (const key of [
+    'address',
+    'city',
+    'state',
+    'postcode',
+    'date',
+    'time',
+    'collector',
+    'collectorPhone',
+    'vehicle',
+    'instructions',
+    'notes',
+    'reason',
+  ]) {
+    if (
+      delivery[key] !== undefined &&
+      (typeof delivery[key] !== 'string' || delivery[key].length > 500)
+    )
+      throw new HttpsError('invalid-argument', 'Invalid delivery details.');
   }
-  if(method==='SELF PICKUP'&&(!delivery.date||!delivery.time||!delivery.collector))
-    throw new HttpsError('invalid-argument','Pickup date, time and collector are required.');
-  if(method!=='SELF PICKUP'&&(!delivery.address||!delivery.city||!delivery.state||!delivery.postcode))
-    throw new HttpsError('invalid-argument','Delivery address details are required.');
-  if(method==='STANDARD DELIVERY'&&!delivery.date)
-    throw new HttpsError('invalid-argument','Delivery date is required.');
-  if(method==='URGENT DELIVERY'&&(!delivery.date||!delivery.time||!delivery.reason))
-    throw new HttpsError('invalid-argument','Urgent date, time and reason are required.');
+  if (method === 'SELF PICKUP' && (!delivery.date || !delivery.time || !delivery.collector))
+    throw new HttpsError('invalid-argument', 'Pickup date, time and collector are required.');
+  if (
+    method !== 'SELF PICKUP' &&
+    (!delivery.address || !delivery.city || !delivery.state || !delivery.postcode)
+  )
+    throw new HttpsError('invalid-argument', 'Delivery address details are required.');
+  if (method === 'STANDARD DELIVERY' && !delivery.date)
+    throw new HttpsError('invalid-argument', 'Delivery date is required.');
+  if (method === 'URGENT DELIVERY' && (!delivery.date || !delivery.time || !delivery.reason))
+    throw new HttpsError('invalid-argument', 'Urgent date, time and reason are required.');
 
   // Validate request shape and resolve idempotency before checking live stock/prices.
   // A legitimate retry must still return the original order after stock or catalog changes.
-  const normalizedSkus=new Set();
-  for(const [sku,qty] of Object.entries(requested)){
-    if(typeof sku!=='string'||! /^[A-Za-z0-9._-]{1,100}$/.test(sku))
-      throw new HttpsError('invalid-argument','Invalid product SKU.');
-    const normalized=sku.toUpperCase();
-    if(normalizedSkus.has(normalized))
-      throw new HttpsError('invalid-argument','Duplicate product SKU keys are not allowed.');
-    normalizedSkus.add(normalized);
-    if(typeof qty!=='number'||!Number.isSafeInteger(qty)||qty<1||qty>100000)
-      throw new HttpsError('invalid-argument',`Invalid quantity for ${sku}.`);
+  const requestedLines = [];
+  for (const [byUnit, unit] of [
+    [requested, pricing.PCS],
+    [requestedCtn, pricing.CTN],
+  ]) {
+    const normalizedSkus = new Set();
+    for (const [sku, qty] of Object.entries(byUnit)) {
+      if (typeof sku !== 'string' || !/^[A-Za-z0-9._-]{1,100}$/.test(sku))
+        throw new HttpsError('invalid-argument', 'Invalid product SKU.');
+      const normalized = sku.toUpperCase();
+      if (normalizedSkus.has(normalized))
+        throw new HttpsError('invalid-argument', 'Duplicate product SKU keys are not allowed.');
+      normalizedSkus.add(normalized);
+      if (typeof qty !== 'number' || !Number.isSafeInteger(qty) || qty < 1 || qty > 100000)
+        throw new HttpsError('invalid-argument', `Invalid quantity for ${sku}.`);
+      requestedLines.push({sku: normalized, unit, qty});
+    }
   }
-  const cleanDelivery={};
-  for(const key of ['name','phone','company','address','city','state','postcode','date','time','collector','collectorPhone','vehicle','instructions','notes','reason'])
-    if(typeof delivery[key]==='string')cleanDelivery[key]=delivery[key].trim().slice(0,500);
-  const normalizedCustomer={name:customer.name.trim(),phone:customer.phone.trim(),company:(customer.company||'').trim()};
-  const requestScope=req.auth?req.auth.uid:'guest';
-  const requestKey=crypto.createHash('sha256').update(requestScope+'\\0'+requestId).digest('hex');
-  const fingerprint=crypto.createHash('sha256').update(JSON.stringify({
-    customer:normalizedCustomer,method,delivery:cleanDelivery,
-    items:Object.entries(requested).map(([sku,qty])=>({sku:sku.toUpperCase(),qty})).sort((a,b)=>a.sku.localeCompare(b.sku))
-  })).digest('hex');
-  const requestRef=db.doc(`checkoutRequests/${requestKey}`);
-  const priorRequest=await requestRef.get();
-  if(priorRequest.exists){
-    const saved=priorRequest.data();
-    if(saved.fingerprint!==fingerprint)
-      throw new HttpsError('failed-precondition','This checkout request ID was already used with different order details. Start a new checkout attempt.');
-    const priorOrder=await db.doc(`orders/${saved.orderId}`).get();
-    if(!priorOrder.exists)
-      throw new HttpsError('failed-precondition','The original order record is unavailable. Contact support before retrying.');
-    const existing=priorOrder.data();
-    return {orderId:saved.orderId,lines:existing.items,total:existing.total,currency:existing.currency||'RM',message:existing.message};
+  const cleanDelivery = {};
+  for (const key of [
+    'name',
+    'phone',
+    'company',
+    'address',
+    'city',
+    'state',
+    'postcode',
+    'date',
+    'time',
+    'collector',
+    'collectorPhone',
+    'vehicle',
+    'instructions',
+    'notes',
+    'reason',
+  ])
+    if (typeof delivery[key] === 'string') cleanDelivery[key] = delivery[key].trim().slice(0, 500);
+  const normalizedCustomer = {
+    name: customer.name.trim(),
+    phone: customer.phone.trim(),
+    company: (customer.company || '').trim(),
+  };
+  const requestScope = req.auth ? req.auth.uid : 'guest';
+  const requestKey = crypto
+    .createHash('sha256')
+    .update(requestScope + '\\0' + requestId)
+    .digest('hex');
+  const fingerprint = crypto
+    .createHash('sha256')
+    .update(
+      JSON.stringify({
+        customer: normalizedCustomer,
+        method,
+        delivery: cleanDelivery,
+        items: Object.entries(requested)
+          .map(([sku, qty]) => ({sku: sku.toUpperCase(), qty}))
+          .sort((a, b) => a.sku.localeCompare(b.sku)),
+        // Only when cartons are ordered, so earlier fingerprints stay the same.
+        ...(Object.keys(requestedCtn).length
+          ? {
+              cartons: Object.entries(requestedCtn)
+                .map(([sku, qty]) => ({sku: sku.toUpperCase(), qty}))
+                .sort((a, b) => a.sku.localeCompare(b.sku)),
+            }
+          : {}),
+      }),
+    )
+    .digest('hex');
+  const requestRef = db.doc(`checkoutRequests/${requestKey}`);
+  const priorRequest = await requestRef.get();
+  if (priorRequest.exists) {
+    const saved = priorRequest.data();
+    if (saved.fingerprint !== fingerprint)
+      throw new HttpsError(
+        'failed-precondition',
+        'This checkout request ID was already used with different order details. Start a new checkout attempt.',
+      );
+    const priorOrder = await db.doc(`orders/${saved.orderId}`).get();
+    if (!priorOrder.exists)
+      throw new HttpsError(
+        'failed-precondition',
+        'The original order record is unavailable. Contact support before retrying.',
+      );
+    const existing = priorOrder.data();
+    return {
+      orderId: saved.orderId,
+      lines: existing.items,
+      total: existing.total,
+      currency: existing.currency || 'RM',
+      message: existing.message,
+    };
   }
 
   // Guests (not logged in) are limited, so a script cannot fill the shop and
   // the ERP with fake orders that hold stock: per phone number and per
   // connection, a few orders an hour. Retries of one order are not counted
   // (they returned above).
-  if(!req.auth)await guestCheckoutLimit(normalizedCustomer.phone,req.rawRequest);
+  if (!req.auth) await guestCheckoutLimit(normalizedCustomer.phone, req.rawRequest);
 
-  let role='customer';
-  // Registered (logged-in) customers pay the member price when it is lower.
-  let memberUid=null;
-  if(req.auth){
-    const userSnap=await db.doc(`users/${req.auth.uid}`).get();
-    const u=userSnap.exists?userSnap.data():null;
-    if(u&&u.active===true&&['staff','admin','catalogue'].includes(u.role))
-      role=u.role;
-    else if(u&&u.active===true&&u.role==='customer'){
+  let role = 'customer';
+  // Registered (logged-in) customers pay the member price when it is lower,
+  // and wholesale customers (set by the ERP from their outlet's category)
+  // the wholesale price when lower still. See pricing.js.
+  let memberUid = null;
+  let tier = 'visitor';
+  if (req.auth) {
+    const userSnap = await db.doc(`users/${req.auth.uid}`).get();
+    const u = userSnap.exists ? userSnap.data() : null;
+    if (u && u.active === true && ['staff', 'admin', 'catalogue'].includes(u.role)) {
+      role = u.role;
+      tier = 'staff';
+    } else if (u && u.active === true && u.role === 'customer') {
       // Accounts made from ERP outlets are charged to the outlet: nothing can
       // be ordered until the customer has set their own password with a
       // WhatsApp login code (verifyLoginCode).
-      if(u.mustChangePassword===true)
-        throw new HttpsError('failed-precondition','Set your own password first: open Log in → “First time or forgot password”.');
-      memberUid=req.auth.uid;
+      if (u.mustChangePassword === true)
+        throw new HttpsError(
+          'failed-precondition',
+          'Set your own password first: open Log in → “First time or forgot password”.',
+        );
+      memberUid = req.auth.uid;
+      tier = u.priceTier === 'wholesale' ? 'wholesale' : 'member';
     }
   }
-  const lines=[];
-  for(const [sku,rawQty] of Object.entries(requested)){
-    if(typeof sku!=='string'||! /^[A-Za-z0-9._-]{1,100}$/.test(sku)) throw new HttpsError('invalid-argument','Invalid product SKU.');
-    const qty=rawQty;
-    if(typeof qty!=='number'||!Number.isSafeInteger(qty)||qty<1||qty>100000)
-      throw new HttpsError('invalid-argument',`Invalid quantity for ${sku}.`);
-    const productSnap=await db.doc(`products/${String(sku).toUpperCase()}`).get();
-    if(!productSnap.exists)throw new HttpsError('failed-precondition',`Product ${sku} is unavailable.`);
-    const p=productSnap.data();
-    if((role==='customer'||role==='catalogue')&&p.status!=='active')
-      throw new HttpsError('failed-precondition',`Product ${sku} is unavailable.`);
-    const stock=Number(p.stock);
-    if(!Number.isFinite(stock)||stock<qty)
-      throw new HttpsError('failed-precondition',`Insufficient stock for ${p.name||sku}.`);
-    let unitPrice=Number(p.retailPrice);
-    let hasStaffPrice=false;
-    if(role!=='customer'){
-      const staffSnap=await db.doc(`staffPrices/${productSnap.id}`).get();
-      if(staffSnap.exists&&Number.isFinite(Number(staffSnap.data().price))){
-        unitPrice=Number(staffSnap.data().price);
-        hasStaffPrice=true;
-      }
-    }
-    if(!hasStaffPrice){
-      const slabs=Array.isArray(p.priceSlabs)?p.priceSlabs.filter(s=>Number(s.minQty)>0&&Number(s.price)>0).sort((a,b)=>Number(b.minQty)-Number(a.minQty)):[];
-      const slab=slabs.find(s=>qty>=Number(s.minQty));
-      if(slab)unitPrice=Number(slab.price);
-      else if(Number(p.promoPrice)>0)unitPrice=Number(p.promoPrice);
-      if(memberUid){
-        const memberSnap=await db.doc(`memberPrices/${productSnap.id}`).get();
-        const mp=memberSnap.exists?Number(memberSnap.data().price):NaN;
-        if(Number.isFinite(mp)&&mp>0)unitPrice=Math.min(unitPrice,mp);
-      }
-    }
-    if(!Number.isFinite(unitPrice)||unitPrice<0)
-      throw new HttpsError('failed-precondition',`Price is not configured for ${p.name||sku}.`);
-    lines.push({sku:productSnap.id,name:String(p.name||sku).slice(0,200),unit:String(p.unit||'PCS').slice(0,30),qty,price:unitPrice});
+  const lines = [];
+  const piecesBySku = new Map();
+  for (const {sku, unit, qty} of requestedLines) {
+    const productSnap = await db.doc(`products/${sku}`).get();
+    if (!productSnap.exists)
+      throw new HttpsError('failed-precondition', `Product ${sku} is unavailable.`);
+    const p = productSnap.data();
+    if ((role === 'customer' || role === 'catalogue') && p.status !== 'active')
+      throw new HttpsError('failed-precondition', `Product ${sku} is unavailable.`);
+    const byCarton = unit === pricing.CTN;
+    if (byCarton && !pricing.sellsCartons(p))
+      throw new HttpsError('failed-precondition', `${p.name || sku} is not sold by the carton.`);
+    if (!byCarton && !pricing.sellsPieces(p))
+      throw new HttpsError('failed-precondition', `${p.name || sku} is sold by the carton only.`);
+    // Stock is counted in pieces, across the piece and carton lines of a product.
+    const pieces = pricing.piecesFor(p, unit, qty);
+    const combinedPieces = (piecesBySku.get(sku) || 0) + pieces;
+    if (!Number.isSafeInteger(combinedPieces) || combinedPieces > 100000)
+      throw new HttpsError('invalid-argument', `Invalid quantity for ${sku}.`);
+    piecesBySku.set(sku, combinedPieces);
+    const stock = Number(p.stock);
+    if (!Number.isFinite(stock) || stock < combinedPieces)
+      throw new HttpsError('failed-precondition', `Insufficient stock for ${p.name || sku}.`);
+    const lists = await priceLists((ref) => ref.get(), sku, tier);
+    const unitPrice = pricing.unitPrice({product: p, unit, qty, tier, ...lists});
+    if (!Number.isFinite(unitPrice) || unitPrice < 0)
+      throw new HttpsError('failed-precondition', `Price is not configured for ${p.name || sku}.`);
+    lines.push({
+      sku: productSnap.id,
+      name: String(p.name || sku).slice(0, 200),
+      unit: byCarton ? pricing.CTN : String(p.unit || 'PCS').slice(0, 30),
+      qty,
+      price: unitPrice,
+      // Carton lines: what one carton holds and the pieces the line takes.
+      ...(byCarton ? {byCarton: true, ctnSize: pricing.cartonSize(p), pieces} : {}),
+    });
   }
-  const total=lines.reduce((sum,line)=>sum+line.qty*line.price,0);
-  if(!Number.isFinite(total)||total>10000000)throw new HttpsError('failed-precondition','Order total is outside the allowed range.');
-  const currencySnap=await db.doc('settings/main').get();
-  const currency=currencySnap.exists&&typeof currencySnap.data().currency==='string'?currencySnap.data().currency:'RM';
-  const message=[
-    method==='URGENT DELIVERY'?'URGENT ORDER':'NEW ORDER REQUEST',
+  const total = lines.reduce((sum, line) => sum + line.qty * line.price, 0);
+  if (!Number.isFinite(total) || total > 10000000)
+    throw new HttpsError('failed-precondition', 'Order total is outside the allowed range.');
+  const currencySnap = await db.doc('settings/main').get();
+  const currency =
+    currencySnap.exists && typeof currencySnap.data().currency === 'string'
+      ? currencySnap.data().currency
+      : 'RM';
+  const message = [
+    method === 'URGENT DELIVERY' ? 'URGENT ORDER' : 'NEW ORDER REQUEST',
     `Customer: ${customer.name.trim()}`,
     `Phone: ${customer.phone.trim()}`,
-    customer.company? `Company: ${customer.company.trim()}`:'',
+    customer.company ? `Company: ${customer.company.trim()}` : '',
     `Delivery: ${method}`,
-    method==='SELF PICKUP'? `Collector: ${cleanDelivery.collector||''}` : `Address: ${[cleanDelivery.address,cleanDelivery.city,cleanDelivery.state,cleanDelivery.postcode].filter(Boolean).join(', ')}`,
-    `When: ${[cleanDelivery.date,cleanDelivery.time].filter(Boolean).join(' ')}`,
+    method === 'SELF PICKUP'
+      ? `Collector: ${cleanDelivery.collector || ''}`
+      : `Address: ${[cleanDelivery.address, cleanDelivery.city, cleanDelivery.state, cleanDelivery.postcode].filter(Boolean).join(', ')}`,
+    `When: ${[cleanDelivery.date, cleanDelivery.time].filter(Boolean).join(' ')}`,
     'Items:',
-    ...lines.map(l=>`${l.name} x ${l.qty} ${l.unit} @ ${currency}${l.price.toFixed(2)}`),
+    ...lines.map((l) => `${l.name} x ${l.qty} ${l.unit} @ ${currency}${l.price.toFixed(2)}`),
     `Verified total: ${currency}${total.toFixed(2)}`,
-    cleanDelivery.instructions||cleanDelivery.notes||''
-  ].filter(Boolean).join('\n');
-  const order={customer:normalizedCustomer,method,delivery:cleanDelivery,items:lines,total,currency,status:'Pending',placedBy:memberUid?'member':role,...(memberUid?{customerUid:memberUid}:{}),message,stockReserved:true,stockDeducted:false,reservationExpiresAt:Timestamp.fromMillis(Date.now()+60*60*1000),createdAt:FieldValue.serverTimestamp()};
+    cleanDelivery.instructions || cleanDelivery.notes || '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+  const order = {
+    customer: normalizedCustomer,
+    method,
+    delivery: cleanDelivery,
+    items: lines,
+    total,
+    currency,
+    status: 'Pending',
+    placedBy: memberUid ? 'member' : role,
+    ...(memberUid ? {customerUid: memberUid} : {}),
+    message,
+    stockReserved: true,
+    stockDeducted: false,
+    reservationExpiresAt: Timestamp.fromMillis(Date.now() + 60 * 60 * 1000),
+    createdAt: FieldValue.serverTimestamp(),
+  };
   // A stable request ID makes client retries safe. Scope keys to the authenticated user
   // (or the guest namespace) and bind each key to the validated request payload.
-  const ref=db.collection('orders').doc();
-  const result=await db.runTransaction(async tx=>{
-    const prior=await tx.get(requestRef);
-    if(prior.exists){
-      const saved=prior.data();
-      if(saved.fingerprint!==fingerprint)
-        throw new HttpsError('failed-precondition','This checkout request ID was already used with different order details. Start a new checkout attempt.');
-      const priorOrder=await tx.get(db.doc(`orders/${saved.orderId}`));
-      if(!priorOrder.exists)
-        throw new HttpsError('failed-precondition','The original order record is unavailable. Contact support before retrying.');
-      const existing=priorOrder.data();
-      return {orderId:saved.orderId,lines:existing.items,total:existing.total,currency:existing.currency||currency,message:existing.message};
+  const ref = db.collection('orders').doc();
+  const result = await db.runTransaction(async (tx) => {
+    const prior = await tx.get(requestRef);
+    if (prior.exists) {
+      const saved = prior.data();
+      if (saved.fingerprint !== fingerprint)
+        throw new HttpsError(
+          'failed-precondition',
+          'This checkout request ID was already used with different order details. Start a new checkout attempt.',
+        );
+      const priorOrder = await tx.get(db.doc(`orders/${saved.orderId}`));
+      if (!priorOrder.exists)
+        throw new HttpsError(
+          'failed-precondition',
+          'The original order record is unavailable. Contact support before retrying.',
+        );
+      const existing = priorOrder.data();
+      return {
+        orderId: saved.orderId,
+        lines: existing.items,
+        total: existing.total,
+        currency: existing.currency || currency,
+        message: existing.message,
+      };
     }
     // Re-read every product inside the idempotency transaction, then reserve stock
     // before creating the order. Concurrent checkouts contend on the same product docs.
-    const reservationRefs=lines.map(line=>db.doc(`products/${line.sku}`));
-    const reservationSnaps=await Promise.all(reservationRefs.map(productRef=>tx.get(productRef)));
-    // Staff prices are also transaction reads: a concurrent catalog or staff-price edit
+    const skus = [...new Set(lines.map((line) => line.sku))];
+    const reservationRefs = skus.map((sku) => db.doc(`products/${sku}`));
+    const reservationSnaps = await Promise.all(
+      reservationRefs.map((productRef) => tx.get(productRef)),
+    );
+    // Price lists are also transaction reads: a concurrent catalog or price-list edit
     // causes Firestore to retry this transaction, then the price check below rejects stale quotes.
-    const staffPriceSnaps=role!=='customer'
-      ? await Promise.all(lines.map(line=>tx.get(db.doc(`staffPrices/${line.sku}`))))
-      : [];
-    const memberPriceSnaps=memberUid
-      ? await Promise.all(lines.map(line=>tx.get(db.doc(`memberPrices/${line.sku}`))))
-      : [];
-    const reservations=[];
-    for(let i=0;i<reservationSnaps.length;i++){
-      const productSnap=reservationSnaps[i],line=lines[i];
-      if(!productSnap.exists)throw new HttpsError('failed-precondition',`Product ${line.sku} is unavailable.`);
-      const current=productSnap.data(),stock=Number(current.stock);
-      if((role==='customer'||role==='catalogue')&&current.status!=='active')
-        throw new HttpsError('failed-precondition',`Product ${line.sku} is unavailable.`);
-      if(!Number.isSafeInteger(stock)||stock<0||stock<line.qty)
-        throw new HttpsError('failed-precondition',`Insufficient stock for ${current.name||line.sku}.`);
-
-      let currentPrice=Number(current.retailPrice);
-      let hasCurrentStaffPrice=false;
-      if(role!=='customer'&&staffPriceSnaps[i].exists&&Number.isFinite(Number(staffPriceSnaps[i].data().price))){
-        currentPrice=Number(staffPriceSnaps[i].data().price);
-        hasCurrentStaffPrice=true;
-      }
-      if(!hasCurrentStaffPrice){
-        const slabs=Array.isArray(current.priceSlabs)
-          ? current.priceSlabs.filter(s=>Number(s.minQty)>0&&Number(s.price)>0).sort((a,b)=>Number(b.minQty)-Number(a.minQty))
-          : [];
-        const slab=slabs.find(s=>line.qty>=Number(s.minQty));
-        if(slab)currentPrice=Number(slab.price);
-        else if(Number(current.promoPrice)>0)currentPrice=Number(current.promoPrice);
-        const mp=memberUid&&memberPriceSnaps[i].exists?Number(memberPriceSnaps[i].data().price):NaN;
-        if(Number.isFinite(mp)&&mp>0)currentPrice=Math.min(currentPrice,mp);
-      }
-      if(!Number.isFinite(currentPrice)||currentPrice<0||currentPrice!==line.price)
-        throw new HttpsError('failed-precondition','A product price changed during checkout. Refresh the product prices and try again.');
-
-      reservations.push({ref:productSnap.ref,sku:line.sku,from:stock,to:stock-line.qty,qty:line.qty});
+    const listsBySku = new Map(
+      await Promise.all(
+        skus.map(async (sku) => [sku, await priceLists((r) => tx.get(r), sku, tier)]),
+      ),
+    );
+    const productBySku = new Map(skus.map((sku, i) => [sku, reservationSnaps[i]]));
+    for (const line of lines) {
+      const productSnap = productBySku.get(line.sku);
+      if (!productSnap.exists)
+        throw new HttpsError('failed-precondition', `Product ${line.sku} is unavailable.`);
+      const current = productSnap.data();
+      if ((role === 'customer' || role === 'catalogue') && current.status !== 'active')
+        throw new HttpsError('failed-precondition', `Product ${line.sku} is unavailable.`);
+      const unit = line.byCarton ? pricing.CTN : pricing.PCS;
+      const currentPrice = pricing.unitPrice({
+        product: current,
+        unit,
+        qty: line.qty,
+        tier,
+        ...listsBySku.get(line.sku),
+      });
+      if (
+        !Number.isFinite(currentPrice) ||
+        currentPrice < 0 ||
+        currentPrice !== line.price ||
+        (line.byCarton && pricing.piecesFor(current, unit, line.qty) !== line.pieces)
+      )
+        throw new HttpsError(
+          'failed-precondition',
+          'A product price changed during checkout. Refresh the product prices and try again.',
+        );
     }
-    for(const reservation of reservations){
-      tx.update(reservation.ref,{stock:reservation.to});
-      tx.set(db.collection('inventoryHistory').doc(),{
-        sku:reservation.sku,from:reservation.from,to:reservation.to,
-        reason:`order reservation ${ref.id}`,type:'order_reservation',orderId:ref.id,
-        quantity:reservation.qty,at:FieldValue.serverTimestamp(),changedBy:req.auth?req.auth.uid:'guest'
+    const reservations = [];
+    for (let i = 0; i < reservationSnaps.length; i++) {
+      const productSnap = reservationSnaps[i],
+        sku = skus[i];
+      const current = productSnap.data(),
+        stock = Number(current.stock);
+      const pieces = lines
+        .filter((line) => line.sku === sku)
+        .reduce((sum, line) => sum + linePieces(line), 0);
+      if (!Number.isSafeInteger(stock) || stock < 0 || stock < pieces)
+        throw new HttpsError(
+          'failed-precondition',
+          `Insufficient stock for ${current.name || sku}.`,
+        );
+      reservations.push({
+        ref: productSnap.ref,
+        sku,
+        from: stock,
+        to: stock - pieces,
+        qty: pieces,
       });
     }
-    tx.create(ref,order);
-    tx.create(requestRef,{fingerprint,orderId:ref.id,createdAt:FieldValue.serverTimestamp()});
-    return {orderId:ref.id,lines,total,currency,message};
+    for (const reservation of reservations) {
+      tx.update(reservation.ref, {stock: reservation.to});
+      tx.set(db.collection('inventoryHistory').doc(), {
+        sku: reservation.sku,
+        from: reservation.from,
+        to: reservation.to,
+        reason: `order reservation ${ref.id}`,
+        type: 'order_reservation',
+        orderId: ref.id,
+        quantity: reservation.qty,
+        at: FieldValue.serverTimestamp(),
+        changedBy: req.auth ? req.auth.uid : 'guest',
+      });
+    }
+    tx.create(ref, order);
+    tx.create(requestRef, {fingerprint, orderId: ref.id, createdAt: FieldValue.serverTimestamp()});
+    return {orderId: ref.id, lines, total, currency, message};
   });
   await pingErp();
   return result;
 });
 
+// The price lists a customer type may use for a SKU (see pricing.js).
+// `get` is ref.get() outside a transaction and tx.get(ref) inside one.
+async function priceLists(get, sku, tier) {
+  const [staff, member, wholesale] = await Promise.all([
+    tier === 'staff' ? get(db.doc(`staffPrices/${sku}`)) : null,
+    tier === 'member' || tier === 'wholesale' ? get(db.doc(`memberPrices/${sku}`)) : null,
+    tier === 'wholesale' ? get(db.doc(`wholesalePrices/${sku}`)) : null,
+  ]);
+  const data = (snap) => (snap && snap.exists ? snap.data() : null);
+  return {staff: data(staff), member: data(member), wholesale: data(wholesale)};
+}
+
+/** Pieces an order line took from stock (carton lines record them). */
+function linePieces(item) {
+  return item && item.byCarton === true ? Number(item.pieces) : Number(item && item.qty);
+}
+
 // Tells the STSB ERP (project stfm-sales) a new order is waiting, so it is
 // imported in seconds instead of on the ERP's 2-minute pull. Best effort:
 // a failed or slow ping never fails the checkout (the pull still runs).
-const ERP_ORDER_PING_URL=process.env.STSB_ORDER_PING_URL||'https://stfm-sales.web.app/api/shop-order-ping';
-async function pingErp(){
-  if(!ERP_ORDER_PING_URL||process.env.FUNCTIONS_EMULATOR==='true')return;
-  try{await fetch(ERP_ORDER_PING_URL,{method:'POST',signal:AbortSignal.timeout(3000)});}
-  catch(e){console.warn('[erp ping]',e.message);}
+const ERP_ORDER_PING_URL =
+  process.env.STSB_ORDER_PING_URL || 'https://stfm-sales.web.app/api/shop-order-ping';
+async function pingErp() {
+  if (!ERP_ORDER_PING_URL || process.env.FUNCTIONS_EMULATOR === 'true') return;
+  try {
+    await fetch(ERP_ORDER_PING_URL, {method: 'POST', signal: AbortSignal.timeout(3000)});
+  } catch (e) {
+    console.warn('[erp ping]', e.message);
+  }
 }
-
 
 // Admin-only migration preview and execution for legacy private product pricing.
 // Preview is read-only; execute only after an operator has backed up Firestore.
-exports.migratePrivateProductFields=onCall(opt,async req=>{
+exports.migratePrivateProductFields = onCall(opt, async (req) => {
   await guard(req);
-  const dryRun=req.data?.dryRun===true;
-  const snap=await db.collection('products').get();
-  let migrated=0,staffPricesMigrated=0,privateFieldsFound=0,legacyStaffPricesFound=0;
-  let existingPrivateDocs=0,existingStaffPriceDocs=0;
-  for(let start=0;start<snap.docs.length;start+=150){
-    const docs=snap.docs.slice(start,start+150);
-    const staffRefs=docs.map(product=>db.doc(`staffPrices/${product.id}`));
-    const privateRefs=docs.map(product=>db.doc(`productPrivate/${product.id}`));
-    const [existingStaffPrices,existingPrivatePrices]=await Promise.all([
-      db.getAll(...staffRefs),db.getAll(...privateRefs)
+  const dryRun = req.data?.dryRun === true;
+  const snap = await db.collection('products').get();
+  let migrated = 0,
+    staffPricesMigrated = 0,
+    privateFieldsFound = 0,
+    legacyStaffPricesFound = 0;
+  let existingPrivateDocs = 0,
+    existingStaffPriceDocs = 0;
+  for (let start = 0; start < snap.docs.length; start += 150) {
+    const docs = snap.docs.slice(start, start + 150);
+    const staffRefs = docs.map((product) => db.doc(`staffPrices/${product.id}`));
+    const privateRefs = docs.map((product) => db.doc(`productPrivate/${product.id}`));
+    const [existingStaffPrices, existingPrivatePrices] = await Promise.all([
+      db.getAll(...staffRefs),
+      db.getAll(...privateRefs),
     ]);
-    const batch=db.batch();
-    let batchHasWrites=false;
-    for(let i=0;i<docs.length;i++){
-      const product=docs[i],p=product.data();
-      const privateData={};
-      for(const key of ['purchasePrice','minPricePcs','minPriceCtn']){
-        if(Object.prototype.hasOwnProperty.call(p,key)&&p[key]!==undefined)privateData[key]=p[key];
+    const batch = db.batch();
+    let batchHasWrites = false;
+    for (let i = 0; i < docs.length; i++) {
+      const product = docs[i],
+        p = product.data();
+      const privateData = {};
+      for (const key of ['purchasePrice', 'minPricePcs', 'minPriceCtn']) {
+        if (Object.prototype.hasOwnProperty.call(p, key) && p[key] !== undefined)
+          privateData[key] = p[key];
       }
-      const remove={};
-      for(const key of Object.keys(privateData))remove[key]=FieldValue.delete();
-      if(Object.keys(privateData).length){
-        privateFieldsFound+=Object.keys(privateData).length;
-        if(!dryRun){
-          batch.set(privateRefs[i],privateData,{merge:true});
-          batchHasWrites=true;
+      const remove = {};
+      for (const key of Object.keys(privateData)) remove[key] = FieldValue.delete();
+      if (Object.keys(privateData).length) {
+        privateFieldsFound += Object.keys(privateData).length;
+        if (!dryRun) {
+          batch.set(privateRefs[i], privateData, {merge: true});
+          batchHasWrites = true;
         }
       }
-      if(existingPrivatePrices[i].exists)existingPrivateDocs++;
-      if(Object.prototype.hasOwnProperty.call(p,'staffPrice')){
-        const legacyPrice=Number(p.staffPrice);
+      if (existingPrivatePrices[i].exists) existingPrivateDocs++;
+      if (Object.prototype.hasOwnProperty.call(p, 'staffPrice')) {
+        const legacyPrice = Number(p.staffPrice);
         legacyStaffPricesFound++;
-        if(!existingStaffPrices[i].exists&&Number.isFinite(legacyPrice)&&legacyPrice>=0){
+        if (!existingStaffPrices[i].exists && Number.isFinite(legacyPrice) && legacyPrice >= 0) {
           staffPricesMigrated++;
-          if(!dryRun){
-            batch.set(staffRefs[i],{price:legacyPrice});
-            batchHasWrites=true;
+          if (!dryRun) {
+            batch.set(staffRefs[i], {price: legacyPrice});
+            batchHasWrites = true;
           }
         }
-        remove.staffPrice=FieldValue.delete();
+        remove.staffPrice = FieldValue.delete();
       }
-      if(existingStaffPrices[i].exists)existingStaffPriceDocs++;
-      if(Object.keys(remove).length){
+      if (existingStaffPrices[i].exists) existingStaffPriceDocs++;
+      if (Object.keys(remove).length) {
         migrated++;
-        if(!dryRun){
-          batch.update(product.ref,remove);
-          batchHasWrites=true;
+        if (!dryRun) {
+          batch.update(product.ref, remove);
+          batchHasWrites = true;
         }
       }
     }
-    if(!dryRun&&batchHasWrites)await batch.commit();
+    if (!dryRun && batchHasWrites) await batch.commit();
   }
   return {
-    dryRun,scanned:snap.size,migrated,staffPricesMigrated,
-    privateFieldsFound,legacyStaffPricesFound,existingPrivateDocs,existingStaffPriceDocs,
-    message:dryRun?'Read-only preview completed. No documents were changed.':'Private product pricing fields migrated and removed from public product documents.'
+    dryRun,
+    scanned: snap.size,
+    migrated,
+    staffPricesMigrated,
+    privateFieldsFound,
+    legacyStaffPricesFound,
+    existingPrivateDocs,
+    existingStaffPriceDocs,
+    message: dryRun
+      ? 'Read-only preview completed. No documents were changed.'
+      : 'Private product pricing fields migrated and removed from public product documents.',
   };
 });
 
 // Admin-only stock adjustment. The stock mutation and audit record commit atomically.
-exports.adjustStock=onCall(opt,async req=>{
+exports.adjustStock = onCall(opt, async (req) => {
   await guard(req);
-  const data=req.data||{};
-  if(typeof data.sku!=='string'||! /^[A-Za-z0-9._-]{1,100}$/.test(data.sku.trim()))
-    throw new HttpsError('invalid-argument','A valid product SKU is required.');
-  if(typeof data.delta!=='number'||!Number.isSafeInteger(data.delta)||data.delta===0||Math.abs(data.delta)>100000)
-    throw new HttpsError('invalid-argument','Stock change must be a non-zero whole number within 100000 units.');
-  if(typeof data.reason!=='string'||!data.reason.trim()||data.reason.trim().length>200)
-    throw new HttpsError('invalid-argument','A reason of 1–200 characters is required.');
-  const sku=data.sku.trim().toUpperCase();
-  const productRef=db.doc(`products/${sku}`);
+  const data = req.data || {};
+  if (typeof data.sku !== 'string' || !/^[A-Za-z0-9._-]{1,100}$/.test(data.sku.trim()))
+    throw new HttpsError('invalid-argument', 'A valid product SKU is required.');
+  if (
+    typeof data.delta !== 'number' ||
+    !Number.isSafeInteger(data.delta) ||
+    data.delta === 0 ||
+    Math.abs(data.delta) > 100000
+  )
+    throw new HttpsError(
+      'invalid-argument',
+      'Stock change must be a non-zero whole number within 100000 units.',
+    );
+  if (typeof data.reason !== 'string' || !data.reason.trim() || data.reason.trim().length > 200)
+    throw new HttpsError('invalid-argument', 'A reason of 1–200 characters is required.');
+  const sku = data.sku.trim().toUpperCase();
+  const productRef = db.doc(`products/${sku}`);
   let result;
-  await db.runTransaction(async tx=>{
-    const snap=await tx.get(productRef);
-    if(!snap.exists)throw new HttpsError('not-found','Product not found.');
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(productRef);
+    if (!snap.exists) throw new HttpsError('not-found', 'Product not found.');
     // Linked to the ERP (stfm-sales): its stock is synced from there.
-    if(snap.data().erpManaged===true)
-      throw new HttpsError('failed-precondition','This product\'s stock comes from the ERP. Change it in the ERP.');
-    const current=Number(snap.data().stock);
-    const next=current+data.delta;
-    if(!Number.isSafeInteger(current)||current<0||!Number.isSafeInteger(next)||next<0)
-      throw new HttpsError('failed-precondition','This adjustment would create invalid or negative stock.');
-    tx.update(productRef,{stock:next});
-    tx.set(db.collection('inventoryHistory').doc(),{
-      sku,from:current,to:next,reason:`adjustment: ${data.reason.trim()}`,
-      at:FieldValue.serverTimestamp(),changedBy:req.auth.uid
+    if (snap.data().erpManaged === true)
+      throw new HttpsError(
+        'failed-precondition',
+        "This product's stock comes from the ERP. Change it in the ERP.",
+      );
+    const current = Number(snap.data().stock);
+    const next = current + data.delta;
+    if (!Number.isSafeInteger(current) || current < 0 || !Number.isSafeInteger(next) || next < 0)
+      throw new HttpsError(
+        'failed-precondition',
+        'This adjustment would create invalid or negative stock.',
+      );
+    tx.update(productRef, {stock: next});
+    tx.set(db.collection('inventoryHistory').doc(), {
+      sku,
+      from: current,
+      to: next,
+      reason: `adjustment: ${data.reason.trim()}`,
+      at: FieldValue.serverTimestamp(),
+      changedBy: req.auth.uid,
     });
-    result={sku,from:current,to:next};
+    result = {sku, from: current, to: next};
   });
   return result;
 });
 
 // Record a supplier delivery with a required reference and atomic stock/audit update.
-exports.receiveStock=onCall(opt,async req=>{
+exports.receiveStock = onCall(opt, async (req) => {
   await guard(req);
-  const data=req.data||{};
-  if(typeof data.sku!=='string'||! /^[A-Za-z0-9._-]{1,100}$/.test(data.sku.trim()))
-    throw new HttpsError('invalid-argument','A valid product SKU is required.');
-  if(typeof data.quantity!=='number'||!Number.isSafeInteger(data.quantity)||data.quantity<1||data.quantity>100000)
-    throw new HttpsError('invalid-argument','Received quantity must be a whole number from 1 to 100000.');
-  if(typeof data.supplier!=='string'||!data.supplier.trim()||data.supplier.trim().length>120)
-    throw new HttpsError('invalid-argument','Supplier name is required (up to 120 characters).');
-  if(typeof data.reference!=='string'||!data.reference.trim()||data.reference.trim().length>80)
-    throw new HttpsError('invalid-argument','Delivery note or invoice reference is required (up to 80 characters).');
-  const sku=data.sku.trim().toUpperCase();
-  const supplier=data.supplier.trim(), reference=data.reference.trim();
-  const productRef=db.doc(`products/${sku}`);
+  const data = req.data || {};
+  if (typeof data.sku !== 'string' || !/^[A-Za-z0-9._-]{1,100}$/.test(data.sku.trim()))
+    throw new HttpsError('invalid-argument', 'A valid product SKU is required.');
+  if (
+    typeof data.quantity !== 'number' ||
+    !Number.isSafeInteger(data.quantity) ||
+    data.quantity < 1 ||
+    data.quantity > 100000
+  )
+    throw new HttpsError(
+      'invalid-argument',
+      'Received quantity must be a whole number from 1 to 100000.',
+    );
+  if (
+    typeof data.supplier !== 'string' ||
+    !data.supplier.trim() ||
+    data.supplier.trim().length > 120
+  )
+    throw new HttpsError('invalid-argument', 'Supplier name is required (up to 120 characters).');
+  if (
+    typeof data.reference !== 'string' ||
+    !data.reference.trim() ||
+    data.reference.trim().length > 80
+  )
+    throw new HttpsError(
+      'invalid-argument',
+      'Delivery note or invoice reference is required (up to 80 characters).',
+    );
+  const sku = data.sku.trim().toUpperCase();
+  const supplier = data.supplier.trim(),
+    reference = data.reference.trim();
+  const productRef = db.doc(`products/${sku}`);
   let result;
-  await db.runTransaction(async tx=>{
-    const snap=await tx.get(productRef);
-    if(!snap.exists)throw new HttpsError('not-found','Product not found.');
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(productRef);
+    if (!snap.exists) throw new HttpsError('not-found', 'Product not found.');
     // Linked to the ERP (stfm-sales): its stock is synced from there.
-    if(snap.data().erpManaged===true)
-      throw new HttpsError('failed-precondition','This product\'s stock comes from the ERP. Change it in the ERP.');
-    const current=Number(snap.data().stock), next=current+data.quantity;
-    if(!Number.isSafeInteger(current)||current<0||!Number.isSafeInteger(next)||next<0||next>Number.MAX_SAFE_INTEGER)
-      throw new HttpsError('failed-precondition','Received stock would create an invalid stock balance.');
-    tx.update(productRef,{stock:next});
-    tx.set(db.collection('inventoryHistory').doc(),{
-      sku,from:current,to:next,reason:`receipt: ${supplier} | reference: ${reference} | quantity: ${data.quantity}`,
-      type:'supplier_receipt',supplier,reference,quantity:data.quantity,
-      at:FieldValue.serverTimestamp(),changedBy:req.auth.uid
+    if (snap.data().erpManaged === true)
+      throw new HttpsError(
+        'failed-precondition',
+        "This product's stock comes from the ERP. Change it in the ERP.",
+      );
+    const current = Number(snap.data().stock),
+      next = current + data.quantity;
+    if (
+      !Number.isSafeInteger(current) ||
+      current < 0 ||
+      !Number.isSafeInteger(next) ||
+      next < 0 ||
+      next > Number.MAX_SAFE_INTEGER
+    )
+      throw new HttpsError(
+        'failed-precondition',
+        'Received stock would create an invalid stock balance.',
+      );
+    tx.update(productRef, {stock: next});
+    tx.set(db.collection('inventoryHistory').doc(), {
+      sku,
+      from: current,
+      to: next,
+      reason: `receipt: ${supplier} | reference: ${reference} | quantity: ${data.quantity}`,
+      type: 'supplier_receipt',
+      supplier,
+      reference,
+      quantity: data.quantity,
+      at: FieldValue.serverTimestamp(),
+      changedBy: req.auth.uid,
     });
-    result={sku,from:current,to:next,quantity:data.quantity,supplier,reference};
+    result = {sku, from: current, to: next, quantity: data.quantity, supplier, reference};
   });
   return result;
 });
 
 // Reconcile a physical stock count only if the system balance has not changed since it was observed.
-exports.reconcileStockCount=onCall(opt,async req=>{
+exports.reconcileStockCount = onCall(opt, async (req) => {
   await guard(req);
-  const data=req.data||{};
-  if(typeof data.sku!=='string'||! /^[A-Za-z0-9._-]{1,100}$/.test(data.sku.trim()))
-    throw new HttpsError('invalid-argument','A valid product SKU is required.');
-  if(typeof data.expectedStock!=='number'||!Number.isSafeInteger(data.expectedStock)||data.expectedStock<0)
-    throw new HttpsError('invalid-argument','Expected stock must be a non-negative whole number.');
-  if(typeof data.countedStock!=='number'||!Number.isSafeInteger(data.countedStock)||data.countedStock<0||data.countedStock>Number.MAX_SAFE_INTEGER)
-    throw new HttpsError('invalid-argument','Counted stock must be a non-negative whole number.');
-  if(typeof data.reason!=='string'||!data.reason.trim()||data.reason.trim().length>200)
-    throw new HttpsError('invalid-argument','A reason of 1–200 characters is required.');
-  const sku=data.sku.trim().toUpperCase(), reason=data.reason.trim();
-  const productRef=db.doc(`products/${sku}`);
+  const data = req.data || {};
+  if (typeof data.sku !== 'string' || !/^[A-Za-z0-9._-]{1,100}$/.test(data.sku.trim()))
+    throw new HttpsError('invalid-argument', 'A valid product SKU is required.');
+  if (
+    typeof data.expectedStock !== 'number' ||
+    !Number.isSafeInteger(data.expectedStock) ||
+    data.expectedStock < 0
+  )
+    throw new HttpsError('invalid-argument', 'Expected stock must be a non-negative whole number.');
+  if (
+    typeof data.countedStock !== 'number' ||
+    !Number.isSafeInteger(data.countedStock) ||
+    data.countedStock < 0 ||
+    data.countedStock > Number.MAX_SAFE_INTEGER
+  )
+    throw new HttpsError('invalid-argument', 'Counted stock must be a non-negative whole number.');
+  if (typeof data.reason !== 'string' || !data.reason.trim() || data.reason.trim().length > 200)
+    throw new HttpsError('invalid-argument', 'A reason of 1–200 characters is required.');
+  const sku = data.sku.trim().toUpperCase(),
+    reason = data.reason.trim();
+  const productRef = db.doc(`products/${sku}`);
   let result;
-  await db.runTransaction(async tx=>{
-    const snap=await tx.get(productRef);
-    if(!snap.exists)throw new HttpsError('not-found','Product not found.');
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(productRef);
+    if (!snap.exists) throw new HttpsError('not-found', 'Product not found.');
     // Linked to the ERP (stfm-sales): its stock is synced from there.
-    if(snap.data().erpManaged===true)
-      throw new HttpsError('failed-precondition','This product\'s stock comes from the ERP. Change it in the ERP.');
-    const current=Number(snap.data().stock);
-    if(!Number.isSafeInteger(current)||current<0)
-      throw new HttpsError('failed-precondition','Current system stock is invalid.');
-    if(current!==data.expectedStock)
-      throw new HttpsError('failed-precondition','Stock changed since this count was started. Refresh the product list and count again.');
-    const variance=data.countedStock-current;
-    tx.update(productRef,{stock:data.countedStock});
-    tx.set(db.collection('inventoryHistory').doc(),{
-      sku,from:current,to:data.countedStock,variance,reason:`stock_count: ${reason}`,
-      type:'stock_count',expectedStock:current,countedStock:data.countedStock,
-      at:FieldValue.serverTimestamp(),changedBy:req.auth.uid
+    if (snap.data().erpManaged === true)
+      throw new HttpsError(
+        'failed-precondition',
+        "This product's stock comes from the ERP. Change it in the ERP.",
+      );
+    const current = Number(snap.data().stock);
+    if (!Number.isSafeInteger(current) || current < 0)
+      throw new HttpsError('failed-precondition', 'Current system stock is invalid.');
+    if (current !== data.expectedStock)
+      throw new HttpsError(
+        'failed-precondition',
+        'Stock changed since this count was started. Refresh the product list and count again.',
+      );
+    const variance = data.countedStock - current;
+    tx.update(productRef, {stock: data.countedStock});
+    tx.set(db.collection('inventoryHistory').doc(), {
+      sku,
+      from: current,
+      to: data.countedStock,
+      variance,
+      reason: `stock_count: ${reason}`,
+      type: 'stock_count',
+      expectedStock: current,
+      countedStock: data.countedStock,
+      at: FieldValue.serverTimestamp(),
+      changedBy: req.auth.uid,
     });
-    result={sku,from:current,to:data.countedStock,variance};
+    result = {sku, from: current, to: data.countedStock, variance};
   });
   return result;
 });
 
 // Trusted order workflow: clients cannot change order status or stock flags directly.
-exports.updateOrderStatus=onCall(opt,async req=>{
-  if(!req.auth)throw new HttpsError('unauthenticated','Log in first.');
-  const userSnap=await db.doc(`users/${req.auth.uid}`).get();
-  if(!userSnap.exists||userSnap.data().active!==true||!['staff','admin'].includes(userSnap.data().role))
-    throw new HttpsError('permission-denied','Active staff access required.');
-  const {orderId,to}=req.data||{};
-  if(typeof orderId!=='string'||! /^[A-Za-z0-9_-]{1,128}$/.test(orderId)||typeof to!=='string')
-    throw new HttpsError('invalid-argument','A valid order ID and target status are required.');
-  const allowed={
-    Pending:['Accepted','Cancelled'],
-    Accepted:['Preparing','Cancelled'],
-    Preparing:['Ready','Cancelled'],
-    Ready:['Out For Delivery','Cancelled'],
-    'Out For Delivery':['Delivered','Cancelled']
+exports.updateOrderStatus = onCall(opt, async (req) => {
+  if (!req.auth) throw new HttpsError('unauthenticated', 'Log in first.');
+  const userSnap = await db.doc(`users/${req.auth.uid}`).get();
+  if (
+    !userSnap.exists ||
+    userSnap.data().active !== true ||
+    !['staff', 'admin'].includes(userSnap.data().role)
+  )
+    throw new HttpsError('permission-denied', 'Active staff access required.');
+  const {orderId, to} = req.data || {};
+  if (
+    typeof orderId !== 'string' ||
+    !/^[A-Za-z0-9_-]{1,128}$/.test(orderId) ||
+    typeof to !== 'string'
+  )
+    throw new HttpsError('invalid-argument', 'A valid order ID and target status are required.');
+  const allowed = {
+    Pending: ['Accepted', 'Cancelled'],
+    Accepted: ['Preparing', 'Cancelled'],
+    Preparing: ['Ready', 'Cancelled'],
+    Ready: ['Out For Delivery', 'Cancelled'],
+    'Out For Delivery': ['Delivered', 'Cancelled'],
   };
-  const orderRef=db.doc(`orders/${orderId}`);
-  await db.runTransaction(async tx=>{
-    const orderSnap=await tx.get(orderRef);
-    if(!orderSnap.exists)throw new HttpsError('not-found','Order not found.');
-    const order=orderSnap.data();
+  const orderRef = db.doc(`orders/${orderId}`);
+  await db.runTransaction(async (tx) => {
+    const orderSnap = await tx.get(orderRef);
+    if (!orderSnap.exists) throw new HttpsError('not-found', 'Order not found.');
+    const order = orderSnap.data();
     // Orders sent to the ERP are prepared, delivered and cancelled there;
     // the ERP sends their status back here.
-    if(order.erpOrderId)
-      throw new HttpsError('failed-precondition',`This order is handled in the ERP (${order.erpOrderId}). Update it there.`);
-    if(!(allowed[order.status]||[]).includes(to))
-      throw new HttpsError('failed-precondition','This status transition is not allowed.');
+    if (order.erpOrderId)
+      throw new HttpsError(
+        'failed-precondition',
+        `This order is handled in the ERP (${order.erpOrderId}). Update it there.`,
+      );
+    if (!(allowed[order.status] || []).includes(to))
+      throw new HttpsError('failed-precondition', 'This status transition is not allowed.');
     // New orders reserve stock at checkout. Acceptance consumes that reservation
     // without a second deduction; cancellation restores either reserved or consumed stock.
-    const consumeReservation=to==='Accepted'&&order.stockReserved===true&&!order.stockDeducted;
-    const deduct=to==='Accepted'&&!order.stockDeducted&&order.stockReserved!==true;
-    const restore=to==='Cancelled'&&(order.stockReserved===true||order.stockDeducted===true);
-    const items=Array.isArray(order.items)?order.items:[];
-    if((deduct||restore)&&(!items.length||items.length>100))
-      throw new HttpsError('failed-precondition','Order items are invalid.');
+    const consumeReservation =
+      to === 'Accepted' && order.stockReserved === true && !order.stockDeducted;
+    const deduct = to === 'Accepted' && !order.stockDeducted && order.stockReserved !== true;
+    const restore =
+      to === 'Cancelled' && (order.stockReserved === true || order.stockDeducted === true);
+    const items = Array.isArray(order.items) ? order.items : [];
+    if ((deduct || restore) && (!items.length || items.length > 100))
+      throw new HttpsError('failed-precondition', 'Order items are invalid.');
     // Aggregate by SKU so duplicate lines cannot overwrite each other's stock updates.
-    const quantities=new Map();
-    if(deduct||restore){
-      for(const item of items){
-        if(!item||typeof item.sku!=='string'||! /^[A-Za-z0-9._-]{1,100}$/.test(item.sku.trim()))
-          throw new HttpsError('failed-precondition','Order contains an invalid product SKU.');
-        const sku=item.sku.trim().toUpperCase(),qty=Number(item.qty);
-        if(!Number.isInteger(qty)||qty<1||qty>100000)
-          throw new HttpsError('failed-precondition','Order contains an invalid quantity.');
-        const combined=(quantities.get(sku)||0)+qty;
-        if(!Number.isSafeInteger(combined)||combined>100000)
-          throw new HttpsError('failed-precondition','Combined product quantity is invalid.');
-        quantities.set(sku,combined);
+    const quantities = new Map();
+    if (deduct || restore) {
+      for (const item of items) {
+        if (
+          !item ||
+          typeof item.sku !== 'string' ||
+          !/^[A-Za-z0-9._-]{1,100}$/.test(item.sku.trim())
+        )
+          throw new HttpsError('failed-precondition', 'Order contains an invalid product SKU.');
+        const sku = item.sku.trim().toUpperCase(),
+          qty = linePieces(item);
+        if (!Number.isInteger(qty) || qty < 1 || qty > 100000)
+          throw new HttpsError('failed-precondition', 'Order contains an invalid quantity.');
+        const combined = (quantities.get(sku) || 0) + qty;
+        if (!Number.isSafeInteger(combined) || combined > 100000)
+          throw new HttpsError('failed-precondition', 'Combined product quantity is invalid.');
+        quantities.set(sku, combined);
       }
     }
-    const entries=[...quantities.entries()];
-    const refs=entries.map(([sku])=>db.doc(`products/${sku}`));
-    const snaps=(deduct||restore)?await Promise.all(refs.map(ref=>tx.get(ref))):[];
-    const changes=[];
-    if(deduct||restore){
-      for(let i=0;i<snaps.length;i++){
-        const snap=snaps[i],[sku,qty]=entries[i];
-        if(!snap.exists)
-          throw new HttpsError('failed-precondition',`Order product ${sku} no longer exists.`);
-        const stock=Number(snap.data().stock);
-        const nextStock=stock+(deduct?-qty:qty);
-        if(!Number.isFinite(stock)||stock<0||(deduct&&stock<qty)||!Number.isFinite(nextStock)||nextStock<0)
-          throw new HttpsError('failed-precondition',`Insufficient or invalid stock for ${snap.data().name||sku}.`);
-        changes.push({ref:snap.ref,sku,from:stock,to:nextStock});
+    const entries = [...quantities.entries()];
+    const refs = entries.map(([sku]) => db.doc(`products/${sku}`));
+    const snaps = deduct || restore ? await Promise.all(refs.map((ref) => tx.get(ref))) : [];
+    const changes = [];
+    if (deduct || restore) {
+      for (let i = 0; i < snaps.length; i++) {
+        const snap = snaps[i],
+          [sku, qty] = entries[i];
+        if (!snap.exists)
+          throw new HttpsError('failed-precondition', `Order product ${sku} no longer exists.`);
+        const stock = Number(snap.data().stock);
+        const nextStock = stock + (deduct ? -qty : qty);
+        if (
+          !Number.isFinite(stock) ||
+          stock < 0 ||
+          (deduct && stock < qty) ||
+          !Number.isFinite(nextStock) ||
+          nextStock < 0
+        )
+          throw new HttpsError(
+            'failed-precondition',
+            `Insufficient or invalid stock for ${snap.data().name || sku}.`,
+          );
+        changes.push({ref: snap.ref, sku, from: stock, to: nextStock});
       }
     }
-    for(const c of changes){
-      tx.update(c.ref,{stock:c.to});
-      tx.set(db.collection('inventoryHistory').doc(),{
-        sku:c.sku,from:c.from,to:c.to,reason:deduct?`order ${orderId}`:`cancel ${orderId}`,
-        at:FieldValue.serverTimestamp(),changedBy:req.auth.uid
+    for (const c of changes) {
+      tx.update(c.ref, {stock: c.to});
+      tx.set(db.collection('inventoryHistory').doc(), {
+        sku: c.sku,
+        from: c.from,
+        to: c.to,
+        reason: deduct ? `order ${orderId}` : `cancel ${orderId}`,
+        at: FieldValue.serverTimestamp(),
+        changedBy: req.auth.uid,
       });
     }
-    tx.update(orderRef,{
-      status:to,
-      ...(deduct||consumeReservation?{stockDeducted:true,stockReserved:false,reservationExpiresAt:FieldValue.delete()}:{}),
-      ...(restore?{stockDeducted:false,stockReserved:false,reservationExpiresAt:FieldValue.delete()}: {})
+    tx.update(orderRef, {
+      status: to,
+      ...(deduct || consumeReservation
+        ? {stockDeducted: true, stockReserved: false, reservationExpiresAt: FieldValue.delete()}
+        : {}),
+      ...(restore
+        ? {stockDeducted: false, stockReserved: false, reservationExpiresAt: FieldValue.delete()}
+        : {}),
     });
     // Preserve an append-only status audit in the same transaction as the order/stock change.
-    tx.set(db.collection('orderStatusHistory').doc(),{
-      orderId,from:order.status,to,changedBy:req.auth.uid,actorRole:userSnap.data().role,
-      at:FieldValue.serverTimestamp()
+    tx.set(db.collection('orderStatusHistory').doc(), {
+      orderId,
+      from: order.status,
+      to,
+      changedBy: req.auth.uid,
+      actorRole: userSnap.data().role,
+      at: FieldValue.serverTimestamp(),
     });
   });
-  return {ok:true,status:to};
+  return {ok: true, status: to};
 });
-
 
 // Release abandoned checkout reservations. The query is intentionally bounded; each
 // candidate is rechecked transactionally so acceptance/cancellation cannot race expiry.
-exports.expireStockReservations=onSchedule({schedule:'every 10 minutes',timeZone:'Asia/Kuala_Lumpur',region:'asia-southeast1',maxInstances:1},async()=>{
-  const now=Timestamp.now();
-  let cursor=null;
-  while(true){
-    let query=db.collection('orders')
-      .where('reservationExpiresAt','<=',now)
-      .orderBy('reservationExpiresAt')
-      .limit(100);
-    if(cursor)query=query.startAfter(cursor);
-    const expired=await query.get();
-    if(expired.empty)break;
-    // Move past failed records too, so one malformed reservation cannot starve later pages.
-    for(const candidate of expired.docs){
-    const orderRef=candidate.ref;
-    try{
-      await db.runTransaction(async tx=>{
-        const snap=await tx.get(orderRef);
-        if(!snap.exists)return;
-        const order=snap.data();
-        if(order.status!=='Pending'||order.stockReserved!==true||
-           !order.reservationExpiresAt||order.reservationExpiresAt.toMillis()>now.toMillis())return;
-        const items=Array.isArray(order.items)?order.items:[];
-        if(!items.length||items.length>100)throw new Error('Invalid items on expired reservation.');
-        const quantities=new Map();
-        for(const item of items){
-          if(!item||typeof item.sku!=='string'||! /^[A-Za-z0-9._-]{1,100}$/.test(item.sku.trim()))
-            throw new Error('Invalid SKU on expired reservation.');
-          const sku=item.sku.trim().toUpperCase(),qty=Number(item.qty);
-          if(!Number.isSafeInteger(qty)||qty<1||qty>100000)throw new Error('Invalid quantity on expired reservation.');
-          const combined=(quantities.get(sku)||0)+qty;
-          if(!Number.isSafeInteger(combined)||combined>100000)throw new Error('Invalid combined quantity on expired reservation.');
-          quantities.set(sku,combined);
-        }
-        const entries=[...quantities.entries()];
-        const refs=entries.map(([sku])=>db.doc(`products/${sku}`));
-        const products=await Promise.all(refs.map(productRef=>tx.get(productRef)));
-        const changes=[];
-        for(let i=0;i<products.length;i++){
-          const product=products[i],[sku,qty]=entries[i];
-          if(!product.exists)throw new Error(`Missing product ${sku} while releasing reservation.`);
-          const stock=Number(product.data().stock),next=stock+qty;
-          if(!Number.isSafeInteger(stock)||stock<0||!Number.isSafeInteger(next)||next<0)
-            throw new Error(`Invalid stock while releasing reservation for ${sku}.`);
-          changes.push({ref:product.ref,sku,from:stock,to:next,qty});
-        }
-        for(const c of changes){
-          tx.update(c.ref,{stock:c.to});
-          tx.set(db.collection('inventoryHistory').doc(),{
-            sku:c.sku,from:c.from,to:c.to,reason:`expired order reservation ${orderRef.id}`,
-            type:'reservation_release',orderId:orderRef.id,quantity:c.qty,
-            at:FieldValue.serverTimestamp(),changedBy:'system'
+exports.expireStockReservations = onSchedule(
+  {
+    schedule: 'every 10 minutes',
+    timeZone: 'Asia/Kuala_Lumpur',
+    region: 'asia-southeast1',
+    maxInstances: 1,
+  },
+  async () => {
+    const now = Timestamp.now();
+    let cursor = null;
+    while (true) {
+      let query = db
+        .collection('orders')
+        .where('reservationExpiresAt', '<=', now)
+        .orderBy('reservationExpiresAt')
+        .limit(100);
+      if (cursor) query = query.startAfter(cursor);
+      const expired = await query.get();
+      if (expired.empty) break;
+      // Move past failed records too, so one malformed reservation cannot starve later pages.
+      for (const candidate of expired.docs) {
+        const orderRef = candidate.ref;
+        try {
+          await db.runTransaction(async (tx) => {
+            const snap = await tx.get(orderRef);
+            if (!snap.exists) return;
+            const order = snap.data();
+            if (
+              order.status !== 'Pending' ||
+              order.stockReserved !== true ||
+              !order.reservationExpiresAt ||
+              order.reservationExpiresAt.toMillis() > now.toMillis()
+            )
+              return;
+            const items = Array.isArray(order.items) ? order.items : [];
+            if (!items.length || items.length > 100)
+              throw new Error('Invalid items on expired reservation.');
+            const quantities = new Map();
+            for (const item of items) {
+              if (
+                !item ||
+                typeof item.sku !== 'string' ||
+                !/^[A-Za-z0-9._-]{1,100}$/.test(item.sku.trim())
+              )
+                throw new Error('Invalid SKU on expired reservation.');
+              const sku = item.sku.trim().toUpperCase(),
+                qty = linePieces(item);
+              if (!Number.isSafeInteger(qty) || qty < 1 || qty > 100000)
+                throw new Error('Invalid quantity on expired reservation.');
+              const combined = (quantities.get(sku) || 0) + qty;
+              if (!Number.isSafeInteger(combined) || combined > 100000)
+                throw new Error('Invalid combined quantity on expired reservation.');
+              quantities.set(sku, combined);
+            }
+            const entries = [...quantities.entries()];
+            const refs = entries.map(([sku]) => db.doc(`products/${sku}`));
+            const products = await Promise.all(refs.map((productRef) => tx.get(productRef)));
+            const changes = [];
+            for (let i = 0; i < products.length; i++) {
+              const product = products[i],
+                [sku, qty] = entries[i];
+              if (!product.exists)
+                throw new Error(`Missing product ${sku} while releasing reservation.`);
+              const stock = Number(product.data().stock),
+                next = stock + qty;
+              if (
+                !Number.isSafeInteger(stock) ||
+                stock < 0 ||
+                !Number.isSafeInteger(next) ||
+                next < 0
+              )
+                throw new Error(`Invalid stock while releasing reservation for ${sku}.`);
+              changes.push({ref: product.ref, sku, from: stock, to: next, qty});
+            }
+            for (const c of changes) {
+              tx.update(c.ref, {stock: c.to});
+              tx.set(db.collection('inventoryHistory').doc(), {
+                sku: c.sku,
+                from: c.from,
+                to: c.to,
+                reason: `expired order reservation ${orderRef.id}`,
+                type: 'reservation_release',
+                orderId: orderRef.id,
+                quantity: c.qty,
+                at: FieldValue.serverTimestamp(),
+                changedBy: 'system',
+              });
+            }
+            tx.update(orderRef, {
+              status: 'Cancelled',
+              stockReserved: false,
+              stockDeducted: false,
+              reservationExpiresAt: FieldValue.delete(),
+              cancellationReason: 'Reservation expired',
+            });
+            tx.set(db.collection('orderStatusHistory').doc(), {
+              orderId: orderRef.id,
+              from: order.status,
+              to: 'Cancelled',
+              changedBy: 'system',
+              actorRole: 'system',
+              reason: 'reservation_expired',
+              at: FieldValue.serverTimestamp(),
+            });
+          });
+        } catch (error) {
+          console.error('Failed to release expired stock reservation.', {
+            orderId: orderRef.id,
+            error,
           });
         }
-        tx.update(orderRef,{status:'Cancelled',stockReserved:false,stockDeducted:false,
-          reservationExpiresAt:FieldValue.delete(),cancellationReason:'Reservation expired'});
-        tx.set(db.collection('orderStatusHistory').doc(),{
-          orderId:orderRef.id,from:order.status,to:'Cancelled',changedBy:'system',actorRole:'system',
-          reason:'reservation_expired',at:FieldValue.serverTimestamp()
-        });
-      });
-    }catch(error){
-      console.error('Failed to release expired stock reservation.',{orderId:orderRef.id,error});
+      }
+      cursor = expired.docs[expired.docs.length - 1];
+      if (expired.size < 100) break;
     }
-    }
-    cursor=expired.docs[expired.docs.length-1];
-    if(expired.size<100)break;
-  }
-});
-
+  },
+);
 
 // Supplier directory writes are server-validated; supplier records are never public.
-exports.saveSupplier=onCall(opt,async req=>{
+exports.saveSupplier = onCall(opt, async (req) => {
   await guard(req);
-  const data=req.data||{};
-  const fields=['name','contactName','phone','email','address','notes'];
-  const limits={name:160,contactName:120,phone:40,email:254,address:500,notes:2000};
-  const clean={};
-  for(const field of fields){
-    const value=data[field]===undefined?'':data[field];
-    if(typeof value!=='string'||value.length>limits[field])
-      throw new HttpsError('invalid-argument',`Supplier ${field} must be text up to ${limits[field]} characters.`);
-    clean[field]=value.trim();
+  const data = req.data || {};
+  const fields = ['name', 'contactName', 'phone', 'email', 'address', 'notes'];
+  const limits = {name: 160, contactName: 120, phone: 40, email: 254, address: 500, notes: 2000};
+  const clean = {};
+  for (const field of fields) {
+    const value = data[field] === undefined ? '' : data[field];
+    if (typeof value !== 'string' || value.length > limits[field])
+      throw new HttpsError(
+        'invalid-argument',
+        `Supplier ${field} must be text up to ${limits[field]} characters.`,
+      );
+    clean[field] = value.trim();
   }
-  if(!clean.name)throw new HttpsError('invalid-argument','Supplier name is required.');
-  if(clean.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean.email))
-    throw new HttpsError('invalid-argument','Enter a valid supplier email address.');
-  if(data.active!==undefined&&typeof data.active!=='boolean')
-    throw new HttpsError('invalid-argument','Supplier active status must be true or false.');
-  const supplierId=data.supplierId===undefined?'':data.supplierId;
-  if(supplierId!==''&&(typeof supplierId!=='string'||! /^[A-Za-z0-9_-]{1,128}$/.test(supplierId)))
-    throw new HttpsError('invalid-argument','Supplier ID is invalid.');
-  const ref=supplierId?db.doc(`suppliers/${supplierId}`):db.collection('suppliers').doc();
-  const previous=supplierId?await ref.get():null;
-  if(supplierId&&!previous.exists)throw new HttpsError('not-found','Supplier not found.');
-  const active=data.active===undefined?(previous?previous.data().active!==false:true):data.active;
-  const record={...clean,active,updatedAt:FieldValue.serverTimestamp(),updatedBy:req.auth.uid};
-  if(!previous)record.createdAt=FieldValue.serverTimestamp();
-  await ref.set(record,{merge:true});
-  return {supplierId:ref.id,ok:true};
+  if (!clean.name) throw new HttpsError('invalid-argument', 'Supplier name is required.');
+  if (clean.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean.email))
+    throw new HttpsError('invalid-argument', 'Enter a valid supplier email address.');
+  if (data.active !== undefined && typeof data.active !== 'boolean')
+    throw new HttpsError('invalid-argument', 'Supplier active status must be true or false.');
+  const supplierId = data.supplierId === undefined ? '' : data.supplierId;
+  if (
+    supplierId !== '' &&
+    (typeof supplierId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(supplierId))
+  )
+    throw new HttpsError('invalid-argument', 'Supplier ID is invalid.');
+  const ref = supplierId ? db.doc(`suppliers/${supplierId}`) : db.collection('suppliers').doc();
+  const previous = supplierId ? await ref.get() : null;
+  if (supplierId && !previous.exists) throw new HttpsError('not-found', 'Supplier not found.');
+  const active =
+    data.active === undefined ? (previous ? previous.data().active !== false : true) : data.active;
+  const record = {
+    ...clean,
+    active,
+    updatedAt: FieldValue.serverTimestamp(),
+    updatedBy: req.auth.uid,
+  };
+  if (!previous) record.createdAt = FieldValue.serverTimestamp();
+  await ref.set(record, {merge: true});
+  return {supplierId: ref.id, ok: true};
 });
 
 // ── STSB Sales App auto-login (Catalogue) ──
@@ -725,40 +1187,69 @@ exports.saveSupplier=onCall(opt,async req=>{
 // page swaps the ticket for a login as shop staff: users/stsb_<uid>, made
 // on first use. A shop admin can switch that account off like any staff
 // member, and a switched-off account is not logged in again.
-exports.redeemSsoTicket=onCall(opt,async req=>{
-  const ticket=String(req.data?.ticket||'');
-  if(!/^[a-f0-9]{64}$/.test(ticket))throw new HttpsError('invalid-argument','This login link is not valid.');
-  const ref=db.doc(`ssoTickets/${ticket}`);
+exports.redeemSsoTicket = onCall(opt, async (req) => {
+  const ticket = String(req.data?.ticket || '');
+  if (!/^[a-f0-9]{64}$/.test(ticket))
+    throw new HttpsError('invalid-argument', 'This login link is not valid.');
+  const ref = db.doc(`ssoTickets/${ticket}`);
   // Read and delete in one step, so a ticket works only once.
-  const t=await db.runTransaction(async tx=>{const s=await tx.get(ref);if(!s.exists)return null;tx.delete(ref);return s.data();});
-  if(!t||!(Number(t.expiresAtMs)>Date.now()))throw new HttpsError('not-found','This login link has expired. Open the catalogue again.');
-  const stsbUid=String(t.stsbUid||'').replace(/[^A-Za-z0-9_-]/g,'');
-  if(!stsbUid)throw new HttpsError('invalid-argument','This login link is not valid.');
-  const uid=('stsb_'+stsbUid).slice(0,128);
-  const name=String(t.name||'STSB staff').trim().slice(0,120)||'STSB staff';
-  const stsbRole=String(t.stsbRole||'');
+  const t = await db.runTransaction(async (tx) => {
+    const s = await tx.get(ref);
+    if (!s.exists) return null;
+    tx.delete(ref);
+    return s.data();
+  });
+  if (!t || !(Number(t.expiresAtMs) > Date.now()))
+    throw new HttpsError('not-found', 'This login link has expired. Open the catalogue again.');
+  const stsbUid = String(t.stsbUid || '').replace(/[^A-Za-z0-9_-]/g, '');
+  if (!stsbUid) throw new HttpsError('invalid-argument', 'This login link is not valid.');
+  const uid = ('stsb_' + stsbUid).slice(0, 128);
+  const name =
+    String(t.name || 'STSB staff')
+      .trim()
+      .slice(0, 120) || 'STSB staff';
+  const stsbRole = String(t.stsbRole || '');
   // Sales reps and sub admins browse and order (staff prices) as 'catalogue':
   // they cannot read other customers' orders or change order status. STSB
   // admins are shop staff. A shop admin can still raise anyone by hand.
-  const ssoRole=['admin','super_admin'].includes(stsbRole)?'staff':'catalogue';
-  const pref=db.doc(`users/${uid}`);
-  const p=await pref.get();
-  if(p.exists){
-    const d=p.data();
-    if(d.active!==true)throw new HttpsError('permission-denied','Your shop access has been switched off. Ask the shop admin.');
-    if(!['staff','admin','catalogue'].includes(d.role))throw new HttpsError('permission-denied','This account is not a staff account.');
+  const ssoRole = ['admin', 'super_admin'].includes(stsbRole) ? 'staff' : 'catalogue';
+  const pref = db.doc(`users/${uid}`);
+  const p = await pref.get();
+  if (p.exists) {
+    const d = p.data();
+    if (d.active !== true)
+      throw new HttpsError(
+        'permission-denied',
+        'Your shop access has been switched off. Ask the shop admin.',
+      );
+    if (!['staff', 'admin', 'catalogue'].includes(d.role))
+      throw new HttpsError('permission-denied', 'This account is not a staff account.');
     // Accounts made before the catalogue role were all 'staff': bring them in
     // line with the person's STSB role at each login (a shop admin stays admin).
-    const role=d.role==='admin'?'admin':ssoRole;
-    await pref.update({name,stsbRole,role,lastLoginAt:FieldValue.serverTimestamp()});
-  }else{
-    await pref.create({name,email:String(t.email||'').slice(0,200),phone:'',role:ssoRole,active:true,source:'stsb',stsbUid,
-      stsbRole,createdAt:FieldValue.serverTimestamp(),lastLoginAt:FieldValue.serverTimestamp()});
+    const role = d.role === 'admin' ? 'admin' : ssoRole;
+    await pref.update({name, stsbRole, role, lastLoginAt: FieldValue.serverTimestamp()});
+  } else {
+    await pref.create({
+      name,
+      email: String(t.email || '').slice(0, 200),
+      phone: '',
+      role: ssoRole,
+      active: true,
+      source: 'stsb',
+      stsbUid,
+      stsbRole,
+      createdAt: FieldValue.serverTimestamp(),
+      lastLoginAt: FieldValue.serverTimestamp(),
+    });
   }
   // The login itself has no email or password: it is reached only this way.
-  try{await admin.auth().getUser(uid);}
-  catch(e){if(e.code!=='auth/user-not-found')throw e;await admin.auth().createUser({uid,displayName:name});}
-  return{token:await admin.auth().createCustomToken(uid,{stsb:true})};
+  try {
+    await admin.auth().getUser(uid);
+  } catch (e) {
+    if (e.code !== 'auth/user-not-found') throw e;
+    await admin.auth().createUser({uid, displayName: name});
+  }
+  return {token: await admin.auth().createCustomToken(uid, {stsb: true})};
 });
 
 // ── Customer login codes by WhatsApp ──
@@ -769,45 +1260,67 @@ exports.redeemSsoTicket=onCall(opt,async req=>{
 // so browsers can never read it) and sends the code on WhatsApp. Here the
 // code is checked, the customer's own password is set, and they are logged
 // in. A code works for 10 minutes and for 5 tries; each try is counted.
-const LOGIN_CODE_TRIES=5;
-const normalizePhone=phone=>{
-  let d=String(phone||'').replace(/\D/g,'');
-  if(d.startsWith('0'))d='6'+d;
-  else if(d.startsWith('1'))d='60'+d;
-  return /^601\d{8,9}$/.test(d)?d:'';
+const LOGIN_CODE_TRIES = 5;
+const normalizePhone = (phone) => {
+  let d = String(phone || '').replace(/\D/g, '');
+  if (d.startsWith('0')) d = '6' + d;
+  else if (d.startsWith('1')) d = '60' + d;
+  return /^601\d{8,9}$/.test(d) ? d : '';
 };
-const hashLoginCode=(salt,digits,code)=>crypto.createHash('sha256').update(`${salt}:${digits}:${code}`).digest('hex');
-exports.verifyLoginCode=onCall(opt,async req=>{
-  const digits=normalizePhone(req.data?.phone);
-  const code=String(req.data?.code||'').trim();
-  const password=req.data?.password;
-  if(!digits)throw new HttpsError('invalid-argument','Enter your shop\'s mobile number.');
-  if(!/^\d{6}$/.test(code))throw new HttpsError('invalid-argument','Enter the 6-digit code from WhatsApp.');
-  if(typeof password!=='string'||password.length<8||password.length>128)
-    throw new HttpsError('invalid-argument','Choose a password of at least 8 characters.');
-  if(normalizePhone(password)===digits||password.replace(/\D/g,'')===digits||/^(.)\1+$/.test(password))
-    throw new HttpsError('invalid-argument','Choose a password that is not your phone number or one repeated character.');
-  const ref=db.doc(`loginCodes/${digits}`);
-  const ok=await db.runTransaction(async tx=>{
-    const s=await tx.get(ref);
-    if(!s.exists)return 'none';
-    const c=s.data();
-    if(!(Number(c.expiresAtMs)>Date.now())||Number(c.attempts||0)>=LOGIN_CODE_TRIES)return 'none';
-    const want=Buffer.from(String(c.hash||''),'hex'),got=Buffer.from(hashLoginCode(c.salt,digits,code),'hex');
-    if(want.length!==got.length||!crypto.timingSafeEqual(want,got)){
-      tx.update(ref,{attempts:FieldValue.increment(1)});
+const hashLoginCode = (salt, digits, code) =>
+  crypto.createHash('sha256').update(`${salt}:${digits}:${code}`).digest('hex');
+exports.verifyLoginCode = onCall(opt, async (req) => {
+  const digits = normalizePhone(req.data?.phone);
+  const code = String(req.data?.code || '').trim();
+  const password = req.data?.password;
+  if (!digits) throw new HttpsError('invalid-argument', "Enter your shop's mobile number.");
+  if (!/^\d{6}$/.test(code))
+    throw new HttpsError('invalid-argument', 'Enter the 6-digit code from WhatsApp.');
+  if (typeof password !== 'string' || password.length < 8 || password.length > 128)
+    throw new HttpsError('invalid-argument', 'Choose a password of at least 8 characters.');
+  if (
+    normalizePhone(password) === digits ||
+    password.replace(/\D/g, '') === digits ||
+    /^(.)\1+$/.test(password)
+  )
+    throw new HttpsError(
+      'invalid-argument',
+      'Choose a password that is not your phone number or one repeated character.',
+    );
+  const ref = db.doc(`loginCodes/${digits}`);
+  const ok = await db.runTransaction(async (tx) => {
+    const s = await tx.get(ref);
+    if (!s.exists) return 'none';
+    const c = s.data();
+    if (!(Number(c.expiresAtMs) > Date.now()) || Number(c.attempts || 0) >= LOGIN_CODE_TRIES)
+      return 'none';
+    const want = Buffer.from(String(c.hash || ''), 'hex'),
+      got = Buffer.from(hashLoginCode(c.salt, digits, code), 'hex');
+    if (want.length !== got.length || !crypto.timingSafeEqual(want, got)) {
+      tx.update(ref, {attempts: FieldValue.increment(1)});
       return 'wrong';
     }
     tx.delete(ref); // a code works once
     return 'ok';
   });
-  if(ok==='none')throw new HttpsError('failed-precondition','This code has expired or was used up. Ask for a new code.');
-  if(ok==='wrong')throw new HttpsError('permission-denied','That code is not right. Check the WhatsApp message and try again.');
-  const uid='m'+digits;
-  const prof=await db.doc(`users/${uid}`).get();
-  if(!prof.exists||prof.data().role!=='customer'||prof.data().active!==true)
-    throw new HttpsError('permission-denied','This number has no active shop account. Please contact the shop.');
-  await admin.auth().updateUser(uid,{password});
-  await prof.ref.update({mustChangePassword:false,passwordSetAt:FieldValue.serverTimestamp()});
-  return {token:await admin.auth().createCustomToken(uid)};
+  if (ok === 'none')
+    throw new HttpsError(
+      'failed-precondition',
+      'This code has expired or was used up. Ask for a new code.',
+    );
+  if (ok === 'wrong')
+    throw new HttpsError(
+      'permission-denied',
+      'That code is not right. Check the WhatsApp message and try again.',
+    );
+  const uid = 'm' + digits;
+  const prof = await db.doc(`users/${uid}`).get();
+  if (!prof.exists || prof.data().role !== 'customer' || prof.data().active !== true)
+    throw new HttpsError(
+      'permission-denied',
+      'This number has no active shop account. Please contact the shop.',
+    );
+  await admin.auth().updateUser(uid, {password});
+  await prof.ref.update({mustChangePassword: false, passwordSetAt: FieldValue.serverTimestamp()});
+  return {token: await admin.auth().createCustomToken(uid)};
 });

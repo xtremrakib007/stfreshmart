@@ -2,164 +2,383 @@
 import {useState, useEffect} from 'react';
 import {httpsCallable} from 'firebase/functions';
 import {fns} from '@/lib/firebase';
+import Link from 'next/link';
 import {useStore} from '@/lib/store';
-const M={standard:'STANDARD DELIVERY',urgent:'URGENT DELIVERY',pickup:'SELF PICKUP'} as const;
-const SAVED_KEYS = ['name','phone','company','address','city','state','postcode','collector','collectorPhone','vehicle','instructions'];
+import {CTN} from '@/lib/pricing';
+const M = {
+  standard: 'STANDARD DELIVERY',
+  urgent: 'URGENT DELIVERY',
+  pickup: 'SELF PICKUP',
+} as const;
+const SAVED_KEYS = [
+  'name',
+  'phone',
+  'company',
+  'address',
+  'city',
+  'state',
+  'postcode',
+  'collector',
+  'collectorPhone',
+  'vehicle',
+  'instructions',
+];
 
-export default function Checkout(){
-  const {products,cart,price,settings,clear}=useStore();
-  const [m,setM]=useState<keyof typeof M>('standard');
-  const [f,setF]=useState<Record<string,string>>({});
-  const [busy,setBusy]=useState(false);
-  const [err,setErr]=useState('');
-  const [hasSaved,setHasSaved]=useState(false);
-  const [remember,setRemember]=useState(true);
+export default function Checkout() {
+  const {lines: cartLines, settings, clear} = useStore();
+  const [m, setM] = useState<keyof typeof M>('standard');
+  const [f, setF] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [hasSaved, setHasSaved] = useState(false);
+  const [remember, setRemember] = useState(true);
   // Placed order, shown on the confirmation screen (no WhatsApp step: the
   // order is saved here and the ERP picks it up as a Sales Order WEB-…).
-  const [done,setDone]=useState<null|{ref:string;lines:{name:string;unit:string;qty:number;price:number}[];total:number;currency:string;method:string;when:string;address:string}>(null);
+  const [done, setDone] = useState<null | {
+    ref: string;
+    /** One per product: its cartons and pieces together, as the server priced them. */
+    lines: {name: string; qtyText: string; amount: number}[];
+    total: number;
+    currency: string;
+    method: string;
+    when: string;
+    address: string;
+  }>(null);
 
-  useEffect(()=>{
-    try{
-      const saved=localStorage.getItem('fh-customer-details');
-      if(saved){
-        const parsed=JSON.parse(saved);
-        if(parsed && typeof parsed==='object'){
-          setF(prev=>({...parsed,...prev}));
-          if(parsed.name||parsed.phone) setHasSaved(true);
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('fh-customer-details');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object') {
+          setF((prev) => ({...parsed, ...prev}));
+          if (parsed.name || parsed.phone) setHasSaved(true);
         }
       }
-    }catch{}
-  },[]);
+    } catch {}
+  }, []);
 
-  const set=(k:string)=>(e:any)=>setF(prev=>({...prev,[k]:e.target.value}));
-  const clearSaved=()=>{
-    try{localStorage.removeItem('fh-customer-details')}catch{}
+  const set =
+    (k: string) =>
+    (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
+      setF((prev) => ({...prev, [k]: e.target.value}));
+  const clearSaved = () => {
+    try {
+      localStorage.removeItem('fh-customer-details');
+    } catch {}
     setF({});
     setHasSaved(false);
   };
 
-  const lines=products.filter(p=>cart[p.id]).map(p=>({sku:p.sku,name:p.name,unit:p.unit,qty:cart[p.id],price:price(p,cart[p.id])}));
-  const total=lines.reduce((sum,line)=>sum+line.qty*line.price,0);
-  const F=(k:string,l:string,type='text',req=false)=><div key={k}><label className="lbl">{l}{req&&' *'}</label><input type={type} className="inp" value={f[k]||''} onChange={set(k)}/></div>;
+  const lines = cartLines.map((l) => ({
+    sku: l.product.sku,
+    name: l.product.name,
+    unit: l.unit === CTN ? 'CTN' : l.product.unit,
+    qty: l.qty,
+    price: l.price,
+  }));
+  const total = lines.reduce((sum, line) => sum + line.qty * line.price, 0);
+  const F = (k: string, l: string, type = 'text', req = false) => (
+    <div key={k}>
+      <label className="lbl">
+        {l}
+        {req && ' *'}
+      </label>
+      <input type={type} className="inp" value={f[k] || ''} onChange={set(k)} />
+    </div>
+  );
 
-  async function submit(){
-    const need=['name','phone',...(m==='pickup'?['date','time','collector']:['address','city','state','postcode',...(m==='urgent'?['date','time','reason']:['date'])])];
-    const miss=need.filter(k=>!f[k]?.trim());if(miss.length||!lines.length){setErr('Fill in all fields marked *.');return}
-    setBusy(true);setErr('');
+  async function submit() {
+    const need = [
+      'name',
+      'phone',
+      ...(m === 'pickup'
+        ? ['date', 'time', 'collector']
+        : [
+            'address',
+            'city',
+            'state',
+            'postcode',
+            ...(m === 'urgent' ? ['date', 'time', 'reason'] : ['date']),
+          ]),
+    ];
+    const miss = need.filter((k) => !f[k]?.trim());
+    if (miss.length || !lines.length) {
+      setErr('Fill in all fields marked *.');
+      return;
+    }
+    setBusy(true);
+    setErr('');
 
-    if(remember){
-      try{
-        const toSave:Record<string,string>={};
-        SAVED_KEYS.forEach(k=>{if(f[k])toSave[k]=f[k].trim()});
-        localStorage.setItem('fh-customer-details',JSON.stringify(toSave));
-      }catch{}
+    if (remember) {
+      try {
+        const toSave: Record<string, string> = {};
+        SAVED_KEYS.forEach((k) => {
+          if (f[k]) toSave[k] = f[k].trim();
+        });
+        localStorage.setItem('fh-customer-details', JSON.stringify(toSave));
+      } catch {}
     }
 
-    const payload={
-      customer:{name:f.name.trim(),phone:f.phone.trim(),company:(f.company||'').trim()},
-      method:M[m],
-      delivery:f,
-      items:cart
+    const payload = {
+      customer: {name: f.name.trim(), phone: f.phone.trim(), company: (f.company || '').trim()},
+      method: M[m],
+      delivery: f,
+      // Pieces and cartons by product, as createOrder expects.
+      items: Object.fromEntries(
+        cartLines.filter((l) => l.unit !== CTN).map((l) => [l.product.id, l.qty]),
+      ),
+      cartons: Object.fromEntries(
+        cartLines.filter((l) => l.unit === CTN).map((l) => [l.product.id, l.qty]),
+      ),
     };
-    const fingerprint=JSON.stringify(payload);
-    let requestId='';
-    try{
-      const saved=JSON.parse(sessionStorage.getItem('fh-checkout-request')||'null');
-      requestId=saved?.fingerprint===fingerprint&&typeof saved?.requestId==='string'
-        ?saved.requestId:'';
-      if(!requestId){
-        requestId=typeof crypto!=='undefined'&&typeof crypto.randomUUID==='function'
-          ?crypto.randomUUID()
-          :Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)+'-'+Math.random().toString(36).slice(2);
-        sessionStorage.setItem('fh-checkout-request',JSON.stringify({fingerprint,requestId}));
+    const fingerprint = JSON.stringify(payload);
+    let requestId = '';
+    try {
+      const saved = JSON.parse(sessionStorage.getItem('fh-checkout-request') || 'null');
+      requestId =
+        saved?.fingerprint === fingerprint && typeof saved?.requestId === 'string'
+          ? saved.requestId
+          : '';
+      if (!requestId) {
+        requestId =
+          typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+            ? crypto.randomUUID()
+            : Date.now().toString(36) +
+              '-' +
+              Math.random().toString(36).slice(2) +
+              '-' +
+              Math.random().toString(36).slice(2);
+        sessionStorage.setItem('fh-checkout-request', JSON.stringify({fingerprint, requestId}));
       }
-    }catch{
-      requestId=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)+'-'+Math.random().toString(36).slice(2);
+    } catch {
+      requestId =
+        Date.now().toString(36) +
+        '-' +
+        Math.random().toString(36).slice(2) +
+        '-' +
+        Math.random().toString(36).slice(2);
     }
 
-    try{
-      const createOrder=httpsCallable(fns,'createOrder');
-      const result=await createOrder({...payload,requestId});
-      const verified=result.data as {orderId:string;lines:{sku:string;name:string;unit:string;qty:number;price:number}[];total:number;currency:string};
-      const verifiedLines=verified.lines.map(l=>({name:l.name,unit:l.unit,qty:l.qty,price:l.price}));
-      const address=m==='pickup'?'':[f.address,f.city,f.state,f.postcode].join(', ');
-      const when=[f.date,f.time].filter(Boolean).join(' ');
-      try{sessionStorage.removeItem('fh-checkout-request')}catch{}
+    try {
+      const createOrder = httpsCallable(fns, 'createOrder');
+      const result = await createOrder({...payload, requestId});
+      const verified = result.data as {
+        orderId: string;
+        lines: {sku: string; name: string; unit: string; qty: number; price: number}[];
+        total: number;
+        currency: string;
+      };
+      // The server prices cartons and pieces as separate lines; show one per product.
+      const bySku = new Map<string, {name: string; parts: string[]; amount: number}>();
+      for (const l of [...verified.lines].sort((a, b) =>
+        a.unit === 'CTN' && b.unit !== 'CTN' ? -1 : b.unit === 'CTN' && a.unit !== 'CTN' ? 1 : 0,
+      )) {
+        const g = bySku.get(l.sku) || {name: l.name, parts: [], amount: 0};
+        g.parts.push(`${l.qty} ${l.unit}`);
+        g.amount += l.qty * l.price;
+        bySku.set(l.sku, g);
+      }
+      const verifiedLines = [...bySku.values()].map((g) => ({
+        name: g.name,
+        qtyText: g.parts.join(' + '),
+        amount: g.amount,
+      }));
+      const address = m === 'pickup' ? '' : [f.address, f.city, f.state, f.postcode].join(', ');
+      const when = [f.date, f.time].filter(Boolean).join(' ');
+      try {
+        sessionStorage.removeItem('fh-checkout-request');
+      } catch {}
       // Same number the ERP gives this order (stfm-sales shop-sync.js).
-      const ref='WEB-'+String(verified.orderId).slice(0,10).toUpperCase();
+      const ref = 'WEB-' + String(verified.orderId).slice(0, 10).toUpperCase();
       clear();
-      setDone({ref,lines:verifiedLines,total:verified.total,currency:verified.currency||settings.currency,method:M[m],when,address});
-      window.scrollTo(0,0);
-    }catch(e:any){
-      const code=String(e?.code||'');
+      setDone({
+        ref,
+        lines: verifiedLines,
+        total: verified.total,
+        currency: verified.currency || settings.currency,
+        method: M[m],
+        when,
+        address,
+      });
+      window.scrollTo(0, 0);
+    } catch (caught) {
+      const e = caught as {code?: unknown; message?: string} | null;
+      const code = String(e?.code || '');
       // Reasons the server gives (stock, price, limits, missing details) are
       // shown as they are; anything else shows its code so it can be traced.
-      const shown=['functions/failed-precondition','functions/invalid-argument','functions/resource-exhausted','functions/permission-denied','functions/unauthenticated'];
-      if(shown.includes(code)&&e?.message)setErr(e.message);
-      else if(code==='functions/unavailable'||code==='functions/deadline-exceeded'||!code)setErr('Could not reach the server. Check your connection and try again.');
-      else setErr(`Could not save the order (${code.replace('functions/','')}). Please try again or contact us.`);
-      console.error('[checkout]',code,e?.message);
+      const shown = [
+        'functions/failed-precondition',
+        'functions/invalid-argument',
+        'functions/resource-exhausted',
+        'functions/permission-denied',
+        'functions/unauthenticated',
+      ];
+      if (shown.includes(code) && e?.message) setErr(e.message);
+      else if (code === 'functions/unavailable' || code === 'functions/deadline-exceeded' || !code)
+        setErr('Could not reach the server. Check your connection and try again.');
+      else
+        setErr(
+          `Could not save the order (${code.replace('functions/', '')}). Please try again or contact us.`,
+        );
+      console.error('[checkout]', code, e?.message);
       setBusy(false);
     }
   }
 
-  if(done) return <div className="max-w-xl space-y-4">
-    <div className="rounded-xl border border-line bg-white p-6 text-center shadow-sm">
-      <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-brine text-2xl text-white">✓</div>
-      <h1 className="text-2xl font-bold">Order placed</h1>
-      <p className="mt-1 text-ink/70">Thank you! We have received your order and will prepare it.</p>
-      <p className="mt-3 inline-block rounded-md bg-frost px-3 py-1 font-mono text-lg font-bold">{done.ref}</p>
-      <p className="mt-1 text-xs text-ink/60">Your order number — quote it if you call us.</p>
-    </div>
-    <div className="rounded-xl border border-line bg-white p-4 text-sm shadow-sm">
-      <p className="font-semibold">{done.method}{done.when&&<> · {done.when}</>}</p>
-      {done.address&&<p className="text-ink/70">{done.address}</p>}
-      <ul className="mt-3 divide-y divide-line">
-        {done.lines.map((l,i)=><li key={i} className="flex justify-between gap-3 py-2"><span>{l.name} <span className="text-ink/60">× {l.qty} {l.unit}</span></span><span className="font-medium">{done.currency}{(l.qty*l.price).toFixed(2)}</span></li>)}
-      </ul>
-      <p className="mt-3 flex justify-between border-t border-line pt-3 text-base font-bold"><span>Total</span><span>{done.currency}{done.total.toFixed(2)}</span></p>
-    </div>
-    <p className="text-sm text-ink/70">We will contact you on your phone number if anything changes. Payment on delivery or pickup.</p>
-    <a href="/" className="btn block w-full text-center">Continue shopping</a>
-  </div>;
-
-  return <div className="max-w-xl space-y-4">
-    <div className="flex items-center justify-between">
-      <h1 className="text-2xl font-bold">Checkout</h1>
-      {hasSaved && (
-        <span className="flex items-center gap-2 text-xs text-brine bg-brine/10 px-2.5 py-1 rounded-full font-medium">
-          ✓ Details pre-filled
-          <button type="button" onClick={clearSaved} className="text-ink/50 hover:text-ink underline ml-1">Clear</button>
-        </span>
-      )}
-    </div>
-
-    {F('name','Customer name','text',true)}
-    {F('phone','Phone number','tel',true)}
-    {F('company','Company name')}
-
-    <div>
-      <span className="lbl">Delivery method *</span>
-      <div className="grid grid-cols-3 gap-2">
-        {([['standard','🚚 Standard'],['urgent','⚡ Urgent'],['pickup','📦 Pickup']] as const).map(([k,l])=><button key={k} type="button" onClick={()=>setM(k)} className={'rounded-md border px-2 py-2 text-sm '+(m===k?'border-ink bg-ink text-white':'border-line bg-white')}>{l}</button>)}
+  if (done)
+    return (
+      <div className="max-w-xl space-y-4">
+        <div className="rounded-xl border border-line bg-white p-6 text-center shadow-sm">
+          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-brine text-2xl text-white">
+            ✓
+          </div>
+          <h1 className="text-2xl font-bold">Order placed</h1>
+          <p className="mt-1 text-ink/70">
+            Thank you! We have received your order and will prepare it.
+          </p>
+          <p className="mt-3 inline-block rounded-md bg-frost px-3 py-1 font-mono text-lg font-bold">
+            {done.ref}
+          </p>
+          <p className="mt-1 text-xs text-ink/60">Your order number — quote it if you call us.</p>
+        </div>
+        <div className="rounded-xl border border-line bg-white p-4 text-sm shadow-sm">
+          <p className="font-semibold">
+            {done.method}
+            {done.when && <> · {done.when}</>}
+          </p>
+          {done.address && <p className="text-ink/70">{done.address}</p>}
+          <ul className="mt-3 divide-y divide-line">
+            {done.lines.map((l, i) => (
+              <li key={i} className="flex justify-between gap-3 py-2">
+                <span>
+                  {l.name} <span className="text-ink/60">× {l.qtyText}</span>
+                </span>
+                <span className="font-medium">
+                  {done.currency}
+                  {l.amount.toFixed(2)}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 flex justify-between border-t border-line pt-3 text-base font-bold">
+            <span>Total</span>
+            <span>
+              {done.currency}
+              {done.total.toFixed(2)}
+            </span>
+          </p>
+        </div>
+        <p className="text-sm text-ink/70">
+          We will contact you on your phone number if anything changes. Payment on delivery or
+          pickup.
+        </p>
+        <Link href="/" className="btn block w-full text-center">
+          Continue shopping
+        </Link>
       </div>
+    );
+
+  return (
+    <div className="max-w-xl space-y-4">
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-bold">Checkout</h1>
+        {hasSaved && (
+          <span className="flex items-center gap-2 text-xs text-brine bg-brine/10 px-2.5 py-1 rounded-full font-medium">
+            ✓ Details pre-filled
+            <button
+              type="button"
+              onClick={clearSaved}
+              className="text-ink/50 hover:text-ink underline ml-1"
+            >
+              Clear
+            </button>
+          </span>
+        )}
+      </div>
+
+      {F('name', 'Customer name', 'text', true)}
+      {F('phone', 'Phone number', 'tel', true)}
+      {F('company', 'Company name')}
+
+      <div>
+        <span className="lbl">Delivery method *</span>
+        <div className="grid grid-cols-3 gap-2">
+          {(
+            [
+              ['standard', '🚚 Standard'],
+              ['urgent', '⚡ Urgent'],
+              ['pickup', '📦 Pickup'],
+            ] as const
+          ).map(([k, l]) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => setM(k)}
+              className={
+                'rounded-md border px-2 py-2 text-sm ' +
+                (m === k ? 'border-ink bg-ink text-white' : 'border-line bg-white')
+              }
+            >
+              {l}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {m === 'urgent' && (
+        <p className="rounded bg-label px-3 py-2 text-sm font-bold text-white">URGENT ORDER</p>
+      )}
+      {m !== 'pickup' && (
+        <>
+          {F('address', 'Address', 'text', true)}
+          {F('city', 'City', 'text', true)}
+          {F('state', 'State', 'text', true)}
+          {F('postcode', 'Postcode', 'text', true)}
+        </>
+      )}
+      {m === 'standard' && F('date', 'Delivery date', 'date', true)}
+      {m === 'urgent' && (
+        <>
+          {F('date', 'Required date', 'date', true)}
+          {F('time', 'Required time', 'time', true)}
+          {F('reason', 'Urgent reason', 'text', true)}
+        </>
+      )}
+      {m === 'pickup' && (
+        <>
+          {F('date', 'Pickup date', 'date', true)}
+          {F('time', 'Pickup time', 'time', true)}
+          {F('collector', 'Collector name', 'text', true)}
+          {F('collectorPhone', 'Collector phone', 'tel')}
+          {F('vehicle', 'Vehicle number')}
+        </>
+      )}
+      {m !== 'pickup' && F('instructions', 'Delivery instructions')}
+      {F('notes', 'Order notes')}
+
+      <label className="flex items-center gap-2 text-xs text-ink/70 cursor-pointer pt-1">
+        <input
+          type="checkbox"
+          checked={remember}
+          onChange={(e) => setRemember(e.target.checked)}
+          className="rounded text-brine"
+        />
+        Save my contact & delivery details on this device for future orders
+      </label>
+
+      {err && (
+        <p role="alert" className="text-sm text-label font-medium">
+          {err}
+        </p>
+      )}
+      <p className="text-lg font-bold">
+        Estimated total {settings.currency}
+        {total.toFixed(2)}
+      </p>
+      <button className="btn w-full" disabled={busy} onClick={submit}>
+        {busy ? 'Placing order…' : 'Place order'}
+      </button>
     </div>
-
-    {m==='urgent'&&<p className="rounded bg-label px-3 py-2 text-sm font-bold text-white">URGENT ORDER</p>}
-    {m!=='pickup'&&<>{F('address','Address','text',true)}{F('city','City','text',true)}{F('state','State','text',true)}{F('postcode','Postcode','text',true)}</>}
-    {m==='standard'&&F('date','Delivery date','date',true)}
-    {m==='urgent'&&<>{F('date','Required date','date',true)}{F('time','Required time','time',true)}{F('reason','Urgent reason','text',true)}</>}
-    {m==='pickup'&&<>{F('date','Pickup date','date',true)}{F('time','Pickup time','time',true)}{F('collector','Collector name','text',true)}{F('collectorPhone','Collector phone','tel')}{F('vehicle','Vehicle number')}</>}
-    {m!=='pickup'&&F('instructions','Delivery instructions')}
-    {F('notes','Order notes')}
-
-    <label className="flex items-center gap-2 text-xs text-ink/70 cursor-pointer pt-1">
-      <input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)} className="rounded text-brine" />
-      Save my contact & delivery details on this device for future orders
-    </label>
-
-    {err&&<p role="alert" className="text-sm text-label font-medium">{err}</p>}
-    <p className="text-lg font-bold">Estimated total {settings.currency}{total.toFixed(2)}</p>
-    <button className="btn w-full" disabled={busy} onClick={submit}>{busy?'Placing order…':'Place order'}</button>
-  </div>;
+  );
 }

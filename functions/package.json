@@ -9,6 +9,8 @@
     "firebase-functions": "^5.0.0"
   },
   "scripts": {
-    "test:security": "node --test security-regression.test.js"
+    "test:security": "node --test security-regression.test.js",
+    "test:pricing": "node --test pricing.test.js",
+    "test": "node --test security-regression.test.js pricing.test.js"
   }
 }

@@ -1,22 +1,24 @@
-import {initializeApp,getApps,type FirebaseApp} from 'firebase/app';
-import {getAuth,type Auth} from 'firebase/auth';
-import {getFirestore,type Firestore} from 'firebase/firestore';
-import {getStorage,type FirebaseStorage} from 'firebase/storage';
-import {getFunctions,type Functions} from 'firebase/functions';
-import {initializeAppCheck,ReCaptchaV3Provider} from 'firebase/app-check';
+import {initializeApp, getApps, type FirebaseApp} from 'firebase/app';
+import {getAuth, type Auth} from 'firebase/auth';
+import {getFirestore, type Firestore} from 'firebase/firestore';
+import {getStorage, type FirebaseStorage} from 'firebase/storage';
+import {getFunctions, type Functions} from 'firebase/functions';
+import {initializeAppCheck, ReCaptchaV3Provider} from 'firebase/app-check';
 
 // Guard: Firebase only initialises on the client.
 // During Next.js static-export prerendering (server/Node), exports are null.
 let app: FirebaseApp | null = null;
 if (typeof window !== 'undefined') {
-  app = getApps()[0] ?? initializeApp({
-    apiKey: process.env.NEXT_PUBLIC_FB_API_KEY,
-    authDomain: process.env.NEXT_PUBLIC_FB_AUTH_DOMAIN,
-    projectId: process.env.NEXT_PUBLIC_FB_PROJECT_ID,
-    storageBucket: process.env.NEXT_PUBLIC_FB_STORAGE_BUCKET,
-    messagingSenderId: process.env.NEXT_PUBLIC_FB_MESSAGING_SENDER_ID,
-    appId: process.env.NEXT_PUBLIC_FB_APP_ID,
-  });
+  app =
+    getApps()[0] ??
+    initializeApp({
+      apiKey: process.env.NEXT_PUBLIC_FB_API_KEY,
+      authDomain: process.env.NEXT_PUBLIC_FB_AUTH_DOMAIN,
+      projectId: process.env.NEXT_PUBLIC_FB_PROJECT_ID,
+      storageBucket: process.env.NEXT_PUBLIC_FB_STORAGE_BUCKET,
+      messagingSenderId: process.env.NEXT_PUBLIC_FB_MESSAGING_SENDER_ID,
+      appId: process.env.NEXT_PUBLIC_FB_APP_ID,
+    });
 
   // App Check is opt-in until the matching web app is registered in Firebase
   // Console and the reCAPTCHA v3 site key is supplied to the build.
