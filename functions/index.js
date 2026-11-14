@@ -3,6 +3,7 @@ const {onSchedule} = require('firebase-functions/v2/scheduler');
 const admin = require('firebase-admin');
 const {FieldValue, Timestamp} = require('firebase-admin/firestore');
 const crypto = require('crypto');
+const pricing = require('./pricing.js');
 admin.initializeApp();
 const opt = {region: 'asia-southeast1'};
 const db = admin.firestore();
@@ -215,7 +216,10 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
   const customer = data.customer || {};
   const method = data.method;
   const delivery = data.delivery || {};
-  const requested = data.items;
+  // Quantities by SKU: items are bought by the piece (the product's unit),
+  // cartons by the carton. Older clients send items only.
+  const requested = data.items == null ? {} : data.items;
+  const requestedCtn = data.cartons == null ? {} : data.cartons;
   if (!['STANDARD DELIVERY', 'URGENT DELIVERY', 'SELF PICKUP'].includes(method))
     throw new HttpsError('invalid-argument', 'Invalid delivery method.');
   if (
@@ -233,8 +237,11 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
     !requested ||
     typeof requested !== 'object' ||
     Array.isArray(requested) ||
-    Object.keys(requested).length < 1 ||
-    Object.keys(requested).length > 100
+    !requestedCtn ||
+    typeof requestedCtn !== 'object' ||
+    Array.isArray(requestedCtn) ||
+    Object.keys(requested).length + Object.keys(requestedCtn).length < 1 ||
+    Object.keys(requested).length + Object.keys(requestedCtn).length > 100
   )
     throw new HttpsError('invalid-argument', 'Choose between 1 and 100 products.');
   for (const key of [
@@ -271,16 +278,23 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
 
   // Validate request shape and resolve idempotency before checking live stock/prices.
   // A legitimate retry must still return the original order after stock or catalog changes.
-  const normalizedSkus = new Set();
-  for (const [sku, qty] of Object.entries(requested)) {
-    if (typeof sku !== 'string' || !/^[A-Za-z0-9._-]{1,100}$/.test(sku))
-      throw new HttpsError('invalid-argument', 'Invalid product SKU.');
-    const normalized = sku.toUpperCase();
-    if (normalizedSkus.has(normalized))
-      throw new HttpsError('invalid-argument', 'Duplicate product SKU keys are not allowed.');
-    normalizedSkus.add(normalized);
-    if (typeof qty !== 'number' || !Number.isSafeInteger(qty) || qty < 1 || qty > 100000)
-      throw new HttpsError('invalid-argument', `Invalid quantity for ${sku}.`);
+  const requestedLines = [];
+  for (const [byUnit, unit] of [
+    [requested, pricing.PCS],
+    [requestedCtn, pricing.CTN],
+  ]) {
+    const normalizedSkus = new Set();
+    for (const [sku, qty] of Object.entries(byUnit)) {
+      if (typeof sku !== 'string' || !/^[A-Za-z0-9._-]{1,100}$/.test(sku))
+        throw new HttpsError('invalid-argument', 'Invalid product SKU.');
+      const normalized = sku.toUpperCase();
+      if (normalizedSkus.has(normalized))
+        throw new HttpsError('invalid-argument', 'Duplicate product SKU keys are not allowed.');
+      normalizedSkus.add(normalized);
+      if (typeof qty !== 'number' || !Number.isSafeInteger(qty) || qty < 1 || qty > 100000)
+        throw new HttpsError('invalid-argument', `Invalid quantity for ${sku}.`);
+      requestedLines.push({sku: normalized, unit, qty});
+    }
   }
   const cleanDelivery = {};
   for (const key of [
@@ -321,6 +335,14 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
         items: Object.entries(requested)
           .map(([sku, qty]) => ({sku: sku.toUpperCase(), qty}))
           .sort((a, b) => a.sku.localeCompare(b.sku)),
+        // Only when cartons are ordered, so earlier fingerprints stay the same.
+        ...(Object.keys(requestedCtn).length
+          ? {
+              cartons: Object.entries(requestedCtn)
+                .map(([sku, qty]) => ({sku: sku.toUpperCase(), qty}))
+                .sort((a, b) => a.sku.localeCompare(b.sku)),
+            }
+          : {}),
       }),
     )
     .digest('hex');
@@ -356,13 +378,18 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
   if (!req.auth) await guestCheckoutLimit(normalizedCustomer.phone, req.rawRequest);
 
   let role = 'customer';
-  // Registered (logged-in) customers pay the member price when it is lower.
+  // Registered (logged-in) customers pay the member price when it is lower,
+  // and wholesale customers (set by the ERP from their outlet's category)
+  // the wholesale price when lower still. See pricing.js.
   let memberUid = null;
+  let tier = 'visitor';
   if (req.auth) {
     const userSnap = await db.doc(`users/${req.auth.uid}`).get();
     const u = userSnap.exists ? userSnap.data() : null;
-    if (u && u.active === true && ['staff', 'admin', 'catalogue'].includes(u.role)) role = u.role;
-    else if (u && u.active === true && u.role === 'customer') {
+    if (u && u.active === true && ['staff', 'admin', 'catalogue'].includes(u.role)) {
+      role = u.role;
+      tier = 'staff';
+    } else if (u && u.active === true && u.role === 'customer') {
       // Accounts made from ERP outlets are charged to the outlet: nothing can
       // be ordered until the customer has set their own password with a
       // WhatsApp login code (verifyLoginCode).
@@ -372,56 +399,42 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
           'Set your own password first: open Log in → “First time or forgot password”.',
         );
       memberUid = req.auth.uid;
+      tier = u.priceTier === 'wholesale' ? 'wholesale' : 'member';
     }
   }
   const lines = [];
-  for (const [sku, rawQty] of Object.entries(requested)) {
-    if (typeof sku !== 'string' || !/^[A-Za-z0-9._-]{1,100}$/.test(sku))
-      throw new HttpsError('invalid-argument', 'Invalid product SKU.');
-    const qty = rawQty;
-    if (typeof qty !== 'number' || !Number.isSafeInteger(qty) || qty < 1 || qty > 100000)
-      throw new HttpsError('invalid-argument', `Invalid quantity for ${sku}.`);
-    const productSnap = await db.doc(`products/${String(sku).toUpperCase()}`).get();
+  const piecesBySku = new Map();
+  for (const {sku, unit, qty} of requestedLines) {
+    const productSnap = await db.doc(`products/${sku}`).get();
     if (!productSnap.exists)
       throw new HttpsError('failed-precondition', `Product ${sku} is unavailable.`);
     const p = productSnap.data();
     if ((role === 'customer' || role === 'catalogue') && p.status !== 'active')
       throw new HttpsError('failed-precondition', `Product ${sku} is unavailable.`);
+    const byCarton = unit === pricing.CTN;
+    if (byCarton && !pricing.sellsCartons(p))
+      throw new HttpsError('failed-precondition', `${p.name || sku} is not sold by the carton.`);
+    // Stock is counted in pieces, across the piece and carton lines of a product.
+    const pieces = pricing.piecesFor(p, unit, qty);
+    const combinedPieces = (piecesBySku.get(sku) || 0) + pieces;
+    if (!Number.isSafeInteger(combinedPieces) || combinedPieces > 100000)
+      throw new HttpsError('invalid-argument', `Invalid quantity for ${sku}.`);
+    piecesBySku.set(sku, combinedPieces);
     const stock = Number(p.stock);
-    if (!Number.isFinite(stock) || stock < qty)
+    if (!Number.isFinite(stock) || stock < combinedPieces)
       throw new HttpsError('failed-precondition', `Insufficient stock for ${p.name || sku}.`);
-    let unitPrice = Number(p.retailPrice);
-    let hasStaffPrice = false;
-    if (role !== 'customer') {
-      const staffSnap = await db.doc(`staffPrices/${productSnap.id}`).get();
-      if (staffSnap.exists && Number.isFinite(Number(staffSnap.data().price))) {
-        unitPrice = Number(staffSnap.data().price);
-        hasStaffPrice = true;
-      }
-    }
-    if (!hasStaffPrice) {
-      const slabs = Array.isArray(p.priceSlabs)
-        ? p.priceSlabs
-            .filter((s) => Number(s.minQty) > 0 && Number(s.price) > 0)
-            .sort((a, b) => Number(b.minQty) - Number(a.minQty))
-        : [];
-      const slab = slabs.find((s) => qty >= Number(s.minQty));
-      if (slab) unitPrice = Number(slab.price);
-      else if (Number(p.promoPrice) > 0) unitPrice = Number(p.promoPrice);
-      if (memberUid) {
-        const memberSnap = await db.doc(`memberPrices/${productSnap.id}`).get();
-        const mp = memberSnap.exists ? Number(memberSnap.data().price) : NaN;
-        if (Number.isFinite(mp) && mp > 0) unitPrice = Math.min(unitPrice, mp);
-      }
-    }
+    const lists = await priceLists((ref) => ref.get(), sku, tier);
+    const unitPrice = pricing.unitPrice({product: p, unit, qty, tier, ...lists});
     if (!Number.isFinite(unitPrice) || unitPrice < 0)
       throw new HttpsError('failed-precondition', `Price is not configured for ${p.name || sku}.`);
     lines.push({
       sku: productSnap.id,
       name: String(p.name || sku).slice(0, 200),
-      unit: String(p.unit || 'PCS').slice(0, 30),
+      unit: byCarton ? pricing.CTN : String(p.unit || 'PCS').slice(0, 30),
       qty,
       price: unitPrice,
+      // Carton lines: what one carton holds and the pieces the line takes.
+      ...(byCarton ? {byCarton: true, ctnSize: pricing.cartonSize(p), pieces} : {}),
     });
   }
   const total = lines.reduce((sum, line) => sum + line.qty * line.price, 0);
@@ -494,70 +507,65 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
     }
     // Re-read every product inside the idempotency transaction, then reserve stock
     // before creating the order. Concurrent checkouts contend on the same product docs.
-    const reservationRefs = lines.map((line) => db.doc(`products/${line.sku}`));
+    const skus = [...new Set(lines.map((line) => line.sku))];
+    const reservationRefs = skus.map((sku) => db.doc(`products/${sku}`));
     const reservationSnaps = await Promise.all(
       reservationRefs.map((productRef) => tx.get(productRef)),
     );
-    // Staff prices are also transaction reads: a concurrent catalog or staff-price edit
+    // Price lists are also transaction reads: a concurrent catalog or price-list edit
     // causes Firestore to retry this transaction, then the price check below rejects stale quotes.
-    const staffPriceSnaps =
-      role !== 'customer'
-        ? await Promise.all(lines.map((line) => tx.get(db.doc(`staffPrices/${line.sku}`))))
-        : [];
-    const memberPriceSnaps = memberUid
-      ? await Promise.all(lines.map((line) => tx.get(db.doc(`memberPrices/${line.sku}`))))
-      : [];
-    const reservations = [];
-    for (let i = 0; i < reservationSnaps.length; i++) {
-      const productSnap = reservationSnaps[i],
-        line = lines[i];
+    const listsBySku = new Map(
+      await Promise.all(
+        skus.map(async (sku) => [sku, await priceLists((r) => tx.get(r), sku, tier)]),
+      ),
+    );
+    const productBySku = new Map(skus.map((sku, i) => [sku, reservationSnaps[i]]));
+    for (const line of lines) {
+      const productSnap = productBySku.get(line.sku);
       if (!productSnap.exists)
         throw new HttpsError('failed-precondition', `Product ${line.sku} is unavailable.`);
-      const current = productSnap.data(),
-        stock = Number(current.stock);
+      const current = productSnap.data();
       if ((role === 'customer' || role === 'catalogue') && current.status !== 'active')
         throw new HttpsError('failed-precondition', `Product ${line.sku} is unavailable.`);
-      if (!Number.isSafeInteger(stock) || stock < 0 || stock < line.qty)
-        throw new HttpsError(
-          'failed-precondition',
-          `Insufficient stock for ${current.name || line.sku}.`,
-        );
-
-      let currentPrice = Number(current.retailPrice);
-      let hasCurrentStaffPrice = false;
+      const unit = line.byCarton ? pricing.CTN : pricing.PCS;
+      const currentPrice = pricing.unitPrice({
+        product: current,
+        unit,
+        qty: line.qty,
+        tier,
+        ...listsBySku.get(line.sku),
+      });
       if (
-        role !== 'customer' &&
-        staffPriceSnaps[i].exists &&
-        Number.isFinite(Number(staffPriceSnaps[i].data().price))
-      ) {
-        currentPrice = Number(staffPriceSnaps[i].data().price);
-        hasCurrentStaffPrice = true;
-      }
-      if (!hasCurrentStaffPrice) {
-        const slabs = Array.isArray(current.priceSlabs)
-          ? current.priceSlabs
-              .filter((s) => Number(s.minQty) > 0 && Number(s.price) > 0)
-              .sort((a, b) => Number(b.minQty) - Number(a.minQty))
-          : [];
-        const slab = slabs.find((s) => line.qty >= Number(s.minQty));
-        if (slab) currentPrice = Number(slab.price);
-        else if (Number(current.promoPrice) > 0) currentPrice = Number(current.promoPrice);
-        const mp =
-          memberUid && memberPriceSnaps[i].exists ? Number(memberPriceSnaps[i].data().price) : NaN;
-        if (Number.isFinite(mp) && mp > 0) currentPrice = Math.min(currentPrice, mp);
-      }
-      if (!Number.isFinite(currentPrice) || currentPrice < 0 || currentPrice !== line.price)
+        !Number.isFinite(currentPrice) ||
+        currentPrice < 0 ||
+        currentPrice !== line.price ||
+        (line.byCarton && pricing.piecesFor(current, unit, line.qty) !== line.pieces)
+      )
         throw new HttpsError(
           'failed-precondition',
           'A product price changed during checkout. Refresh the product prices and try again.',
         );
-
+    }
+    const reservations = [];
+    for (let i = 0; i < reservationSnaps.length; i++) {
+      const productSnap = reservationSnaps[i],
+        sku = skus[i];
+      const current = productSnap.data(),
+        stock = Number(current.stock);
+      const pieces = lines
+        .filter((line) => line.sku === sku)
+        .reduce((sum, line) => sum + linePieces(line), 0);
+      if (!Number.isSafeInteger(stock) || stock < 0 || stock < pieces)
+        throw new HttpsError(
+          'failed-precondition',
+          `Insufficient stock for ${current.name || sku}.`,
+        );
       reservations.push({
         ref: productSnap.ref,
-        sku: line.sku,
+        sku,
         from: stock,
-        to: stock - line.qty,
-        qty: line.qty,
+        to: stock - pieces,
+        qty: pieces,
       });
     }
     for (const reservation of reservations) {
@@ -581,6 +589,23 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
   await pingErp();
   return result;
 });
+
+// The price lists a customer type may use for a SKU (see pricing.js).
+// `get` is ref.get() outside a transaction and tx.get(ref) inside one.
+async function priceLists(get, sku, tier) {
+  const [staff, member, wholesale] = await Promise.all([
+    tier === 'staff' ? get(db.doc(`staffPrices/${sku}`)) : null,
+    tier === 'member' || tier === 'wholesale' ? get(db.doc(`memberPrices/${sku}`)) : null,
+    tier === 'wholesale' ? get(db.doc(`wholesalePrices/${sku}`)) : null,
+  ]);
+  const data = (snap) => (snap && snap.exists ? snap.data() : null);
+  return {staff: data(staff), member: data(member), wholesale: data(wholesale)};
+}
+
+/** Pieces an order line took from stock (carton lines record them). */
+function linePieces(item) {
+  return item && item.byCarton === true ? Number(item.pieces) : Number(item && item.qty);
+}
 
 // Tells the STSB ERP (project stfm-sales) a new order is waiting, so it is
 // imported in seconds instead of on the ERP's 2-minute pull. Best effort:
@@ -921,7 +946,7 @@ exports.updateOrderStatus = onCall(opt, async (req) => {
         )
           throw new HttpsError('failed-precondition', 'Order contains an invalid product SKU.');
         const sku = item.sku.trim().toUpperCase(),
-          qty = Number(item.qty);
+          qty = linePieces(item);
         if (!Number.isInteger(qty) || qty < 1 || qty > 100000)
           throw new HttpsError('failed-precondition', 'Order contains an invalid quantity.');
         const combined = (quantities.get(sku) || 0) + qty;
@@ -1037,7 +1062,7 @@ exports.expireStockReservations = onSchedule(
               )
                 throw new Error('Invalid SKU on expired reservation.');
               const sku = item.sku.trim().toUpperCase(),
-                qty = Number(item.qty);
+                qty = linePieces(item);
               if (!Number.isSafeInteger(qty) || qty < 1 || qty > 100000)
                 throw new Error('Invalid quantity on expired reservation.');
               const combined = (quantities.get(sku) || 0) + qty;

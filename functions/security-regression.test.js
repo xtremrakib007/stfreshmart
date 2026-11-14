@@ -244,3 +244,29 @@ test('checkout pings the ERP after the order is saved, without failing on errors
   assert.match(ping, /catch\(e\)\{console\.warn/);
   assert.doesNotMatch(ping.slice(0, ping.indexOf('\n}')), /body:/, 'the ping sends no order data');
 });
+
+test('checkout prices come from the shared rule, re-checked inside the transaction', () => {
+  assert.match(source, /const pricing=require\('\.\/pricing\.js'\)/);
+  // Customer type is decided on the server: wholesale only from the account record
+  // that trusted functions write (users rules deny client writes).
+  assert.match(source, /tier=u\.priceTier==='wholesale'\?'wholesale':'member'/);
+  assert.match(source, /tier==='wholesale'\?get\(db\.doc\(`wholesalePrices\/\$\{sku\}`\)\):null/);
+  assert.match(
+    source,
+    /await priceLists\(\(r\)=>tx\.get\(r\),sku,tier\)|await priceLists\(r=>tx\.get\(r\),sku,tier\)/,
+  );
+  assert.match(source, /currentPrice!==line\.price/);
+  assert.doesNotMatch(source, /priceSlabs/, 'no second copy of the slab rule');
+});
+
+test('carton lines take and return stock in pieces', () => {
+  assert.match(source, /is not sold by the carton/);
+  assert.match(source, /const pieces=pricing\.piecesFor\(p,unit,qty\)/);
+  assert.match(source, /pricing\.piecesFor\(current,unit,line\.qty\)!==line\.pieces/);
+  assert.match(
+    source,
+    /function linePieces\(item\)\{return item&&item\.byCarton===true\?Number\(item\.pieces\):Number\(item&&item\.qty\)/,
+  );
+  // Accepting/cancelling and expiring reservations both count pieces.
+  assert.equal((source.match(/qty=linePieces\(item\)/g) || []).length, 2);
+});

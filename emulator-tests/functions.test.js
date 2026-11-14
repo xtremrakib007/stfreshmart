@@ -134,6 +134,111 @@ describe('createOrder', () => {
     );
   });
 
+  describe('cartons and customer types', () => {
+    let memberToken, wholesaleToken;
+    beforeEach(async () => {
+      // 1 CTN = 12 BTL. Visitor RM5/btl, RM55/ctn, 3+ ctn @ RM50.
+      await db.doc('products/SODA').set({
+        name: 'Soda',
+        unit: 'BTL',
+        status: 'active',
+        retailPrice: 5,
+        stock: 100,
+        ctnSize: 12,
+        ctnPrice: 55,
+        priceSlabs: [{unit: 'CTN', minQty: 3, price: 50}],
+      });
+      await db.doc('memberPrices/SODA').set({price: 4.8, ctnPrice: 54, setInShop: false});
+      await db.doc('wholesalePrices/SODA').set({
+        price: 4.5,
+        ctnPrice: 48,
+        slabs: [{unit: 'CTN', minQty: 5, price: 45}],
+        setInShop: false,
+      });
+      memberToken = await createUser('member', {
+        role: 'customer',
+        active: true,
+        priceTier: 'member',
+      });
+      wholesaleToken = await createUser('wholesale', {
+        role: 'customer',
+        active: true,
+        priceTier: 'wholesale',
+      });
+    });
+
+    test('a carton line is priced per carton and reserves its pieces', async () => {
+      const r = await call('createOrder', orderData({SODA: 2}, {cartons: {SODA: 3}}));
+      assert.equal(r.result.total, 2 * 5 + 3 * 50);
+      assert.equal(await stock('SODA'), 100 - 2 - 36);
+      const order = (await db.doc(`orders/${r.result.orderId}`).get()).data();
+      assert.deepEqual(
+        order.items.map((i) => [i.unit, i.qty, i.price, i.byCarton || false, i.pieces || null]),
+        [
+          ['BTL', 2, 5, false, null],
+          ['CTN', 3, 50, true, 36],
+        ],
+      );
+    });
+
+    test('cartons only for products sold by the carton; stock counted in pieces', async () => {
+      assert.equal(
+        errorStatus(await call('createOrder', orderData({}, {cartons: {RICE5: 1}}))),
+        'FAILED_PRECONDITION',
+      );
+      // 9 cartons = 108 pieces > 100 in stock.
+      assert.equal(
+        errorStatus(await call('createOrder', orderData({}, {cartons: {SODA: 9}}))),
+        'FAILED_PRECONDITION',
+      );
+      // 8 cartons (96) + 5 pieces = 101 > 100.
+      assert.equal(
+        errorStatus(await call('createOrder', orderData({SODA: 5}, {cartons: {SODA: 8}}))),
+        'FAILED_PRECONDITION',
+      );
+      assert.equal(await stock('SODA'), 100);
+      assert.equal(
+        errorStatus(await call('createOrder', orderData({}, {cartons: []}))),
+        'INVALID_ARGUMENT',
+      );
+      assert.equal(errorStatus(await call('createOrder', orderData({}))), 'INVALID_ARGUMENT');
+    });
+
+    test('members and wholesale customers pay the lowest of their price lists', async () => {
+      await db.doc('products/SODA').update({stock: 10000}); // several orders below
+      const total = async (token, items, cartons) => {
+        const r = await call('createOrder', orderData(items, {cartons}), token);
+        assert.ok(r.result, JSON.stringify(r.error));
+        return r.result.total;
+      };
+      assert.equal(await total(undefined, {SODA: 1}, {SODA: 1}), 5 + 55);
+      assert.equal(await total(memberToken, {SODA: 1}, {SODA: 1}), 4.8 + 54);
+      assert.equal(
+        await total(memberToken, {}, {SODA: 3}),
+        3 * 50,
+        'visitor slab beats member price',
+      );
+      assert.equal(await total(wholesaleToken, {SODA: 1}, {SODA: 1}), 4.5 + 48);
+      assert.equal(await total(wholesaleToken, {}, {SODA: 5}), 5 * 45);
+      // A customer account without priceTier (made before this change) is a member.
+      const oldToken = await createUser('oldCust', {role: 'customer', active: true});
+      assert.equal(await total(oldToken, {SODA: 1}), 4.8);
+      // Staff: staff price, carton = staff price × carton size.
+      await db.doc('staffPrices/SODA').set({price: 4});
+      assert.equal(await total(staffToken, {SODA: 1}, {SODA: 1}), 4 + 48);
+    });
+
+    test('cancelling a carton order returns its pieces', async () => {
+      const r = await call('createOrder', orderData({}, {cartons: {SODA: 2}}), wholesaleToken);
+      assert.equal(await stock('SODA'), 76);
+      assert.ok(
+        (await call('updateOrderStatus', {orderId: r.result.orderId, to: 'Cancelled'}, staffToken))
+          .result,
+      );
+      assert.equal(await stock('SODA'), 100);
+    });
+  });
+
   test('concurrent different checkouts cannot reserve more stock than available', async () => {
     const first = orderData({OIL1: 4}, {requestId: 'parallel-stock-reservation-0001'});
     const second = orderData({OIL1: 4}, {requestId: 'parallel-stock-reservation-0002'});

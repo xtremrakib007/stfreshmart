@@ -59,9 +59,9 @@ jobs:
       - name: Check Functions dependencies for known vulnerabilities
         working-directory: functions
         run: npm audit --omit=dev --audit-level=high
-      - name: Run security regression tests
+      - name: Run security regression and pricing tests
         working-directory: functions
-        run: npm run test:security
+        run: npm test
 
   firebase-emulators:
     name: Firestore, Storage, and Functions Emulator tests

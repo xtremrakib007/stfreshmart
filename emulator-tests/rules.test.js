@@ -237,6 +237,76 @@ describe('users', () => {
   });
 });
 
+describe('wholesale prices', () => {
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const d = ctx.firestore();
+      await setDoc(doc(d, 'users/wholesaleCust'), {
+        role: 'customer',
+        active: true,
+        priceTier: 'wholesale',
+      });
+      await setDoc(doc(d, 'users/memberCust'), {
+        role: 'customer',
+        active: true,
+        priceTier: 'member',
+      });
+      await setDoc(doc(d, 'users/oldCust'), {role: 'customer', active: true});
+      await setDoc(doc(d, 'users/offWholesale'), {
+        role: 'customer',
+        active: false,
+        priceTier: 'wholesale',
+      });
+      await setDoc(doc(d, 'users/rep'), {role: 'catalogue', active: true});
+      await setDoc(doc(d, 'wholesalePrices/ACTIVE1'), {
+        price: 7,
+        ctnPrice: 160,
+        slabs: [],
+        setInShop: false,
+      });
+    });
+  });
+  test('only wholesale customers and staff can read them', async () => {
+    await assertSucceeds(getDoc(doc(as('wholesaleCust'), 'wholesalePrices/ACTIVE1')));
+    await assertSucceeds(getDoc(doc(as('staff'), 'wholesalePrices/ACTIVE1')));
+    await assertSucceeds(getDoc(doc(as('admin'), 'wholesalePrices/ACTIVE1')));
+    await assertFails(getDoc(doc(as('memberCust'), 'wholesalePrices/ACTIVE1')));
+    await assertFails(getDoc(doc(as('oldCust'), 'wholesalePrices/ACTIVE1')), 'no priceTier yet');
+    await assertFails(getDoc(doc(as('offWholesale'), 'wholesalePrices/ACTIVE1')), 'switched off');
+    await assertFails(getDoc(doc(as('rep'), 'wholesalePrices/ACTIVE1')));
+    await assertFails(getDoc(doc(customer(), 'wholesalePrices/ACTIVE1')));
+    await assertFails(getDoc(doc(guest(), 'wholesalePrices/ACTIVE1')));
+  });
+  test('a customer cannot make themselves wholesale', async () => {
+    await assertFails(
+      updateDoc(doc(as('memberCust'), 'users/memberCust'), {priceTier: 'wholesale'}),
+    );
+    await assertFails(
+      setDoc(doc(as('memberCust'), 'users/memberCust'), {priceTier: 'wholesale'}, {merge: true}),
+    );
+  });
+  test('only admins write price lists, keeping the ERP carton price and slabs', async () => {
+    const synced = {
+      price: 7,
+      setInShop: true,
+      ctnPrice: 160,
+      slabs: [{unit: 'CTN', minQty: 5, price: 150}],
+      erpSyncedAt: 'x',
+    };
+    await assertSucceeds(setDoc(doc(as('admin'), 'wholesalePrices/ACTIVE1'), synced));
+    await assertSucceeds(setDoc(doc(as('admin'), 'memberPrices/ACTIVE1'), synced));
+    await assertSucceeds(
+      setDoc(doc(as('admin'), 'memberPrices/ACTIVE1'), {price: 8, setInShop: true}, {merge: true}),
+    );
+    await assertFails(
+      setDoc(doc(as('admin'), 'wholesalePrices/ACTIVE1'), {...synced, ctnPrice: -1}),
+    );
+    await assertFails(setDoc(doc(as('admin'), 'wholesalePrices/ACTIVE1'), {...synced, extra: 1}));
+    await assertFails(setDoc(doc(as('staff'), 'wholesalePrices/ACTIVE1'), synced));
+    await assertFails(setDoc(doc(as('wholesaleCust'), 'wholesalePrices/ACTIVE1'), synced));
+  });
+});
+
 describe('catalogue role (Sales App reps)', () => {
   test('reads staff prices; cannot read orders, stock history, suppliers or private prices', async () => {
     await env.withSecurityRulesDisabled(async (ctx) => {
