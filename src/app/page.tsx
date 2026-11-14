@@ -1,5 +1,5 @@
 'use client';
-import {useState, useMemo, useEffect} from 'react';
+import {useState, useMemo, useEffect, useRef} from 'react';
 import Link from 'next/link';
 import {collection, query, where, orderBy, onSnapshot} from 'firebase/firestore';
 import {db} from '@/lib/firebase';
@@ -90,6 +90,12 @@ function BannerCarousel() {
   );
 }
 
+/** Categories match whatever their case or surrounding spaces ("Beef", "BEEF "). */
+const catKey = (c: string | undefined) => (c || '').trim().toLowerCase();
+
+/** Product cards drawn at first, and added each time the shopper nears the end of the list. */
+const PAGE_SIZE = 48;
+
 export default function Home() {
   const {products, price, stockState, setQty, cart, settings, role} = useStore();
   const [q, setQ] = useState('');
@@ -100,6 +106,8 @@ export default function Home() {
     const params = new URLSearchParams(window.location.search);
     const initialCat = params.get('cat') || '';
     const initialQ = params.get('q') || '';
+    // Read after the first render so the static HTML and the first client render match.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- see above
     if (initialCat) setCat(initialCat);
     if (initialQ) setQ(initialQ);
 
@@ -121,20 +129,52 @@ export default function Home() {
     window.history.pushState(null, '', newUrl);
   }
 
-  const categories = useMemo(() => {
-    const set = new Set<string>();
-    products.forEach((p) => {
-      if (p.category && p.status !== 'hidden') set.add(p.category.trim());
-    });
-    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  // One pass over the catalogue for the category list and its counts.
+  const {visible, categories, countByCategory} = useMemo(() => {
+    const visible = products.filter((p) => p.status !== 'hidden');
+    const names = new Map<string, string>();
+    const counts = new Map<string, number>();
+    for (const p of visible) {
+      const key = catKey(p.category);
+      counts.set(key, (counts.get(key) || 0) + 1);
+      if (key && !names.has(key)) names.set(key, p.category.trim());
+    }
+    return {
+      visible,
+      categories: Array.from(names.values()).sort((a, b) => a.localeCompare(b)),
+      countByCategory: counts,
+    };
   }, [products]);
 
-  const list = products.filter(
-    (p) =>
-      p.status !== 'hidden' &&
-      (!cat || p.category.toLowerCase() === cat.toLowerCase()) &&
-      (p.name + p.sku).toLowerCase().includes(q.toLowerCase()),
-  );
+  const list = useMemo(() => {
+    const term = q.toLowerCase();
+    const wanted = catKey(cat);
+    return visible.filter(
+      (p) =>
+        (!wanted || catKey(p.category) === wanted) && (p.name + p.sku).toLowerCase().includes(term),
+    );
+  }, [visible, cat, q]);
+
+  // Draw the matching cards in pages; a new search or category starts again at one page.
+  const filterKey = `${cat}\u0000${q}`;
+  const [shown, setShown] = useState({key: filterKey, count: PAGE_SIZE});
+  const shownCount = shown.key === filterKey ? shown.count : PAGE_SIZE;
+  const hasMore = list.length > shownCount;
+  const showMore = () => setShown({key: filterKey, count: shownCount + PAGE_SIZE});
+  const sentinel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = sentinel.current;
+    if (!el || !hasMore || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting))
+          setShown({key: filterKey, count: shownCount + PAGE_SIZE});
+      },
+      {rootMargin: '600px'},
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [hasMore, filterKey, shownCount]);
   return (
     <>
       <BannerCarousel />
@@ -163,14 +203,10 @@ export default function Home() {
             onChange={(e) => selectCategory(e.target.value)}
             aria-label="Filter by category"
           >
-            <option value="">
-              📂 All Categories ({products.filter((p) => p.status !== 'hidden').length})
-            </option>
+            <option value="">📂 All Categories ({visible.length})</option>
             {categories.map((c) => {
               const emoji = CAT_EMOJIS[c.toUpperCase()] || '📦';
-              const count = products.filter(
-                (p) => p.status !== 'hidden' && p.category.toLowerCase() === c.toLowerCase(),
-              ).length;
+              const count = countByCategory.get(catKey(c)) || 0;
               return (
                 <option key={c} value={c}>
                   {emoji} {c} ({count})
@@ -191,20 +227,18 @@ export default function Home() {
               : 'border-line bg-white text-ink/80 hover:border-ink/50')
           }
         >
-          All ({products.filter((p) => p.status !== 'hidden').length})
+          All ({visible.length})
         </button>
         {categories.map((c) => {
           const emoji = CAT_EMOJIS[c.toUpperCase()] || '📦';
-          const count = products.filter(
-            (p) => p.status !== 'hidden' && p.category.toLowerCase() === c.toLowerCase(),
-          ).length;
+          const count = countByCategory.get(catKey(c)) || 0;
           return (
             <button
               key={c}
               onClick={() => selectCategory(c)}
               className={
                 'whitespace-nowrap rounded-full border px-4 py-1.5 text-sm font-medium transition-colors ' +
-                (cat.toLowerCase() === c.toLowerCase()
+                (catKey(cat) === catKey(c)
                   ? 'border-ink bg-ink text-white'
                   : 'border-line bg-white text-ink/80 hover:border-ink/50')
               }
@@ -220,7 +254,7 @@ export default function Home() {
         </p>
       )}
       <div className="grid grid-cols-3 gap-2 sm:gap-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-        {list.map((p) => {
+        {list.slice(0, shownCount).map((p) => {
           const s = stockState(p);
           const hasPromo =
             role === 'customer' && p.promoPrice && p.promoPrice > 0 && p.promoPrice < p.retailPrice;
@@ -322,6 +356,13 @@ export default function Home() {
           );
         })}
       </div>
+      {hasMore && (
+        <div ref={sentinel} className="mt-4 text-center">
+          <button className="btn-alt" onClick={showMore}>
+            Show more ({list.length - shownCount} left)
+          </button>
+        </div>
+      )}
     </>
   );
 }
