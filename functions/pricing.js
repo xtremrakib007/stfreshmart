@@ -43,6 +43,15 @@ function sellsCartons(product) {
   return cartonSize(product) > 0 && positive(product.ctnPrice);
 }
 
+/**
+ * Single pieces are sold unless the product is marked carton-only (set in
+ * the ERP, or in Admin → Products) and really is sold by the carton.
+ * Carton-only applies to everyone, staff included.
+ */
+function sellsPieces(product) {
+  return !(product && product.cartonOnly === true && sellsCartons(product));
+}
+
 /** A slab's unit: 'CTN', or 'PCS' for slabs saved before cartons existed. */
 const slabUnit = (slab) => (slab && slab.unit === CTN ? CTN : PCS);
 
@@ -102,6 +111,7 @@ function unitPrice({
 }) {
   if (!product) return NaN;
   if (unit === CTN && !sellsCartons(product)) return NaN;
+  if (unit === PCS && !sellsPieces(product)) return NaN;
   if (tier === 'staff' && staff && Number.isFinite(num(staff.price))) {
     if (unit === PCS) return num(staff.price);
     return positive(staff.ctnPrice)
@@ -158,5 +168,6 @@ module.exports = {
   slabsFor,
   unitPrice,
   priceBreaks,
+  sellsPieces,
   piecesFor,
 };

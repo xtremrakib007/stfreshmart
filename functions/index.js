@@ -414,6 +414,8 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
     const byCarton = unit === pricing.CTN;
     if (byCarton && !pricing.sellsCartons(p))
       throw new HttpsError('failed-precondition', `${p.name || sku} is not sold by the carton.`);
+    if (!byCarton && !pricing.sellsPieces(p))
+      throw new HttpsError('failed-precondition', `${p.name || sku} is sold by the carton only.`);
     // Stock is counted in pieces, across the piece and carton lines of a product.
     const pieces = pricing.piecesFor(p, unit, qty);
     const combinedPieces = (piecesBySku.get(sku) || 0) + pieces;

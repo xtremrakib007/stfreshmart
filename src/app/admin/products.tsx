@@ -187,6 +187,8 @@ export function Products() {
         priceSlabs: f.priceSlabsFrom === 'erp' ? f.priceSlabs : cleanSlabs,
         ctnSize,
         ctnPrice: ctnSize ? Number(f.ctnPrice) : 0,
+        // Only meaningful with cartons; otherwise pieces must stay buyable.
+        cartonOnly: !!f.cartonOnly && ctnSize > 0,
         sku: id,
         status: publicProduct.status || 'active',
       };
@@ -668,10 +670,19 @@ export function Products() {
               onChange={k('ctnPrice')}
             />
           </div>
+          <label className="col-span-full flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={!!f.cartonOnly}
+              disabled={!!f.erpManaged}
+              onChange={(e) => setF({...f, cartonOnly: e.target.checked})}
+            />
+            Carton only on the website (no single pieces, for anyone)
+          </label>
           {f.erpManaged && (
             <p className="col-span-full text-[11px] text-ink/50">
-              Carton size, carton prices and wholesale prices of ERP products are set in the ERP
-              (product → Online shop prices).
+              Carton size, carton only, carton prices and wholesale prices of ERP products are set
+              in the ERP (product → Online shop prices).
             </p>
           )}
         </div>

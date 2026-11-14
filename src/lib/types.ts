@@ -33,6 +33,8 @@ export interface Product {
   /** Pieces per carton (2+) and the visitor carton price: sold by the carton online. */
   ctnSize?: number;
   ctnPrice?: number;
+  /** Sold by the carton only on the website (no single pieces, for anyone). */
+  cartonOnly?: boolean;
   purchasePrice?: number;
   minPricePcs?: number;
   minPriceCtn?: number;

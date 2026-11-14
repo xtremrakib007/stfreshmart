@@ -139,3 +139,19 @@ test('price breaks for the product page slab table', () => {
     [],
   );
 });
+
+test('carton-only products: no single pieces, for anyone; ignored without cartons', () => {
+  const only = {...product, cartonOnly: true};
+  for (const tier of ['visitor', 'member', 'wholesale', 'staff'])
+    assert.ok(Number.isNaN(price(tier, 'PCS', 10, {product: only})), tier);
+  assert.equal(price('wholesale', 'CTN', 1, {product: only}), 180);
+  assert.equal(P.sellsPieces(only), false);
+  assert.equal(P.sellsPieces(product), true);
+  // Marked carton-only but no carton to sell: pieces stay, or it could not be bought at all.
+  assert.equal(P.sellsPieces({retailPrice: 5, cartonOnly: true}), true);
+  assert.equal(
+    P.unitPrice({product: {retailPrice: 5, cartonOnly: true}, qty: 1, tier: 'visitor'}),
+    5,
+  );
+  assert.deepEqual(P.priceBreaks({product: only, unit: 'PCS', tier: 'visitor'}), []);
+});

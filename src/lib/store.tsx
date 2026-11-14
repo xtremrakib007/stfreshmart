@@ -11,6 +11,7 @@ import {
   piecesFor,
   priceBreaks,
   sellsCartons,
+  sellsPieces,
   unitPrice,
   type PriceList,
   type StaffPrice,
@@ -316,8 +317,15 @@ export function Providers({children}: {children: ReactNode}) {
     for (const [key, qty] of Object.entries(cart)) {
       const {id, unit} = parseKey(key);
       const product = byId.get(id);
-      // Cartons no longer sold online drop out (checkout would refuse them).
-      if (!product || qty <= 0 || (unit === CTN && !sellsCartons(product))) continue;
+      // Cartons no longer sold online, and pieces of carton-only products, drop
+      // out (checkout would refuse them).
+      if (
+        !product ||
+        qty <= 0 ||
+        (unit === CTN && !sellsCartons(product)) ||
+        (unit === PCS && !sellsPieces(product))
+      )
+        continue;
       lines.push({
         key,
         product,

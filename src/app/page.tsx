@@ -5,7 +5,7 @@ import {collection, query, where, orderBy, onSnapshot} from 'firebase/firestore'
 import {db} from '@/lib/firebase';
 import {useStore} from '@/lib/store';
 import type {Banner} from '@/lib/types';
-import {CTN, cartonSize, sellsCartons} from '@/lib/pricing';
+import {CTN, cartonSize, sellsCartons, sellsPieces} from '@/lib/pricing';
 import {reportError} from '@/lib/errors';
 
 const CAT_EMOJIS: Record<string, string> = {
@@ -260,12 +260,16 @@ export default function Home() {
       <div className="grid grid-cols-3 gap-2 sm:gap-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
         {list.slice(0, shownCount).map((p) => {
           const s = stockState(p);
-          // This visitor's own price for one piece; struck-through list price when lower.
-          const shown = price(p, 1);
+          // Carton-only products show and sell the carton; others the piece.
+          const pieces = sellsPieces(p);
+          const mainUnit = pieces ? undefined : CTN;
+          // This visitor's own price for one unit; struck-through list price when lower.
+          const shown = price(p, 1, mainUnit);
           const hasPromo =
             tier !== 'staff' && !!p.promoPrice && p.promoPrice > 0 && p.promoPrice < p.retailPrice;
-          const lower = tier !== 'staff' && shown < p.retailPrice;
-          const pcsBreaks = breaks(p);
+          const listPrice = pieces ? p.retailPrice : (p.ctnPrice ?? shown);
+          const lower = tier !== 'staff' && shown < listPrice;
+          const pcsBreaks = breaks(p, mainUnit);
           const cartons = sellsCartons(p);
           const inCart = qtyOf(p.id),
             inCartCtn = qtyOf(p.id, CTN);
@@ -314,7 +318,7 @@ export default function Home() {
                     {lower && (
                       <p className="text-[9px] sm:text-xs text-ink/50 line-through leading-none">
                         {settings.currency}
-                        {p.retailPrice.toFixed(2)}
+                        {listPrice.toFixed(2)}
                       </p>
                     )}
                     <p
@@ -326,7 +330,7 @@ export default function Home() {
                       {settings.currency}
                       {shown.toFixed(2)}
                       <span className="text-[9px] sm:text-xs font-normal text-ink/60">
-                        /{p.unit}
+                        /{pieces ? p.unit : `CTN of ${cartonSize(p)}`}
                       </span>
                     </p>
                     {pcsBreaks.length > 1 && (
@@ -335,7 +339,7 @@ export default function Home() {
                         {pcsBreaks[pcsBreaks.length - 1].price.toFixed(2)}
                       </p>
                     )}
-                    {cartons && (
+                    {cartons && pieces && (
                       <p className="text-[9px] sm:text-[10px] text-ink/70 leading-tight mt-0.5">
                         Carton of {cartonSize(p)}: {settings.currency}
                         {price(p, 1, CTN).toFixed(2)}
@@ -355,22 +359,31 @@ export default function Home() {
                     {s}
                   </p>
                 </div>
-                <button
-                  className="btn mt-1.5 w-full text-[10px] sm:text-xs py-1 px-1 sm:py-2 sm:px-3 font-semibold rounded truncate"
-                  disabled={s === 'Out Of Stock'}
-                  onClick={() => setQty(p.id, inCart + 1)}
-                  title={inCart ? `In cart: ${inCart}` : 'Add to cart'}
-                >
-                  {inCart ? `In cart (${inCart})` : 'Add to cart'}
-                </button>
+                {pieces && (
+                  <button
+                    className="btn mt-1.5 w-full text-[10px] sm:text-xs py-1 px-1 sm:py-2 sm:px-3 font-semibold rounded truncate"
+                    disabled={s === 'Out Of Stock'}
+                    onClick={() => setQty(p.id, inCart + 1)}
+                    title={inCart ? `In cart: ${inCart}` : 'Add to cart'}
+                  >
+                    {inCart ? `In cart (${inCart})` : 'Add to cart'}
+                  </button>
+                )}
                 {cartons && (
                   <button
-                    className="btn-alt mt-1 w-full text-[10px] sm:text-xs py-1 px-1 sm:py-1.5 sm:px-3 font-semibold rounded truncate"
+                    className={
+                      (pieces ? 'btn-alt mt-1' : 'btn mt-1.5') +
+                      ' w-full text-[10px] sm:text-xs py-1 px-1 sm:py-1.5 sm:px-3 font-semibold rounded truncate'
+                    }
                     disabled={p.stock < (inCartCtn + 1) * cartonSize(p)}
                     onClick={() => setQty(p.id, inCartCtn + 1, CTN)}
                     title={inCartCtn ? `Cartons in cart: ${inCartCtn}` : 'Add a carton'}
                   >
-                    {inCartCtn ? `Cartons (${inCartCtn})` : '+ Carton'}
+                    {inCartCtn
+                      ? `Cartons (${inCartCtn})`
+                      : pieces
+                        ? '+ Carton'
+                        : 'Add carton to cart'}
                   </button>
                 )}
               </div>

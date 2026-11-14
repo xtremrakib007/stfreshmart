@@ -2,7 +2,7 @@
 import {useEffect, useState} from 'react';
 import Link from 'next/link';
 import {useStore} from '@/lib/store';
-import {CTN, PCS, cartonSize, sellsCartons, type Unit} from '@/lib/pricing';
+import {CTN, PCS, cartonSize, sellsCartons, sellsPieces, type Unit} from '@/lib/pricing';
 export default function ProductPage() {
   const {products, price, breaks, stockState, qtyOf, setQty, settings, tier} = useStore();
   const [id, setId] = useState('');
@@ -67,7 +67,9 @@ export default function ProductPage() {
   const hasPromo =
     tier !== 'staff' && !!p.promoPrice && p.promoPrice > 0 && p.promoPrice < p.retailPrice;
   const cartons = sellsCartons(p);
-  const unit: Unit = cartons ? pickedUnit : PCS;
+  // Carton-only products: no single pieces on the website.
+  const pieces = sellsPieces(p);
+  const unit: Unit = !pieces ? CTN : cartons ? pickedUnit : PCS;
   const size = cartonSize(p);
   const unitName = unit === CTN ? 'CTN' : p.unit;
   const now = price(p, qty, unit);
@@ -129,7 +131,8 @@ export default function ProductPage() {
             <h1 className="mt-2 text-2xl font-bold sm:text-3xl">{p.name}</h1>
             <p className="text-xs text-ink/50 mt-1">SKU: {p.sku}</p>
           </div>
-          {cartons && (
+          {!pieces && <p className="text-sm font-semibold text-ink/70">Sold by the carton only</p>}
+          {cartons && pieces && (
             <div
               className="inline-flex rounded-lg border border-line bg-white p-0.5 text-sm"
               role="group"

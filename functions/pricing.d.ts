@@ -12,6 +12,8 @@ export interface PricedProduct {
   ctnSize?: number;
   ctnPrice?: number;
   priceSlabs?: Slab[];
+  /** Sold by the carton only on the website (when it has cartons). */
+  cartonOnly?: boolean;
 }
 /** memberPrices / wholesalePrices doc. */
 export interface PriceList {
@@ -37,6 +39,7 @@ export const CTN: 'CTN';
 export const TIERS: Tier[];
 export function cartonSize(product: PricedProduct): number;
 export function sellsCartons(product: PricedProduct): boolean;
+export function sellsPieces(product: PricedProduct): boolean;
 export function slabUnit(slab: Slab): Unit;
 export function slabsFor(slabs: Slab[] | undefined, unit: Unit): {minQty: number; price: number}[];
 export function unitPrice(args: PriceArgs): number;

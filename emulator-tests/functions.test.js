@@ -228,6 +228,22 @@ describe('createOrder', () => {
       assert.equal(await total(staffToken, {SODA: 1}, {SODA: 1}), 4 + 48);
     });
 
+    test('carton-only products refuse single pieces, staff included', async () => {
+      await db.doc('products/SODA').update({cartonOnly: true});
+      const r = await call('createOrder', orderData({SODA: 2}));
+      assert.equal(errorStatus(r), 'FAILED_PRECONDITION');
+      assert.match(r.error.message, /sold by the carton only/);
+      assert.equal(
+        errorStatus(await call('createOrder', orderData({SODA: 2}), staffToken)),
+        'FAILED_PRECONDITION',
+      );
+      assert.equal(
+        (await call('createOrder', orderData({}, {cartons: {SODA: 1}}))).result.total,
+        55,
+      );
+      assert.equal(await stock('SODA'), 88);
+    });
+
     test('cancelling a carton order returns its pieces', async () => {
       const r = await call('createOrder', orderData({}, {cartons: {SODA: 2}}), wholesaleToken);
       assert.equal(await stock('SODA'), 76);
