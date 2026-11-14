@@ -3,7 +3,7 @@ import {useEffect, useState} from 'react';
 import {collection, onSnapshot} from 'firebase/firestore';
 import {httpsCallable} from 'firebase/functions';
 import {db, fns} from '@/lib/firebase';
-import {errorMessage} from '@/lib/errors';
+import {errorMessage, reportError} from '@/lib/errors';
 import type {Role} from '@/lib/types';
 
 type StaffUser = {id: string; name?: string; email?: string; role?: Role; active?: boolean};
@@ -17,8 +17,13 @@ export function Staff() {
   const [link, setLink] = useState('');
   useEffect(
     () =>
-      onSnapshot(collection(db, 'users'), (s) =>
-        setUsers(s.docs.map((d) => ({id: d.id, ...d.data()}) as StaffUser)),
+      onSnapshot(
+        collection(db, 'users'),
+        (s) => setUsers(s.docs.map((d) => ({id: d.id, ...d.data()}) as StaffUser)),
+        (e) => {
+          reportError('admin:staff', e);
+          setMsg('Could not load staff accounts. Reload the page to try again.');
+        },
       ),
     [],
   );

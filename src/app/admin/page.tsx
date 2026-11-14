@@ -4,6 +4,7 @@ import {collection, onSnapshot, orderBy, query, limit} from 'firebase/firestore'
 import {db} from '@/lib/firebase';
 import {useStore} from '@/lib/store';
 import type {Order} from '@/lib/types';
+import {reportError} from '@/lib/errors';
 import {Products} from './products';
 import {Suppliers} from './suppliers';
 import {InventoryHistory} from './inventory-history';
@@ -26,13 +27,24 @@ export default function Admin() {
   const {role, products, settings} = useStore();
   const [tab, setTab] = useState('Orders');
   const [orders, setOrders] = useState<Order[]>([]);
+  const [ordersError, setOrdersError] = useState('');
   const prev = useRef<number | null>(null);
 
   useEffect(() => {
     if (role === 'admin' || role === 'staff') {
       return onSnapshot(
         query(collection(db, 'orders'), orderBy('createdAt', 'desc'), limit(300)),
-        (s) => setOrders(s.docs.map((d) => ({id: d.id, ...d.data()}) as Order)),
+        (s) => {
+          setOrdersError('');
+          setOrders(s.docs.map((d) => ({id: d.id, ...d.data()}) as Order));
+        },
+        (e) => {
+          // The listener stops after an error, so new orders would go unnoticed.
+          reportError('admin:orders', e);
+          setOrdersError(
+            'Orders stopped updating, so new orders will not sound an alert. Reload this page.',
+          );
+        },
       );
     }
   }, [role]);
@@ -66,6 +78,14 @@ export default function Admin() {
 
   return (
     <div>
+      {ordersError && (
+        <p
+          role="alert"
+          className="mb-4 rounded border border-red-300 bg-red-50 p-3 text-sm text-red-800"
+        >
+          {ordersError}
+        </p>
+      )}
       <div className="mb-4 flex gap-2 overflow-x-auto">
         {TABS.map((t) => (
           <button key={t} onClick={() => setTab(t)} className={tab === t ? 'btn' : 'btn-alt'}>

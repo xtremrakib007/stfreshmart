@@ -6,6 +6,7 @@ import {httpsCallable} from 'firebase/functions';
 import {auth, db, fns} from '@/lib/firebase';
 import {useStore} from '@/lib/store';
 import {loginEmail, normalizePhone} from '@/lib/phone';
+import {reportError} from '@/lib/errors';
 
 // Login codes are sent by the STSB backend (it runs the WhatsApp sender).
 const CODE_URL =
@@ -84,7 +85,8 @@ export default function Login() {
         setWait(60);
         setInfo(j.message || 'A login code is on its way on WhatsApp.');
       }
-    } catch {
+    } catch (e) {
+      reportError('login:send-code', e);
       setErr('Could not reach the server. Check your internet and try again.');
     }
     setBusy(false);

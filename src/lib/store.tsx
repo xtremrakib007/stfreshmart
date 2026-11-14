@@ -4,6 +4,7 @@ import {onAuthStateChanged, User} from 'firebase/auth';
 import {collection, doc, getDoc, onSnapshot, query, where} from 'firebase/firestore';
 import {auth, db} from './firebase';
 import {takeSsoTicket, redeemSso} from './sso';
+import {reportError} from './errors';
 import type {PriceSlab, Product, Role, Settings} from './types';
 const DEF: Settings = {
   companyName: 'Sairah Trading Sdn Bhd',
@@ -39,7 +40,10 @@ interface Ctx {
   setQty: (id: string, q: number) => void;
   clear: () => void;
   count: number;
+  /** Problems loading the account, catalogue or prices, worded for the shopper. */
+  problems: string[];
 }
+type ProblemKey = 'account' | 'sso' | 'products' | 'staffPrices' | 'memberPrices';
 // Only the STSB customer portal may be shown (the link is written by the ERP link).
 const PORTAL_RE =
   /^https:\/\/(sales\.stfreshmart\.my|stfm-sales\.web\.app)\/customer\?t=[a-f0-9]{32}$/;
@@ -60,6 +64,18 @@ export function Providers({children}: {children: ReactNode}) {
   // The customer's own portal in the STSB system (orders, deliveries, invoices, balance).
   const [portalUrl, setPortalUrl] = useState('');
   const [memberData, setMemberData] = useState<{uid: string; prices: PriceMap} | null>(null);
+  const [problemMap, setProblemMap] = useState<Partial<Record<ProblemKey, string>>>({});
+  const fail = (key: ProblemKey, message: string, error: unknown) => {
+    reportError(`store:${key}`, error);
+    setProblemMap((m) => ({...m, [key]: message}));
+  };
+  const recover = (key: ProblemKey) =>
+    setProblemMap((m) => {
+      if (!(key in m)) return m;
+      const next = {...m};
+      delete next[key];
+      return next;
+    });
   useEffect(() => {
     // The saved cart is read after the first render so the static HTML and the
     // first client render match.
@@ -71,7 +87,10 @@ export function Providers({children}: {children: ReactNode}) {
   // Opened from the STSB Sales App Catalogue: log in as staff.
   useEffect(() => {
     const t = takeSsoTicket();
-    if (t) redeemSso(t).catch((e) => console.warn('[sso]', e?.message || e));
+    if (t)
+      redeemSso(t).catch((e) =>
+        fail('sso', 'Could not log you in from the Sales App. Open the catalogue again.', e),
+      );
   }, []);
   useEffect(() => {
     try {
@@ -86,8 +105,21 @@ export function Providers({children}: {children: ReactNode}) {
         setMember(false);
         setMustChange(false);
         setPortalUrl('');
+        recover('account');
         if (u) {
-          const s = await getDoc(doc(db, 'users', u.uid));
+          let s;
+          try {
+            s = await getDoc(doc(db, 'users', u.uid));
+          } catch (e) {
+            fail(
+              'account',
+              'Could not load your account, so visitor prices are shown. Reload the page to try again.',
+              e,
+            );
+            return;
+          }
+          // Ignore a lookup that finishes after the user has changed (logged out or switched).
+          if (auth.currentUser?.uid !== u.uid) return;
           const d = s.data();
           if (s.exists() && d?.active) {
             setRole(d.role);
@@ -108,8 +140,18 @@ export function Providers({children}: {children: ReactNode}) {
   const uid = user?.uid || '';
   useEffect(() => {
     if (!member || !uid) return;
-    return onSnapshot(collection(db, 'memberPrices'), (s) =>
-      setMemberData({uid, prices: priceMap(s.docs)}),
+    return onSnapshot(
+      collection(db, 'memberPrices'),
+      (s) => {
+        recover('memberPrices');
+        setMemberData({uid, prices: priceMap(s.docs)});
+      },
+      (e) =>
+        fail(
+          'memberPrices',
+          'Could not load your member prices. The checkout total will still be correct.',
+          e,
+        ),
     );
   }, [member, uid]);
   useEffect(
@@ -118,7 +160,8 @@ export function Providers({children}: {children: ReactNode}) {
         role === 'admin'
           ? collection(db, 'products')
           : query(collection(db, 'products'), where('status', '==', 'active')),
-        (s) =>
+        (s) => {
+          recover('products');
           setProductData({
             role,
             items: s.docs.map((d) => {
@@ -130,7 +173,14 @@ export function Providers({children}: {children: ReactNode}) {
               }
               return {id: d.id, ...data} as Product;
             }),
-          }),
+          });
+        },
+        (e) =>
+          fail(
+            'products',
+            'Could not load the product list. Check your connection and reload the page.',
+            e,
+          ),
       ),
     [role],
   );
@@ -139,18 +189,40 @@ export function Providers({children}: {children: ReactNode}) {
       onSnapshot(
         doc(db, 'settings', 'main'),
         (s) => s.exists() && setSettings({...DEF, ...s.data()} as Settings),
+        // The built-in defaults stay in use; nothing the shopper needs to act on.
+        (e) => reportError('store:settings', e),
       ),
     [],
   );
   useEffect(() => {
     if (role === 'customer') return;
-    return onSnapshot(collection(db, 'staffPrices'), (s) =>
-      setStaffData({role, prices: priceMap(s.docs)}),
+    return onSnapshot(
+      collection(db, 'staffPrices'),
+      (s) => {
+        recover('staffPrices');
+        setStaffData({role, prices: priceMap(s.docs)});
+      },
+      (e) =>
+        fail(
+          'staffPrices',
+          'Could not load staff prices, so visitor prices are shown. Reload the page to try again.',
+          e,
+        ),
     );
   }, [role]);
   const products = productData?.role === role ? productData.items : NO_PRODUCTS;
   const staff = role !== 'customer' && staffData?.role === role ? staffData.prices : NO_PRICES;
   const memberPrices = member && memberData?.uid === uid ? memberData.prices : NO_PRICES;
+  // Price problems only matter while the account still uses those prices.
+  const problems = useMemo(
+    () =>
+      (Object.entries(problemMap) as [ProblemKey, string][])
+        .filter(([k]) =>
+          k === 'staffPrices' ? role !== 'customer' : k === 'memberPrices' ? member : true,
+        )
+        .map(([, message]) => message),
+    [problemMap, role, member],
+  );
   // Quantity tiers, highest first, worked out once per catalogue update rather than per price.
   const tiers = useMemo(() => {
     const m = new Map<string, PriceSlab[]>();
@@ -201,6 +273,7 @@ export function Providers({children}: {children: ReactNode}) {
         }),
       clear: () => setCart({}),
       count: Object.keys(cart).length,
+      problems,
     }),
     [
       user,
@@ -214,6 +287,7 @@ export function Providers({children}: {children: ReactNode}) {
       staff,
       memberPrices,
       tiers,
+      problems,
     ],
   );
   return <C.Provider value={v}>{children}</C.Provider>;

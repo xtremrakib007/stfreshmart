@@ -3,7 +3,7 @@ import {useState} from 'react';
 import {httpsCallable} from 'firebase/functions';
 import {fns} from '@/lib/firebase';
 import {useStore} from '@/lib/store';
-import {errorMessage} from '@/lib/errors';
+import {errorMessage, reportError} from '@/lib/errors';
 import type {Order, OrderItem} from '@/lib/types';
 
 const NEXT: Record<string, [string, string]> = {
@@ -26,6 +26,7 @@ export function Orders({orders}: {orders: Order[]}) {
       const updateOrderStatus = httpsCallable(fns, 'updateOrderStatus');
       await updateOrderStatus({orderId: o.id, to});
     } catch (e) {
+      reportError('admin:orders:status', e);
       setErr(errorMessage(e, 'Could not update this order. Try again.'));
     }
   }

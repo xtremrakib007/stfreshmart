@@ -4,7 +4,7 @@ import {doc, writeBatch, updateDoc, deleteField, type FieldValue} from 'firebase
 import {ref, uploadBytes, getDownloadURL, listAll} from 'firebase/storage';
 import {db, storage} from '@/lib/firebase';
 import {useStore} from '@/lib/store';
-import {errorMessage} from '@/lib/errors';
+import {errorMessage, reportError} from '@/lib/errors';
 import type {PriceSlab} from '@/lib/types';
 
 /** One product row read from the uploaded price list. */
@@ -410,6 +410,7 @@ export function ImportTab() {
     setMsg('');
     let erpCount = 0;
     const failed: string[] = [];
+    let firstFailure = '';
     const addRow = (b: ReturnType<typeof writeBatch>, r: ImportRow) => {
       const {
         staffPrice,
@@ -501,14 +502,18 @@ export function ImportTab() {
           for (const r of chunk) {
             const one = writeBatch(db);
             addRow(one, r);
-            await one.commit().catch(() => failed.push(r.sku));
+            await one.commit().catch((e) => {
+              reportError(`admin:import:${r.sku}`, e);
+              failed.push(r.sku);
+              if (!firstFailure) firstFailure = errorMessage(e, '');
+            });
           }
         }
       }
       erpCount = rows.filter((r) => erpLinked(r.sku) && !failed.includes(r.sku)).length;
       if (failed.length) {
         setMsg(
-          `Imported ${rows.length - failed.length} of ${rows.length} products. Not saved (permission refused): ${failed.slice(0, 20).join(', ')}${failed.length > 20 ? ` and ${failed.length - 20} more` : ''}.`,
+          `Imported ${rows.length - failed.length} of ${rows.length} products. Not saved: ${failed.slice(0, 20).join(', ')}${failed.length > 20 ? ` and ${failed.length - 20} more` : ''}.${firstFailure ? ` Reason given: ${firstFailure}` : ''}`,
         );
         setBusy(false);
         return;
@@ -561,6 +566,7 @@ export function ImportTab() {
     setPhotoProgress({done: 0, total: arr.length});
     let matched = 0;
     let skipped = 0;
+    const failedFiles: string[] = [];
     for (let i = 0; i < arr.length; i++) {
       const file = arr[i];
       const baseName = file.name.substring(0, file.name.lastIndexOf('.')).trim().toUpperCase();
@@ -578,13 +584,18 @@ export function ImportTab() {
         const url = await getDownloadURL(r);
         await updateDoc(doc(db, 'products', prod.id), {imageUrl: url});
         matched++;
-      } catch {
-        skipped++;
+      } catch (e) {
+        reportError(`admin:import:photo:${file.name}`, e);
+        failedFiles.push(file.name);
       }
     }
     setPhotoProgress(null);
     setPhotoMsg(
-      `Successfully uploaded and linked ${matched} product photo(s)! ${skipped > 0 ? `(${skipped} file(s) did not match an existing SKU or failed).` : ''}`,
+      `Uploaded and linked ${matched} product photo(s).` +
+        (skipped > 0 ? ` ${skipped} file(s) did not match an existing SKU.` : '') +
+        (failedFiles.length
+          ? ` ${failedFiles.length} failed to upload (images under 5 MB only): ${failedFiles.slice(0, 10).join(', ')}${failedFiles.length > 10 ? '…' : ''}.`
+          : ''),
     );
   }
 

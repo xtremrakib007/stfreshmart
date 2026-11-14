@@ -3,7 +3,7 @@ import {useEffect, useState} from 'react';
 import {collection, onSnapshot, orderBy, query} from 'firebase/firestore';
 import {httpsCallable} from 'firebase/functions';
 import {db, fns} from '@/lib/firebase';
-import {errorMessage} from '@/lib/errors';
+import {errorMessage, reportError} from '@/lib/errors';
 
 type Supplier = {
   id: string;
@@ -36,7 +36,10 @@ export function Suppliers() {
       onSnapshot(
         query(collection(db, 'suppliers'), orderBy('name')),
         (snap) => setItems(snap.docs.map((d) => ({id: d.id, ...d.data()}) as Supplier)),
-        () => setMessage('Could not load suppliers. Check your staff access and connection.'),
+        (e) => {
+          reportError('admin:suppliers', e);
+          setMessage('Could not load suppliers. Check your staff access and connection.');
+        },
       ),
     [],
   );
@@ -67,6 +70,7 @@ export function Suppliers() {
       setMessage(editing ? 'Supplier updated.' : 'Supplier added.');
       startEdit();
     } catch (err) {
+      reportError('admin:suppliers:save', err);
       setMessage(errorMessage(err, 'Could not save supplier.'));
     } finally {
       setSaving(false);

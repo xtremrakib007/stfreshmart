@@ -13,7 +13,7 @@ import {ref, uploadBytes, getDownloadURL} from 'firebase/storage';
 import {db, storage, fns} from '@/lib/firebase';
 import {httpsCallable} from 'firebase/functions';
 import {useStore} from '@/lib/store';
-import {errorMessage} from '@/lib/errors';
+import {errorMessage, reportError} from '@/lib/errors';
 import {UNITS, type PriceSlab, type Product} from '@/lib/types';
 
 type PrivatePrices = {purchasePrice?: number; minPricePcs?: number; minPriceCtn?: number};
@@ -85,7 +85,8 @@ export function Products() {
           setPrivatePrices(next);
         }
       })
-      .catch(() => {
+      .catch((e) => {
+        reportError('admin:products:private-prices', e);
         if (active) setMsg('Could not load private product costs. Check admin permissions.');
       });
     return () => {
@@ -192,7 +193,8 @@ export function Products() {
             minPriceCtn: Number(minPriceCtn) || 0,
           },
         }));
-    } catch {
+    } catch (e) {
+      reportError('admin:products:save', e);
       setMsg('Could not save. Check your connection and permissions.');
     }
   }
@@ -224,6 +226,7 @@ export function Products() {
       const data = result.data as {from: number; to: number};
       setMsg(`${p.sku}: stock adjusted from ${data.from} to ${data.to} ${p.unit}.`);
     } catch (err) {
+      reportError('admin:products:adjust-stock', err);
       setMsg(
         (err as {code?: string} | null)?.code === 'functions/failed-precondition'
           ? 'Adjustment rejected: stock cannot become negative.'
@@ -273,6 +276,7 @@ export function Products() {
           : `variance ${data.variance > 0 ? '+' : ''}${data.variance}`;
       setMsg(`${p.sku}: count saved. System ${data.from}, counted ${data.to} (${varianceText}).`);
     } catch (err) {
+      reportError('admin:products:stock-count', err);
       setMsg(
         (err as {code?: string} | null)?.code === 'functions/failed-precondition'
           ? 'Count not applied: stock changed since the list loaded. Refresh and recount.'
@@ -320,7 +324,8 @@ export function Products() {
       setMsg(
         `${p.sku}: received ${data.quantity} ${p.unit}; stock ${data.from} → ${data.to} (ref ${data.reference}).`,
       );
-    } catch {
+    } catch (e) {
+      reportError('admin:products:receive-stock', e);
       setMsg(
         'Could not record supplier delivery. Check admin permissions, product SKU, and stock balance.',
       );
@@ -339,6 +344,7 @@ export function Products() {
       setF((prev) => ({...prev, imageUrl: url}));
       setMsg('Image uploaded! Click "Save product" to apply.');
     } catch (err) {
+      reportError('admin:products:photo', err);
       setMsg('Photo upload failed: ' + errorMessage(err, 'Images under 5 MB only.'));
     } finally {
       setUploading(false);
@@ -355,7 +361,8 @@ export function Products() {
       setMsg(
         `Preview only: ${data.scanned} products scanned; ${data.migrated} would be cleaned; ${data.privateFieldsFound} private fields found; ${data.staffPricesMigrated} staff prices would be migrated. No changes made.`,
       );
-    } catch {
+    } catch (e) {
+      reportError('admin:products:migration-preview', e);
       setMsg('Migration preview failed. No changes were made.');
     } finally {
       setMigrating(false);
@@ -385,7 +392,8 @@ export function Products() {
       setMsg(
         `Migration complete: scanned ${data.scanned} products; cleaned ${data.migrated} products; staff prices migrated: ${data.staffPricesMigrated}. Verify sample documents before deploying rules.`,
       );
-    } catch {
+    } catch (e) {
+      reportError('admin:products:migration', e);
       setMsg('Migration failed. Do not deploy the new security rules until this is resolved.');
     } finally {
       setMigrating(false);

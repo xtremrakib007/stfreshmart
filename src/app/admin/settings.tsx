@@ -10,11 +10,12 @@ import {
   query,
   orderBy,
   updateDoc,
+  writeBatch,
 } from 'firebase/firestore';
 import {ref, uploadBytes, getDownloadURL} from 'firebase/storage';
 import {db, storage} from '@/lib/firebase';
 import {useStore} from '@/lib/store';
-import {errorMessage} from '@/lib/errors';
+import {errorMessage, reportError} from '@/lib/errors';
 import type {Banner, Settings} from '@/lib/types';
 export function SettingsTab() {
   const {settings} = useStore();
@@ -28,7 +29,8 @@ export function SettingsTab() {
       const r = ref(storage, `logo/${Date.now()}-${file.name.replace(/[^\w.-]/g, '_')}`);
       await uploadBytes(r, file);
       setF({...f, logoUrl: await getDownloadURL(r)});
-    } catch {
+    } catch (e) {
+      reportError('admin:settings:logo', e);
       setMsg('Logo upload failed (images under 5 MB only).');
     }
   }
@@ -40,8 +42,9 @@ export function SettingsTab() {
     try {
       await setDoc(doc(db, 'settings', 'main'), f);
       setMsg('Settings saved.');
-    } catch {
-      setMsg('Could not save settings.');
+    } catch (e) {
+      reportError('admin:settings:save', e);
+      setMsg(`Could not save settings: ${errorMessage(e, 'check your connection.')}`);
     }
   }
   const L: [keyof Settings, string][] = [
@@ -99,9 +102,14 @@ function BannerManager() {
   const [msg, setMsg] = useState('');
 
   useEffect(() => {
-    return onSnapshot(query(collection(db, 'banners'), orderBy('order', 'asc')), (s) => {
-      setBanners(s.docs.map((d) => ({id: d.id, ...d.data()}) as Banner));
-    });
+    return onSnapshot(
+      query(collection(db, 'banners'), orderBy('order', 'asc')),
+      (s) => setBanners(s.docs.map((d) => ({id: d.id, ...d.data()}) as Banner)),
+      (e) => {
+        reportError('admin:banners', e);
+        setMsg('Could not load banners. Reload the page to try again.');
+      },
+    );
   }, []);
 
   async function addBanner(file: File) {
@@ -120,31 +128,45 @@ function BannerManager() {
       });
       setMsg('Banner added!');
     } catch (e) {
+      reportError('admin:banners:upload', e);
       setMsg('Upload failed: ' + errorMessage(e, 'Image under 5 MB only.'));
     } finally {
       setUploading(false);
     }
   }
 
-  async function toggleActive(id: string, current: boolean) {
-    await updateDoc(doc(db, 'banners', id), {active: !current});
+  /** Runs a banner change and says so when it does not save. */
+  async function change(what: string, run: () => Promise<unknown>) {
+    try {
+      await run();
+    } catch (e) {
+      reportError(`admin:banners:${what}`, e);
+      setMsg(`Could not ${what}: ${errorMessage(e, 'check your connection and permissions.')}`);
+    }
   }
 
-  async function removeBanner(id: string) {
+  const toggleActive = (id: string, current: boolean) =>
+    change('update the banner', () => updateDoc(doc(db, 'banners', id), {active: !current}));
+
+  const removeBanner = (id: string) => {
     if (!confirm('Delete this banner?')) return;
-    await deleteDoc(doc(db, 'banners', id));
-  }
+    return change('delete the banner', () => deleteDoc(doc(db, 'banners', id)));
+  };
 
-  async function updateTitle(id: string, title: string) {
-    await updateDoc(doc(db, 'banners', id), {title});
-  }
+  const updateTitle = (id: string, title: string) =>
+    change('save the banner title', () => updateDoc(doc(db, 'banners', id), {title}));
 
-  async function moveUp(idx: number) {
+  const moveUp = (idx: number) => {
     if (idx <= 0) return;
     const b = banners;
-    await updateDoc(doc(db, 'banners', b[idx].id), {order: b[idx - 1].order});
-    await updateDoc(doc(db, 'banners', b[idx - 1].id), {order: b[idx].order});
-  }
+    return change('reorder the banners', async () => {
+      // Both positions change together, so a failure cannot leave two banners in one slot.
+      const batch = writeBatch(db);
+      batch.update(doc(db, 'banners', b[idx].id), {order: b[idx - 1].order});
+      batch.update(doc(db, 'banners', b[idx - 1].id), {order: b[idx].order});
+      await batch.commit();
+    });
+  };
 
   return (
     <div className="space-y-3">

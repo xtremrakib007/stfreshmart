@@ -4,7 +4,7 @@ import {signOut} from 'firebase/auth';
 import {auth} from '@/lib/firebase';
 import {useStore} from '@/lib/store';
 export function Nav() {
-  const {settings, role, count, user, member, mustChangePassword, portalUrl} = useStore();
+  const {settings, role, count, user, member, mustChangePassword, portalUrl, problems} = useStore();
   return (
     <header className="sticky top-0 z-10 border-b border-line bg-frost/95 backdrop-blur">
       <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
@@ -51,6 +51,15 @@ export function Nav() {
           </Link>
         </nav>
       </div>
+      {problems.length > 0 && (
+        <div role="alert" className="border-t border-amber-300 bg-amber-50 text-amber-900">
+          <ul className="mx-auto max-w-6xl space-y-0.5 px-4 py-2 text-sm">
+            {problems.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
+        </div>
+      )}
     </header>
   );
 }

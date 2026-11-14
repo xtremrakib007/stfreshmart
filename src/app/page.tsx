@@ -5,6 +5,7 @@ import {collection, query, where, orderBy, onSnapshot} from 'firebase/firestore'
 import {db} from '@/lib/firebase';
 import {useStore} from '@/lib/store';
 import type {Banner} from '@/lib/types';
+import {reportError} from '@/lib/errors';
 
 const CAT_EMOJIS: Record<string, string> = {
   FROZEN: '❄️',
@@ -33,6 +34,8 @@ function BannerCarousel() {
     return onSnapshot(
       query(collection(db, 'banners'), where('active', '==', true), orderBy('order', 'asc')),
       (s) => setBanners(s.docs.map((d) => ({id: d.id, ...d.data()}) as Banner)),
+      // Banners are optional; the catalogue still works without them.
+      (e) => reportError('home:banners', e),
     );
   }, []);
   useEffect(() => {
