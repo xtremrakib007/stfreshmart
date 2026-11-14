@@ -35,7 +35,7 @@
 - The migration is admin-only and safe to rerun, but verify the reported counts and sample documents before tightening rules.
 - The reservation expiry scheduler requires a successful Functions deployment and a working Cloud Scheduler job. Confirm scheduler execution and inspect logs before relying on automatic stock release; do not assume a passing CI run means production has been deployed.
 - Firebase App Check enforcement for checkout is intentionally disabled by default until the production web app is registered, attested, and tested. Do not enable enforcement before validating the legitimate customer flow.
-- Order alerts are in-app (sound, badge, tab title) while the admin page is open. No push or email yet.
+- Order alerts here are in-app (sound, badge, tab title) while the admin page is open. Once an order reaches the STSB ERP (within seconds through the order ping, at most 2 minutes through the scheduled pull), ERP admins get an app notification, and the staff numbers set in ERP → Settings → WhatsApp → “New website order alerts to staff” get a WhatsApp message (sent by `wa-sender`, held during its night hours).
 - Run build, function checks, and Firebase Emulator security-rule tests before deploying.
 
 ## Tests
