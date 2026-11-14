@@ -14,6 +14,17 @@
 10. After deploying Functions, verify the `expireStockReservations` Cloud Scheduler job exists and its executions succeed. It should run every 10 minutes in `Asia/Kuala_Lumpur`; this scheduled job cancels pending orders whose stock reservation has expired and releases the reserved stock. Confirm this in Cloud Scheduler and Cloud Logging rather than assuming deployment succeeded.
 11. Configure and test Firebase App Check for the production web app before setting `ENFORCE_CHECKOUT_APP_CHECK=true` in the Functions environment. Enforcement is opt-in and remains disabled unless the value is exactly `true`. Verify legitimate customer checkout first after enabling it.
 
+## Prices, cartons and wholesale customers
+
+- **Customer types:** visitors (not logged in), logged-in customers, wholesale customers (shop accounts whose ERP outlet is in the 📦 Wholesale category), and staff/Sales App reps (staff prices).
+- **Price lists:** each type has a piece price, a carton price and quantity slabs, counted in pieces or in cartons. A customer pays the lowest price of the lists they qualify for: wholesale customers also get logged-in prices, and everyone gets visitor prices.
+- **One rule for the website and checkout:** the rule is in `functions/pricing.js`. The website imports the same file (`src/lib/pricing.ts`), so the price shown is the price charged; `createOrder` checks it again inside the stock transaction.
+- **Cartons:** a product is sold by the carton when it has a carton size of 2 or more and a carton price. Stock is counted in pieces; carton order lines record `byCarton`, `ctnSize` and `pieces`.
+- **Where prices are set:**
+  - ERP products: in the STSB ERP product editor (Online shop prices) or its product Excel sheet, with default markups in ERP Settings → Online shop.
+  - Website-only products: in Admin → Products and Admin → Import (`MEMBER PRICE`, `WHOLESALE PRICE` columns).
+- **Where they are stored:** `products` (visitor prices), `memberPrices`, `wholesalePrices` (readable only by wholesale customers and staff) and `staffPrices`.
+
 ## How it is secured
 
 - Staff prices are in `staffPrices/{sku}`; rules allow only active staff/admin to read them.

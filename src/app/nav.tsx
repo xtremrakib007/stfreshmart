@@ -4,7 +4,8 @@ import {signOut} from 'firebase/auth';
 import {auth} from '@/lib/firebase';
 import {useStore} from '@/lib/store';
 export function Nav() {
-  const {settings, role, count, user, member, mustChangePassword, portalUrl, problems} = useStore();
+  const {settings, role, tier, count, user, member, mustChangePassword, portalUrl, problems} =
+    useStore();
   return (
     <header className="sticky top-0 z-10 border-b border-line bg-frost/95 backdrop-blur">
       <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
@@ -28,7 +29,7 @@ export function Nav() {
           )}
           {member && (
             <span className="rounded bg-brine px-2 py-0.5 text-xs font-semibold text-white">
-              Customer prices
+              {tier === 'wholesale' ? 'Wholesale prices' : 'Customer prices'}
             </span>
           )}
           {member && mustChangePassword && (

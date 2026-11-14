@@ -10,6 +10,8 @@ export const ORDER_STATUS = [
   'Cancelled',
 ] as const;
 export interface PriceSlab {
+  /** 'CTN' for a carton slab; pieces when left out (slabs made before cartons). */
+  unit?: 'PCS' | 'CTN';
   minQty: number;
   price: number;
 }
@@ -26,6 +28,11 @@ export interface Product {
   promoPrice?: number;
   staffPrice?: number;
   priceSlabs?: PriceSlab[];
+  /** 'erp' when the ERP manages the visitor slabs (edit them there). */
+  priceSlabsFrom?: string;
+  /** Pieces per carton (2+) and the visitor carton price: sold by the carton online. */
+  ctnSize?: number;
+  ctnPrice?: number;
   purchasePrice?: number;
   minPricePcs?: number;
   minPriceCtn?: number;
@@ -55,6 +62,10 @@ export interface OrderItem {
   qty: number;
   unit: string;
   price: number;
+  /** Carton lines: qty cartons of ctnSize pieces each. */
+  byCarton?: boolean;
+  ctnSize?: number;
+  pieces?: number;
 }
 
 /** Delivery or pickup details, as cleaned by the createOrder function. */

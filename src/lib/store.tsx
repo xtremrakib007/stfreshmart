@@ -5,45 +5,83 @@ import {collection, doc, getDoc, onSnapshot, query, where} from 'firebase/firest
 import {auth, db} from './firebase';
 import {takeSsoTicket, redeemSso} from './sso';
 import {reportError} from './errors';
-import type {PriceSlab, Product, Role, Settings} from './types';
+import {
+  CTN,
+  PCS,
+  piecesFor,
+  priceBreaks,
+  sellsCartons,
+  unitPrice,
+  type PriceList,
+  type StaffPrice,
+  type Tier,
+  type Unit,
+} from './pricing';
+import type {Product, Role, Settings} from './types';
 const DEF: Settings = {
   companyName: 'Sairah Trading Sdn Bhd',
   whatsappNumber: '',
   lowStockThreshold: 10,
   currency: 'RM',
 };
+/**
+ * Quantities by cart key: the product id for pieces, `${id}@CTN` for cartons.
+ * Carts saved before cartons existed hold piece keys only, so they still work.
+ */
 type Cart = Record<string, number>;
-type PriceMap = Record<string, number>;
-const NO_PRICES: PriceMap = {};
+export const cartKey = (id: string, unit: Unit = PCS) => (unit === CTN ? `${id}@${CTN}` : id);
+const parseKey = (key: string): {id: string; unit: Unit} =>
+  key.endsWith(`@${CTN}`) ? {id: key.slice(0, -(CTN.length + 1)), unit: CTN} : {id: key, unit: PCS};
+
+/** One cart line, priced. */
+export interface CartLine {
+  key: string;
+  product: Product;
+  unit: Unit;
+  qty: number;
+  /** Price of one piece or one carton. */
+  price: number;
+  /** Pieces the line takes from stock. */
+  pieces: number;
+}
+
+type ListMap<T> = Record<string, T>;
+const NO_LISTS: ListMap<never> = {};
 const NO_PRODUCTS: Product[] = [];
 
-/** Reads a {price} collection (staffPrices, memberPrices) into a SKU -> price map. */
-function priceMap(docs: {id: string; data: () => {price?: number}}[]): PriceMap {
-  const m: PriceMap = {};
-  for (const d of docs) {
-    const price = d.data().price;
-    if (typeof price === 'number') m[d.id] = price;
-  }
+/** Reads a price list collection (staffPrices, memberPrices, wholesalePrices) by SKU. */
+function listMap<T>(docs: {id: string; data: () => unknown}[]): ListMap<T> {
+  const m: ListMap<T> = {};
+  for (const d of docs) m[d.id] = d.data() as T;
   return m;
 }
 interface Ctx {
   user: User | null;
   role: Role;
+  /** Which prices this visitor gets (see functions/pricing.js). */
+  tier: Tier;
   member: boolean;
   mustChangePassword: boolean;
   portalUrl: string;
   products: Product[];
   settings: Settings;
   cart: Cart;
-  price: (p: Product, qty?: number) => number;
+  /** Lines in the cart whose product is in the catalogue, priced for this visitor. */
+  lines: CartLine[];
+  /** Price of one piece (or one carton) at a quantity; the cart's quantity when left out. */
+  price: (p: Product, qty?: number, unit?: Unit) => number;
+  /** Where the price changes with quantity, for this visitor: [{minQty, price}]. */
+  breaks: (p: Product, unit?: Unit) => {minQty: number; price: number}[];
   stockState: (p: Product) => 'In Stock' | 'Low Stock' | 'Out Of Stock';
-  setQty: (id: string, q: number) => void;
+  qtyOf: (id: string, unit?: Unit) => number;
+  setQty: (id: string, q: number, unit?: Unit) => void;
   clear: () => void;
   count: number;
   /** Problems loading the account, catalogue or prices, worded for the shopper. */
   problems: string[];
 }
-type ProblemKey = 'account' | 'sso' | 'products' | 'staffPrices' | 'memberPrices';
+type ProblemKey =
+  'account' | 'sso' | 'products' | 'staffPrices' | 'memberPrices' | 'wholesalePrices';
 // Only the STSB customer portal may be shown (the link is written by the ERP link).
 const PORTAL_RE =
   /^https:\/\/(sales\.stfreshmart\.my|stfm-sales\.web\.app)\/customer\?t=[a-f0-9]{32}$/;
@@ -55,15 +93,23 @@ export function Providers({children}: {children: ReactNode}) {
   // Snapshot data is tagged with the role or account it was loaded for, so after
   // a log in or out nothing from the previous account is shown or priced with.
   const [productData, setProductData] = useState<{role: Role; items: Product[]} | null>(null);
-  const [staffData, setStaffData] = useState<{role: Role; prices: PriceMap} | null>(null);
+  const [staffData, setStaffData] = useState<{role: Role; lists: ListMap<StaffPrice>} | null>(null);
   const [settings, setSettings] = useState<Settings>(DEF);
   const [cart, setCart] = useState<Cart>({});
-  // Registered customers (accounts made from ERP outlets) see member prices.
+  // Registered customers (accounts made from ERP outlets) see member prices;
+  // those the ERP marked wholesale also see wholesale prices.
   const [member, setMember] = useState(false);
+  const [wholesale, setWholesale] = useState(false);
   const [mustChangePassword, setMustChange] = useState(false);
   // The customer's own portal in the STSB system (orders, deliveries, invoices, balance).
   const [portalUrl, setPortalUrl] = useState('');
-  const [memberData, setMemberData] = useState<{uid: string; prices: PriceMap} | null>(null);
+  const [memberData, setMemberData] = useState<{uid: string; lists: ListMap<PriceList>} | null>(
+    null,
+  );
+  const [wholesaleData, setWholesaleData] = useState<{
+    uid: string;
+    lists: ListMap<PriceList>;
+  } | null>(null);
   const [problemMap, setProblemMap] = useState<Partial<Record<ProblemKey, string>>>({});
   const fail = (key: ProblemKey, message: string, error: unknown) => {
     reportError(`store:${key}`, error);
@@ -103,6 +149,7 @@ export function Providers({children}: {children: ReactNode}) {
         setUser(u);
         setRole('customer');
         setMember(false);
+        setWholesale(false);
         setMustChange(false);
         setPortalUrl('');
         recover('account');
@@ -124,6 +171,7 @@ export function Providers({children}: {children: ReactNode}) {
           if (s.exists() && d?.active) {
             setRole(d.role);
             setMember(d.role === 'customer');
+            setWholesale(d.role === 'customer' && d.priceTier === 'wholesale');
             setMustChange(d.role === 'customer' && d.mustChangePassword === true);
             setPortalUrl(
               d.role === 'customer' &&
@@ -144,7 +192,7 @@ export function Providers({children}: {children: ReactNode}) {
       collection(db, 'memberPrices'),
       (s) => {
         recover('memberPrices');
-        setMemberData({uid, prices: priceMap(s.docs)});
+        setMemberData({uid, lists: listMap<PriceList>(s.docs)});
       },
       (e) =>
         fail(
@@ -154,6 +202,22 @@ export function Providers({children}: {children: ReactNode}) {
         ),
     );
   }, [member, uid]);
+  useEffect(() => {
+    if (!wholesale || !uid) return;
+    return onSnapshot(
+      collection(db, 'wholesalePrices'),
+      (s) => {
+        recover('wholesalePrices');
+        setWholesaleData({uid, lists: listMap<PriceList>(s.docs)});
+      },
+      (e) =>
+        fail(
+          'wholesalePrices',
+          'Could not load your wholesale prices. The checkout total will still be correct.',
+          e,
+        ),
+    );
+  }, [wholesale, uid]);
   useEffect(
     () =>
       onSnapshot(
@@ -200,7 +264,7 @@ export function Providers({children}: {children: ReactNode}) {
       collection(db, 'staffPrices'),
       (s) => {
         recover('staffPrices');
-        setStaffData({role, prices: priceMap(s.docs)});
+        setStaffData({role, lists: listMap<StaffPrice>(s.docs)});
       },
       (e) =>
         fail(
@@ -211,84 +275,104 @@ export function Providers({children}: {children: ReactNode}) {
     );
   }, [role]);
   const products = productData?.role === role ? productData.items : NO_PRODUCTS;
-  const staff = role !== 'customer' && staffData?.role === role ? staffData.prices : NO_PRICES;
-  const memberPrices = member && memberData?.uid === uid ? memberData.prices : NO_PRICES;
+  const tier: Tier =
+    role !== 'customer' ? 'staff' : wholesale ? 'wholesale' : member ? 'member' : 'visitor';
+  const staffLists: ListMap<StaffPrice> =
+    tier === 'staff' && staffData?.role === role ? staffData.lists : NO_LISTS;
+  const memberLists: ListMap<PriceList> =
+    member && memberData?.uid === uid ? memberData.lists : NO_LISTS;
+  const wholesaleLists: ListMap<PriceList> =
+    wholesale && wholesaleData?.uid === uid ? wholesaleData.lists : NO_LISTS;
   // Price problems only matter while the account still uses those prices.
   const problems = useMemo(
     () =>
       (Object.entries(problemMap) as [ProblemKey, string][])
         .filter(([k]) =>
-          k === 'staffPrices' ? role !== 'customer' : k === 'memberPrices' ? member : true,
+          k === 'staffPrices'
+            ? role !== 'customer'
+            : k === 'memberPrices'
+              ? member
+              : k === 'wholesalePrices'
+                ? wholesale
+                : true,
         )
         .map(([, message]) => message),
-    [problemMap, role, member],
+    [problemMap, role, member, wholesale],
   );
-  // Quantity tiers, highest first, worked out once per catalogue update rather than per price.
-  const tiers = useMemo(() => {
-    const m = new Map<string, PriceSlab[]>();
-    for (const p of products)
-      if (Array.isArray(p.priceSlabs) && p.priceSlabs.length)
-        m.set(
-          p.id,
-          p.priceSlabs
-            .filter((s) => s.minQty > 0 && s.price > 0)
-            .sort((a, b) => b.minQty - a.minQty),
-        );
-    return m;
-  }, [products]);
-  const v = useMemo<Ctx>(
-    () => ({
+  const v = useMemo<Ctx>(() => {
+    // The rule in functions/pricing.js, the same one checkout charges by.
+    const args = (p: Product) => ({
+      product: p,
+      tier,
+      member: memberLists[p.id] || null,
+      wholesale: wholesaleLists[p.id] || null,
+      staff: staffLists[p.id] || null,
+    });
+    const qtyOf = (id: string, unit: Unit = PCS) => cart[cartKey(id, unit)] || 0;
+    const price = (p: Product, q?: number, unit: Unit = PCS) =>
+      unitPrice({...args(p), unit, qty: q ?? (qtyOf(p.id, unit) || 1)});
+    const byId = new Map(products.map((p) => [p.id, p]));
+    const lines: CartLine[] = [];
+    for (const [key, qty] of Object.entries(cart)) {
+      const {id, unit} = parseKey(key);
+      const product = byId.get(id);
+      // Cartons no longer sold online drop out (checkout would refuse them).
+      if (!product || qty <= 0 || (unit === CTN && !sellsCartons(product))) continue;
+      lines.push({
+        key,
+        product,
+        unit,
+        qty,
+        price: price(product, qty, unit),
+        pieces: piecesFor(product, unit, qty),
+      });
+    }
+    return {
       user,
       role,
+      tier,
       member,
       mustChangePassword,
       portalUrl,
       products,
       settings,
       cart,
-      price: (p, q) => {
-        if (role !== 'customer' && staff[p.id] != null) return staff[p.id];
-        const quantity = q ?? (cart[p.id] || 1);
-        let price = p.retailPrice;
-        const match = tiers.get(p.id)?.find((s) => quantity >= s.minQty);
-        if (match) price = match.price;
-        else if (p.promoPrice && p.promoPrice > 0) price = p.promoPrice;
-        // Same rule as the createOrder function: the member price when lower.
-        const mp = member ? memberPrices[p.id] : undefined;
-        if (mp != null && mp > 0) price = Math.min(price, mp);
-        return price;
-      },
+      lines,
+      price,
+      breaks: (p, unit = PCS) => priceBreaks({...args(p), unit}),
       stockState: (p) =>
         p.stock <= 0
           ? 'Out Of Stock'
           : p.stock <= settings.lowStockThreshold
             ? 'Low Stock'
             : 'In Stock',
-      setQty: (id, q) =>
+      qtyOf,
+      setQty: (id, q, unit = PCS) =>
         setCart((c) => {
           const n = {...c};
-          if (q <= 0) delete n[id];
-          else n[id] = q;
+          const key = cartKey(id, unit);
+          if (q <= 0) delete n[key];
+          else n[key] = q;
           return n;
         }),
       clear: () => setCart({}),
-      count: Object.keys(cart).length,
+      count: lines.length,
       problems,
-    }),
-    [
-      user,
-      role,
-      member,
-      mustChangePassword,
-      portalUrl,
-      products,
-      settings,
-      cart,
-      staff,
-      memberPrices,
-      tiers,
-      problems,
-    ],
-  );
+    };
+  }, [
+    user,
+    role,
+    tier,
+    member,
+    mustChangePassword,
+    portalUrl,
+    products,
+    settings,
+    cart,
+    staffLists,
+    memberLists,
+    wholesaleLists,
+    problems,
+  ]);
   return <C.Provider value={v}>{children}</C.Provider>;
 }

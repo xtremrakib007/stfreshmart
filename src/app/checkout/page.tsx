@@ -4,6 +4,7 @@ import {httpsCallable} from 'firebase/functions';
 import {fns} from '@/lib/firebase';
 import Link from 'next/link';
 import {useStore} from '@/lib/store';
+import {CTN} from '@/lib/pricing';
 const M = {
   standard: 'STANDARD DELIVERY',
   urgent: 'URGENT DELIVERY',
@@ -24,7 +25,7 @@ const SAVED_KEYS = [
 ];
 
 export default function Checkout() {
-  const {products, cart, price, settings, clear} = useStore();
+  const {lines: cartLines, settings, clear} = useStore();
   const [m, setM] = useState<keyof typeof M>('standard');
   const [f, setF] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -68,15 +69,13 @@ export default function Checkout() {
     setHasSaved(false);
   };
 
-  const lines = products
-    .filter((p) => cart[p.id])
-    .map((p) => ({
-      sku: p.sku,
-      name: p.name,
-      unit: p.unit,
-      qty: cart[p.id],
-      price: price(p, cart[p.id]),
-    }));
+  const lines = cartLines.map((l) => ({
+    sku: l.product.sku,
+    name: l.product.name,
+    unit: l.unit === CTN ? 'CTN' : l.product.unit,
+    qty: l.qty,
+    price: l.price,
+  }));
   const total = lines.reduce((sum, line) => sum + line.qty * line.price, 0);
   const F = (k: string, l: string, type = 'text', req = false) => (
     <div key={k}>
@@ -124,7 +123,13 @@ export default function Checkout() {
       customer: {name: f.name.trim(), phone: f.phone.trim(), company: (f.company || '').trim()},
       method: M[m],
       delivery: f,
-      items: cart,
+      // Pieces and cartons by product, as createOrder expects.
+      items: Object.fromEntries(
+        cartLines.filter((l) => l.unit !== CTN).map((l) => [l.product.id, l.qty]),
+      ),
+      cartons: Object.fromEntries(
+        cartLines.filter((l) => l.unit === CTN).map((l) => [l.product.id, l.qty]),
+      ),
     };
     const fingerprint = JSON.stringify(payload);
     let requestId = '';

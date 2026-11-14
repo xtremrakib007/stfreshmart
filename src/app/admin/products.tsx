@@ -24,9 +24,15 @@ type MigrationResult = {
   privateFieldsFound: number;
 };
 /** The product editor's form: the public product plus staff and admin-only prices. */
-type ProductForm = Omit<Product, 'id' | 'promoPrice' | 'staffPrice' | 'priceSlabs'> & {
+type ProductForm = Omit<
+  Product,
+  'id' | 'promoPrice' | 'staffPrice' | 'priceSlabs' | 'ctnSize' | 'ctnPrice'
+> & {
   id?: string;
   promoPrice: number;
+  /** Pieces per carton (0 or 1 = not sold by the carton) and the visitor carton price. */
+  ctnSize: number;
+  ctnPrice: number;
   staffPrice: number;
   purchasePrice: number;
   minPricePcs: number;
@@ -41,6 +47,8 @@ const NUMERIC_FIELDS = [
   'purchasePrice',
   'minPricePcs',
   'minPriceCtn',
+  'ctnSize',
+  'ctnPrice',
 ] as const;
 const blank: ProductForm = {
   sku: '',
@@ -52,6 +60,8 @@ const blank: ProductForm = {
   retailPrice: 0,
   promoPrice: 0,
   staffPrice: 0,
+  ctnSize: 0,
+  ctnPrice: 0,
   purchasePrice: 0,
   minPricePcs: 0,
   minPriceCtn: 0,
@@ -101,7 +111,7 @@ export function Products() {
         [n]: (NUMERIC_FIELDS as readonly string[]).includes(n) ? +e.target.value : e.target.value,
       });
 
-  const updateSlab = (idx: number, field: 'minQty' | 'price', val: number) => {
+  const updateSlab = (idx: number, field: 'minQty' | 'price' | 'unit', val: number | string) => {
     const slabs = [...(f.priceSlabs || [])];
     slabs[idx] = {...slabs[idx], [field]: val};
     setF({...f, priceSlabs: slabs});
@@ -126,6 +136,8 @@ export function Products() {
       staffPrice: sp,
       promoPrice: p.promoPrice ?? 0,
       priceSlabs: Array.isArray(p.priceSlabs) ? p.priceSlabs : [],
+      ctnSize: p.ctnSize ?? 0,
+      ctnPrice: p.ctnPrice ?? 0,
       purchasePrice: privateData?.purchasePrice ?? 0,
       minPricePcs: privateData?.minPricePcs ?? 0,
       minPriceCtn: privateData?.minPriceCtn ?? 0,
@@ -145,6 +157,11 @@ export function Products() {
     try {
       const id = f.sku.trim().toUpperCase();
       const {staffPrice, purchasePrice, minPricePcs, minPriceCtn, ...publicProduct} = f;
+      const ctnSize = Math.floor(Number(f.ctnSize)) >= 2 ? Math.floor(Number(f.ctnSize)) : 0;
+      if (ctnSize && !(Number(f.ctnPrice) > 0)) {
+        setMsg('Enter the carton price, or set pieces per carton to 0.');
+        return;
+      }
       const cleanSlabs = (publicProduct.priceSlabs || [])
         .filter(
           (s) =>
@@ -153,11 +170,23 @@ export function Products() {
             Number.isFinite(Number(s.price)) &&
             Number(s.price) > 0,
         )
-        .sort((a, b) => a.minQty - b.minQty);
+        .map((s) => ({
+          unit: s.unit === 'CTN' ? ('CTN' as const) : ('PCS' as const),
+          minQty: Number(s.minQty),
+          price: Number(s.price),
+        }))
+        .sort((a, b) => a.unit.localeCompare(b.unit) || a.minQty - b.minQty);
+      if (!ctnSize && cleanSlabs.some((s) => s.unit === 'CTN')) {
+        setMsg('Carton slabs need pieces per carton of 2 or more.');
+        return;
+      }
       const productData = {
         ...publicProduct,
         stock: old ? old.stock : 0,
-        priceSlabs: cleanSlabs,
+        // Slabs the ERP manages are kept as they are (edit them in the ERP).
+        priceSlabs: f.priceSlabsFrom === 'erp' ? f.priceSlabs : cleanSlabs,
+        ctnSize,
+        ctnPrice: ctnSize ? Number(f.ctnPrice) : 0,
         sku: id,
         status: publicProduct.status || 'active',
       };
@@ -615,13 +644,44 @@ export function Products() {
             <option value="active">Visible</option>
             <option value="hidden">Hidden</option>
           </select>
+          <div>
+            <label className="lbl">Pieces per carton</label>
+            <input
+              type="number"
+              min={0}
+              className="inp"
+              value={f.ctnSize || ''}
+              placeholder="0 = by the piece only"
+              disabled={!!f.erpManaged}
+              onChange={k('ctnSize')}
+            />
+          </div>
+          <div>
+            <label className="lbl">Carton price, visitors (RM)</label>
+            <input
+              type="number"
+              min={0}
+              step="0.01"
+              className="inp"
+              value={f.ctnPrice || ''}
+              disabled={!!f.erpManaged}
+              onChange={k('ctnPrice')}
+            />
+          </div>
+          {f.erpManaged && (
+            <p className="col-span-full text-[11px] text-ink/50">
+              Carton size, carton prices and wholesale prices of ERP products are set in the ERP
+              (product → Online shop prices).
+            </p>
+          )}
         </div>
 
         {/* Price Slabs UI */}
         <div className="rounded border border-line bg-frost/50 p-2.5 space-y-2">
           <div className="flex items-center justify-between">
-            <label className="lbl mb-0 font-bold text-xs">📊 Price Slabs / Wholesale</label>
+            <label className="lbl mb-0 font-bold text-xs">📊 Visitor price slabs</label>
             <button
+              hidden={f.priceSlabsFrom === 'erp'}
               type="button"
               onClick={addSlab}
               className="text-xs btn-alt py-0.5 px-2 font-semibold text-brine border-brine/40 hover:bg-brine/10"
@@ -629,7 +689,18 @@ export function Products() {
               + Add
             </button>
           </div>
-          {!f.priceSlabs || f.priceSlabs.length === 0 ? (
+          {f.priceSlabsFrom === 'erp' ? (
+            <p className="text-[11px] text-ink/60">
+              Set in the ERP:{' '}
+              {f.priceSlabs
+                .map(
+                  (s) =>
+                    `${s.minQty}+ ${s.unit === 'CTN' ? 'CTN' : f.unit} @ RM${Number(s.price).toFixed(2)}`,
+                )
+                .join(' · ')}
+              . Change them on the ERP product (Online shop prices).
+            </p>
+          ) : !f.priceSlabs || f.priceSlabs.length === 0 ? (
             <p className="text-[11px] text-ink/40 italic">
               No slabs. Click &ldquo;+ Add&rdquo; to add quantity tiers.
             </p>
@@ -637,7 +708,16 @@ export function Products() {
             <div className="space-y-1.5">
               {f.priceSlabs.map((s, idx) => (
                 <div key={idx} className="flex items-center gap-1.5">
-                  <span className="text-[11px] font-semibold text-ink/70 w-12">T{idx + 1}:</span>
+                  <span className="text-[11px] font-semibold text-ink/70 w-8">T{idx + 1}:</span>
+                  <select
+                    className="inp text-xs py-1 w-20"
+                    aria-label="Slab unit"
+                    value={s.unit === 'CTN' ? 'CTN' : 'PCS'}
+                    onChange={(e) => updateSlab(idx, 'unit', e.target.value)}
+                  >
+                    <option value="PCS">{f.unit || 'PCS'}</option>
+                    <option value="CTN">CTN</option>
+                  </select>
                   <input
                     type="number"
                     min={1}

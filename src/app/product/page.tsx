@@ -2,10 +2,13 @@
 import {useEffect, useState} from 'react';
 import Link from 'next/link';
 import {useStore} from '@/lib/store';
+import {CTN, PCS, cartonSize, sellsCartons, type Unit} from '@/lib/pricing';
 export default function ProductPage() {
-  const {products, price, stockState, cart, setQty, settings, role} = useStore();
+  const {products, price, breaks, stockState, qtyOf, setQty, settings, tier} = useStore();
   const [id, setId] = useState('');
   const [qty, setN] = useState(1);
+  // Bought by the piece (the product's unit) or by the carton.
+  const [pickedUnit, setUnit] = useState<Unit>(PCS);
   const [zoom, setZoom] = useState(false);
   const [imgErr, setImgErr] = useState(false);
   const [fromCat, setFromCat] = useState('');
@@ -62,7 +65,20 @@ export default function ProductPage() {
     );
   const s = stockState(p);
   const hasPromo =
-    role === 'customer' && p.promoPrice && p.promoPrice > 0 && p.promoPrice < p.retailPrice;
+    tier !== 'staff' && !!p.promoPrice && p.promoPrice > 0 && p.promoPrice < p.retailPrice;
+  const cartons = sellsCartons(p);
+  const unit: Unit = cartons ? pickedUnit : PCS;
+  const size = cartonSize(p);
+  const unitName = unit === CTN ? 'CTN' : p.unit;
+  const now = price(p, qty, unit);
+  // The same quantity at the list price (piece or carton), to show the saving.
+  const listPrice = unit === CTN ? price(p, 1, CTN) : p.retailPrice;
+  const steps = breaks(p, unit);
+  const inCart = qtyOf(p.id, unit);
+  const inCartAll = qtyOf(p.id) + qtyOf(p.id, CTN);
+  // Stock is in pieces, shared by piece and carton lines.
+  const piecesLeft = p.stock - qtyOf(p.id) - qtyOf(p.id, CTN) * size;
+  const fits = (unit === CTN ? qty * size : qty) <= piecesLeft;
 
   return (
     <div className="space-y-4">
@@ -113,89 +129,102 @@ export default function ProductPage() {
             <h1 className="mt-2 text-2xl font-bold sm:text-3xl">{p.name}</h1>
             <p className="text-xs text-ink/50 mt-1">SKU: {p.sku}</p>
           </div>
-          {hasPromo ? (
-            <div>
-              <p className="text-lg text-ink/50 line-through">
-                {settings.currency}
-                {p.retailPrice.toFixed(2)}
-              </p>
-              <p className="text-3xl font-extrabold text-red-600">
-                {settings.currency}
-                {p.promoPrice!.toFixed(2)}
-                <span className="text-base font-normal text-ink/60"> / {p.unit}</span>
-              </p>
-              <span className="inline-block mt-1 rounded bg-red-100 text-red-700 px-2 py-0.5 text-xs font-bold border border-red-200">
-                Save {settings.currency}
-                {(p.retailPrice - p.promoPrice!).toFixed(2)} (
-                {Math.round(((p.retailPrice - p.promoPrice!) / p.retailPrice) * 100)}% OFF)
-              </span>
-            </div>
-          ) : (
-            <div>
-              <p className="text-3xl font-extrabold text-ink">
-                {settings.currency}
-                {price(p, qty).toFixed(2)}
-                <span className="text-base font-normal text-ink/60"> / {p.unit}</span>
-              </p>
-              {Array.isArray(p.priceSlabs) &&
-                p.priceSlabs.length > 0 &&
-                price(p, qty) < p.retailPrice && (
-                  <span className="inline-block mt-1 rounded bg-blue-100 text-blue-800 px-2 py-0.5 text-xs font-bold border border-blue-200">
-                    Tier discount applied! Saving {settings.currency}
-                    {(p.retailPrice - price(p, qty)).toFixed(2)}/{p.unit}
-                  </span>
-                )}
-            </div>
-          )}
-
-          {/* Wholesale Price Slabs Table */}
-          {Array.isArray(p.priceSlabs) && p.priceSlabs.length > 0 && (
-            <div className="rounded-lg border border-blue-200 bg-blue-50/50 p-3 space-y-1.5 mt-1">
-              <p className="text-xs font-bold text-blue-900 flex items-center gap-1.5">
-                <span>📊</span> Wholesale Volume Discounts:
-              </p>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-xs">
-                <div
+          {cartons && (
+            <div
+              className="inline-flex rounded-lg border border-line bg-white p-0.5 text-sm"
+              role="group"
+              aria-label="Buy by"
+            >
+              {[PCS, CTN].map((u) => (
+                <button
+                  key={u}
+                  type="button"
+                  aria-pressed={unit === u}
+                  onClick={() => {
+                    setUnit(u as Unit);
+                    setN(1);
+                  }}
                   className={
-                    'rounded border p-1.5 transition-colors ' +
-                    (qty < p.priceSlabs[0].minQty
-                      ? 'border-blue-400 bg-white font-semibold text-blue-900 shadow-sm'
-                      : 'border-blue-200 bg-white/70 text-ink/70')
+                    'rounded-md px-3 py-1.5 font-semibold ' +
+                    (unit === u ? 'bg-ink text-white' : 'text-ink/70 hover:text-ink')
                   }
                 >
-                  <span className="block text-[10px] text-ink/50 uppercase">
-                    1 - {p.priceSlabs[0].minQty - 1} {p.unit}
-                  </span>
-                  <span className="text-sm font-bold">
-                    {settings.currency}
-                    {p.retailPrice.toFixed(2)}
-                  </span>
-                  /{p.unit}
-                </div>
-                {p.priceSlabs.map((s, i) => {
-                  const nextSlab = p.priceSlabs![i + 1];
-                  const isSelected = qty >= s.minQty && (!nextSlab || qty < nextSlab.minQty);
+                  {u === CTN ? `By carton (${size} ${p.unit})` : `By ${p.unit}`}
+                </button>
+              ))}
+            </div>
+          )}
+          <div>
+            {now < listPrice && tier !== 'staff' && (
+              <p className="text-lg text-ink/50 line-through">
+                {settings.currency}
+                {listPrice.toFixed(2)}
+              </p>
+            )}
+            <p
+              className={
+                'text-3xl font-extrabold ' +
+                (hasPromo && unit === PCS ? 'text-red-600' : 'text-ink')
+              }
+            >
+              {settings.currency}
+              {now.toFixed(2)}
+              <span className="text-base font-normal text-ink/60"> / {unitName}</span>
+            </p>
+            {unit === CTN && (
+              <p className="text-sm text-ink/60">
+                {settings.currency}
+                {(now / size).toFixed(2)} per {p.unit} · {size} {p.unit} a carton
+              </p>
+            )}
+            {now < listPrice && tier !== 'staff' && (
+              <span className="inline-block mt-1 rounded bg-red-100 text-red-700 px-2 py-0.5 text-xs font-bold border border-red-200">
+                You save {settings.currency}
+                {(listPrice - now).toFixed(2)} a {unitName} (
+                {Math.round(((listPrice - now) / listPrice) * 100)}% off)
+              </span>
+            )}
+          </div>
+
+          {/* Quantity discounts for this customer type and unit */}
+          {steps.length > 1 && (
+            <div className="rounded-lg border border-blue-200 bg-blue-50/50 p-3 space-y-1.5 mt-1">
+              <p className="text-xs font-bold text-blue-900 flex items-center gap-1.5">
+                <span>📊</span> Buy more, pay less
+                {tier === 'wholesale'
+                  ? ' (your wholesale prices)'
+                  : tier === 'member'
+                    ? ' (your prices)'
+                    : ''}
+                :
+              </p>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-xs">
+                {steps.map((st, i) => {
+                  const next = steps[i + 1];
+                  const isSelected = qty >= st.minQty && (!next || qty < next.minQty);
                   return (
-                    <div
-                      key={i}
+                    <button
+                      type="button"
+                      key={st.minQty}
+                      onClick={() => setN(st.minQty)}
                       className={
-                        'rounded border p-1.5 transition-colors ' +
+                        'rounded border p-1.5 text-left transition-colors ' +
                         (isSelected
                           ? 'border-blue-500 bg-white font-semibold text-blue-900 ring-2 ring-blue-300 shadow-sm'
                           : 'border-blue-200 bg-white/70 text-ink/70')
                       }
                     >
                       <span className="block text-[10px] text-ink/50 uppercase">
-                        {nextSlab
-                          ? `${s.minQty} - ${nextSlab.minQty - 1} ${p.unit}`
-                          : `≥ ${s.minQty} ${p.unit}`}
+                        {next
+                          ? `${st.minQty} - ${next.minQty - 1} ${unitName}`
+                          : `≥ ${st.minQty} ${unitName}`}
                       </span>
                       <span className="text-sm font-bold text-blue-800">
                         {settings.currency}
-                        {s.price.toFixed(2)}
+                        {st.price.toFixed(2)}
                       </span>
-                      /{p.unit}
-                    </div>
+                      /{unitName}
+                    </button>
                   );
                 })}
               </div>
@@ -232,17 +261,25 @@ export default function ProductPage() {
             </div>
             <button
               className="btn px-6 py-2.5"
-              disabled={s === 'Out Of Stock'}
-              onClick={() => setQty(p.id, (cart[p.id] || 0) + qty)}
+              disabled={s === 'Out Of Stock' || !fits}
+              onClick={() => setQty(p.id, inCart + qty, unit)}
             >
-              {cart[p.id] ? `Add more (${cart[p.id]} in cart)` : 'Add to cart'}
+              {inCart
+                ? `Add more (${inCart} ${unitName} in cart)`
+                : `Add ${unitName === p.unit ? '' : unitName + ' '}to cart`}
             </button>
-            {cart[p.id] && (
+            {inCartAll > 0 && (
               <Link href="/cart" className="btn-alt px-4 py-2.5 text-sm">
-                View cart ({cart[p.id]}) →
+                View cart →
               </Link>
             )}
           </div>
+          {!fits && s !== 'Out Of Stock' && (
+            <p className="text-sm text-amber-700">
+              Only {Math.max(0, piecesLeft)} {p.unit} left to add
+              {unit === CTN ? ` (${Math.floor(Math.max(0, piecesLeft) / size)} cartons)` : ''}.
+            </p>
+          )}
         </div>
       </div>
 

@@ -18,6 +18,8 @@ type ImportRow = {
   promoPrice: number;
   /** Logged-in customer price; 0 hands it back to the ERP, undefined leaves it unchanged. */
   memberPrice?: number;
+  /** Wholesale customer price; same rules as memberPrice. */
+  wholesalePrice?: number;
   staffPrice: number;
   priceSlabs: PriceSlab[];
   purchasePrice: number;
@@ -204,6 +206,12 @@ export function ImportTab() {
         'WEBSITE MEMBER PRICE',
         'HARGA AHLI',
       ]);
+      const wholesaleIdx = findCol([
+        'WHOLESALE PRICE',
+        'WHOLESALE_PRICE',
+        'WHOLESALE',
+        'HARGA BORONG',
+      ]);
       const promoIdx = findCol([
         'PROMO PRICE',
         'PROMO_PRICE',
@@ -301,6 +309,10 @@ export function ImportTab() {
         // Logged-in customer price: blank = unchanged, 0 = back to the ERP price.
         let memberPrice: number | undefined = memberIdx !== -1 ? parseNum(row[memberIdx]) : NaN;
         if (isNaN(memberPrice as number) || (memberPrice as number) < 0) memberPrice = undefined;
+        let wholesalePrice: number | undefined =
+          wholesaleIdx !== -1 ? parseNum(row[wholesaleIdx]) : NaN;
+        if (isNaN(wholesalePrice as number) || (wholesalePrice as number) < 0)
+          wholesalePrice = undefined;
 
         // Promo Price
         let promoPrice = promoIdx !== -1 ? parseNum(row[promoIdx]) : 0;
@@ -349,6 +361,7 @@ export function ImportTab() {
               retailPrice: rp || out[existingIdx].retailPrice,
               promoPrice: promoPrice || out[existingIdx].promoPrice,
               memberPrice: memberPrice ?? out[existingIdx].memberPrice,
+              wholesalePrice: wholesalePrice ?? out[existingIdx].wholesalePrice,
               staffPrice: sp || out[existingIdx].staffPrice,
               priceSlabs: priceSlabs.length > 0 ? priceSlabs : out[existingIdx].priceSlabs,
               purchasePrice: purchasePrice || out[existingIdx].purchasePrice,
@@ -371,6 +384,7 @@ export function ImportTab() {
           retailPrice: rp,
           promoPrice,
           memberPrice,
+          wholesalePrice,
           staffPrice: sp,
           priceSlabs: priceSlabs.length > 0 ? priceSlabs : existingProd?.priceSlabs || [],
           purchasePrice,
@@ -422,6 +436,7 @@ export function ImportTab() {
         minPricePcs,
         minPriceCtn,
         memberPrice,
+        wholesalePrice,
         ...p
       } = r;
       const existingProd = products.find(
@@ -449,11 +464,15 @@ export function ImportTab() {
       b.set(doc(db, 'staffPrices', privId), {price: staffPrice});
       // Logged-in customer price, set here: the ERP sync leaves it alone.
       // 0 hands it back to the ERP.
-      if (memberPrice !== undefined) {
-        if (memberPrice > 0)
-          b.set(doc(db, 'memberPrices', privId), {price: memberPrice, setInShop: true});
+      // Merged, so the carton price and slabs the ERP keeps on the doc stay.
+      for (const [list, value] of [
+        ['memberPrices', memberPrice],
+        ['wholesalePrices', wholesalePrice],
+      ] as const) {
+        if (value === undefined) continue;
+        if (value > 0) b.set(doc(db, list, privId), {price: value, setInShop: true}, {merge: true});
         else if (existingProd?.erpManaged)
-          b.set(doc(db, 'memberPrices', privId), {price: 0, setInShop: false});
+          b.set(doc(db, list, privId), {price: 0, setInShop: false}, {merge: true});
       }
       if (existingProd?.erpManaged) {
         // Website price for visitors: a price that differs from the ERP's is
@@ -466,7 +485,8 @@ export function ImportTab() {
           doc(db, 'products', existingProd.id),
           {
             promoPrice: p.promoPrice || 0,
-            priceSlabs: p.priceSlabs || [],
+            // Slabs the ERP manages stay (they are edited in the ERP).
+            ...(existingProd.priceSlabsFrom === 'erp' ? {} : {priceSlabs: p.priceSlabs || []}),
             ...priceFields,
             ...cleanup,
           },
@@ -617,7 +637,11 @@ export function ImportTab() {
           <code className="bg-frost px-1.5 py-0.5 rounded text-xs font-semibold">STAFF PRICE</code>,
           optional{' '}
           <code className="bg-frost px-1.5 py-0.5 rounded text-xs font-semibold">MEMBER PRICE</code>{' '}
-          (logged-in customers; RETAIL PRICE is for visitors), and optional{' '}
+          (logged-in customers; RETAIL PRICE is for visitors),{' '}
+          <code className="bg-frost px-1.5 py-0.5 rounded text-xs font-semibold">
+            WHOLESALE PRICE
+          </code>{' '}
+          (wholesale customers), and optional{' '}
           <code className="bg-frost px-1.5 py-0.5 rounded text-xs font-semibold">IMAGE_URL</code>.
         </p>
         <input
@@ -649,6 +673,7 @@ export function ImportTab() {
                     <th className="p-2">Stock</th>
                     <th className="p-2">Retail</th>
                     <th className="p-2">Member</th>
+                    <th className="p-2">Wholesale</th>
                     <th className="p-2">Slabs</th>
                     <th className="p-2">Staff</th>
                     <th className="p-2">Cost</th>
@@ -685,6 +710,13 @@ export function ImportTab() {
                         {r.memberPrice !== undefined && r.memberPrice > 0
                           ? `RM${r.memberPrice.toFixed(2)}`
                           : r.memberPrice === 0
+                            ? 'ERP'
+                            : '-'}
+                      </td>
+                      <td className="p-2">
+                        {r.wholesalePrice !== undefined && r.wholesalePrice > 0
+                          ? `RM${r.wholesalePrice.toFixed(2)}`
+                          : r.wholesalePrice === 0
                             ? 'ERP'
                             : '-'}
                       </td>

@@ -5,6 +5,7 @@ import {collection, query, where, orderBy, onSnapshot} from 'firebase/firestore'
 import {db} from '@/lib/firebase';
 import {useStore} from '@/lib/store';
 import type {Banner} from '@/lib/types';
+import {CTN, cartonSize, sellsCartons} from '@/lib/pricing';
 import {reportError} from '@/lib/errors';
 
 const CAT_EMOJIS: Record<string, string> = {
@@ -100,7 +101,7 @@ const catKey = (c: string | undefined) => (c || '').trim().toLowerCase();
 const PAGE_SIZE = 48;
 
 export default function Home() {
-  const {products, price, stockState, setQty, cart, settings, role} = useStore();
+  const {products, price, breaks, stockState, setQty, qtyOf, settings, tier} = useStore();
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('');
 
@@ -259,8 +260,15 @@ export default function Home() {
       <div className="grid grid-cols-3 gap-2 sm:gap-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
         {list.slice(0, shownCount).map((p) => {
           const s = stockState(p);
+          // This visitor's own price for one piece; struck-through list price when lower.
+          const shown = price(p, 1);
           const hasPromo =
-            role === 'customer' && p.promoPrice && p.promoPrice > 0 && p.promoPrice < p.retailPrice;
+            tier !== 'staff' && !!p.promoPrice && p.promoPrice > 0 && p.promoPrice < p.retailPrice;
+          const lower = tier !== 'staff' && shown < p.retailPrice;
+          const pcsBreaks = breaks(p);
+          const cartons = sellsCartons(p);
+          const inCart = qtyOf(p.id),
+            inCartCtn = qtyOf(p.id, CTN);
           return (
             <article
               key={p.id}
@@ -302,37 +310,38 @@ export default function Home() {
                   >
                     {p.name}
                   </h2>
-                  {hasPromo ? (
-                    <div className="mt-0.5">
+                  <div className="mt-0.5">
+                    {lower && (
                       <p className="text-[9px] sm:text-xs text-ink/50 line-through leading-none">
                         {settings.currency}
                         {p.retailPrice.toFixed(2)}
                       </p>
-                      <p className="text-xs sm:text-base font-extrabold text-red-600 leading-none">
-                        {settings.currency}
-                        {p.promoPrice!.toFixed(2)}
-                        <span className="text-[9px] sm:text-xs font-normal text-ink/60">
-                          /{p.unit}
-                        </span>
+                    )}
+                    <p
+                      className={
+                        'text-xs sm:text-base font-extrabold leading-none ' +
+                        (hasPromo ? 'text-red-600' : 'text-ink')
+                      }
+                    >
+                      {settings.currency}
+                      {shown.toFixed(2)}
+                      <span className="text-[9px] sm:text-xs font-normal text-ink/60">
+                        /{p.unit}
+                      </span>
+                    </p>
+                    {pcsBreaks.length > 1 && (
+                      <p className="text-[9px] sm:text-[10px] text-blue-700 font-semibold leading-tight mt-0.5">
+                        Bulk from {settings.currency}
+                        {pcsBreaks[pcsBreaks.length - 1].price.toFixed(2)}
                       </p>
-                    </div>
-                  ) : (
-                    <div>
-                      <p className="mt-0.5 text-xs sm:text-base font-extrabold text-ink leading-none">
-                        {settings.currency}
-                        {price(p).toFixed(2)}
-                        <span className="text-[9px] sm:text-xs font-normal text-ink/60">
-                          /{p.unit}
-                        </span>
+                    )}
+                    {cartons && (
+                      <p className="text-[9px] sm:text-[10px] text-ink/70 leading-tight mt-0.5">
+                        Carton of {cartonSize(p)}: {settings.currency}
+                        {price(p, 1, CTN).toFixed(2)}
                       </p>
-                      {Array.isArray(p.priceSlabs) && p.priceSlabs.length > 0 && (
-                        <p className="text-[9px] sm:text-[10px] text-blue-700 font-semibold leading-tight mt-0.5">
-                          Bulk from {settings.currency}
-                          {Math.min(...p.priceSlabs.map((s) => s.price)).toFixed(2)}
-                        </p>
-                      )}
-                    </div>
-                  )}
+                    )}
+                  </div>
                   <p
                     className={
                       'mt-0.5 text-[9px] sm:text-xs font-medium ' +
@@ -349,11 +358,21 @@ export default function Home() {
                 <button
                   className="btn mt-1.5 w-full text-[10px] sm:text-xs py-1 px-1 sm:py-2 sm:px-3 font-semibold rounded truncate"
                   disabled={s === 'Out Of Stock'}
-                  onClick={() => setQty(p.id, (cart[p.id] || 0) + 1)}
-                  title={cart[p.id] ? `In cart: ${cart[p.id]}` : 'Add to cart'}
+                  onClick={() => setQty(p.id, inCart + 1)}
+                  title={inCart ? `In cart: ${inCart}` : 'Add to cart'}
                 >
-                  {cart[p.id] ? `In cart (${cart[p.id]})` : 'Add to cart'}
+                  {inCart ? `In cart (${inCart})` : 'Add to cart'}
                 </button>
+                {cartons && (
+                  <button
+                    className="btn-alt mt-1 w-full text-[10px] sm:text-xs py-1 px-1 sm:py-1.5 sm:px-3 font-semibold rounded truncate"
+                    disabled={p.stock < (inCartCtn + 1) * cartonSize(p)}
+                    onClick={() => setQty(p.id, inCartCtn + 1, CTN)}
+                    title={inCartCtn ? `Cartons in cart: ${inCartCtn}` : 'Add a carton'}
+                  >
+                    {inCartCtn ? `Cartons (${inCartCtn})` : '+ Carton'}
+                  </button>
+                )}
               </div>
             </article>
           );
