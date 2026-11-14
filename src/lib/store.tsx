@@ -46,6 +46,19 @@ export interface CartLine {
   pieces: number;
 }
 
+/** One product in the cart: its cartons and pieces together (e.g. 2 CTN + 5 BTL). */
+export interface CartItem {
+  product: Product;
+  ctnQty: number;
+  pcsQty: number;
+  /** Price of one carton / one piece at these quantities (0 when that part is empty). */
+  ctnPrice: number;
+  pcsPrice: number;
+  total: number;
+  /** Pieces it takes from stock. */
+  pieces: number;
+}
+
 type ListMap<T> = Record<string, T>;
 const NO_LISTS: ListMap<never> = {};
 const NO_PRODUCTS: Product[] = [];
@@ -69,6 +82,8 @@ interface Ctx {
   cart: Cart;
   /** Lines in the cart whose product is in the catalogue, priced for this visitor. */
   lines: CartLine[];
+  /** The cart by product: one entry per product with its cartons and pieces. */
+  items: CartItem[];
   /** Price of one piece (or one carton) at a quantity; the cart's quantity when left out. */
   price: (p: Product, qty?: number, unit?: Unit) => number;
   /** Where the price changes with quantity, for this visitor: [{minQty, price}]. */
@@ -335,6 +350,30 @@ export function Providers({children}: {children: ReactNode}) {
         pieces: piecesFor(product, unit, qty),
       });
     }
+    // One entry per product, in the order products were first added.
+    const itemMap = new Map<string, CartItem>();
+    for (const l of lines) {
+      const it = itemMap.get(l.product.id) || {
+        product: l.product,
+        ctnQty: 0,
+        pcsQty: 0,
+        ctnPrice: 0,
+        pcsPrice: 0,
+        total: 0,
+        pieces: 0,
+      };
+      if (l.unit === CTN) {
+        it.ctnQty = l.qty;
+        it.ctnPrice = l.price;
+      } else {
+        it.pcsQty = l.qty;
+        it.pcsPrice = l.price;
+      }
+      it.total += l.qty * l.price;
+      it.pieces += l.pieces;
+      itemMap.set(l.product.id, it);
+    }
+    const items = [...itemMap.values()];
     return {
       user,
       role,
@@ -346,6 +385,7 @@ export function Providers({children}: {children: ReactNode}) {
       settings,
       cart,
       lines,
+      items,
       price,
       breaks: (p, unit = PCS) => priceBreaks({...args(p), unit}),
       stockState: (p) =>
@@ -364,7 +404,7 @@ export function Providers({children}: {children: ReactNode}) {
           return n;
         }),
       clear: () => setCart({}),
-      count: lines.length,
+      count: items.length,
       problems,
     };
   }, [

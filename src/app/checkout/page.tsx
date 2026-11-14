@@ -36,7 +36,8 @@ export default function Checkout() {
   // order is saved here and the ERP picks it up as a Sales Order WEB-…).
   const [done, setDone] = useState<null | {
     ref: string;
-    lines: {name: string; unit: string; qty: number; price: number}[];
+    /** One per product: its cartons and pieces together, as the server priced them. */
+    lines: {name: string; qtyText: string; amount: number}[];
     total: number;
     currency: string;
     method: string;
@@ -168,11 +169,20 @@ export default function Checkout() {
         total: number;
         currency: string;
       };
-      const verifiedLines = verified.lines.map((l) => ({
-        name: l.name,
-        unit: l.unit,
-        qty: l.qty,
-        price: l.price,
+      // The server prices cartons and pieces as separate lines; show one per product.
+      const bySku = new Map<string, {name: string; parts: string[]; amount: number}>();
+      for (const l of [...verified.lines].sort((a, b) =>
+        a.unit === 'CTN' && b.unit !== 'CTN' ? -1 : b.unit === 'CTN' && a.unit !== 'CTN' ? 1 : 0,
+      )) {
+        const g = bySku.get(l.sku) || {name: l.name, parts: [], amount: 0};
+        g.parts.push(`${l.qty} ${l.unit}`);
+        g.amount += l.qty * l.price;
+        bySku.set(l.sku, g);
+      }
+      const verifiedLines = [...bySku.values()].map((g) => ({
+        name: g.name,
+        qtyText: g.parts.join(' + '),
+        amount: g.amount,
       }));
       const address = m === 'pickup' ? '' : [f.address, f.city, f.state, f.postcode].join(', ');
       const when = [f.date, f.time].filter(Boolean).join(' ');
@@ -242,14 +252,11 @@ export default function Checkout() {
             {done.lines.map((l, i) => (
               <li key={i} className="flex justify-between gap-3 py-2">
                 <span>
-                  {l.name}{' '}
-                  <span className="text-ink/60">
-                    × {l.qty} {l.unit}
-                  </span>
+                  {l.name} <span className="text-ink/60">× {l.qtyText}</span>
                 </span>
                 <span className="font-medium">
                   {done.currency}
-                  {(l.qty * l.price).toFixed(2)}
+                  {l.amount.toFixed(2)}
                 </span>
               </li>
             ))}
