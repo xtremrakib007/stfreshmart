@@ -28,6 +28,8 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      - name: Check production dependencies for known vulnerabilities
+        run: npm audit --omit=dev --audit-level=high
       - name: Build production site
         run: npm run build
       - name: Verify static export exists
@@ -50,6 +52,9 @@ jobs:
       - name: Install Functions dependencies
         working-directory: functions
         run: npm ci
+      - name: Check Functions dependencies for known vulnerabilities
+        working-directory: functions
+        run: npm audit --omit=dev --audit-level=high
       - name: Run security regression tests
         working-directory: functions
         run: npm run test:security
