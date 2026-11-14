@@ -1,6 +1,5 @@
 import './globals.css';
 import {Bricolage_Grotesque} from 'next/font/google';
-import Link from 'next/link';
 import {Providers} from '@/lib/store';
 import {Nav} from './nav';
 const f = Bricolage_Grotesque({subsets: ['latin'], variable: '--font'});

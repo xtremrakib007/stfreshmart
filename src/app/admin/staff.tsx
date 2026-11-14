@@ -3,20 +3,26 @@ import {useEffect, useState} from 'react';
 import {collection, onSnapshot} from 'firebase/firestore';
 import {httpsCallable} from 'firebase/functions';
 import {db, fns} from '@/lib/firebase';
-const call = (n: string, d: any) => httpsCallable<any, any>(fns, n)(d).then((r) => r.data);
+import {errorMessage} from '@/lib/errors';
+import type {Role} from '@/lib/types';
+
+type StaffUser = {id: string; name?: string; email?: string; role?: Role; active?: boolean};
+type CallResult = {link?: string} | null | undefined;
+const call = (n: string, d: unknown) =>
+  httpsCallable<unknown, CallResult>(fns, n)(d).then((r) => r.data);
 export function Staff() {
-  const [users, setUsers] = useState<any[]>([]);
+  const [users, setUsers] = useState<StaffUser[]>([]);
   const [f, setF] = useState({name: '', email: '', phone: '', role: 'staff'});
   const [msg, setMsg] = useState('');
   const [link, setLink] = useState('');
   useEffect(
     () =>
       onSnapshot(collection(db, 'users'), (s) =>
-        setUsers(s.docs.map((d) => ({id: d.id, ...d.data()}))),
+        setUsers(s.docs.map((d) => ({id: d.id, ...d.data()}) as StaffUser)),
       ),
     [],
   );
-  const run = async (fn: () => Promise<any>) => {
+  const run = async (fn: () => Promise<CallResult>) => {
     setMsg('');
     setLink('');
     try {
@@ -25,8 +31,8 @@ export function Staff() {
         setLink(r.link);
         setMsg('Send this link to the staff member so they can set a password.');
       }
-    } catch (e: any) {
-      setMsg(e.message || 'Something went wrong.');
+    } catch (e) {
+      setMsg(errorMessage(e, 'Something went wrong.'));
     }
   };
   return (

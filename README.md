@@ -40,6 +40,7 @@
 
 ## Tests
 
+- Formatting and lint: `npm run format:check` and `npm run lint` (`npm run format` fixes formatting).
 - Source checks: `cd functions && npm run test:security`.
 - Emulator tests (Firestore rules, Storage rules and all Cloud Functions against the Firebase Emulator Suite): `cd emulator-tests && npm install && npm test`. Requires Node 22 and Java 11+. Uses the offline `demo-stfreshmart` project, so no real Firebase data is touched.
 - Behind an HTTP(S) proxy, the Firebase CLI routes the Storage emulator's Firestore lookups through the proxy, so the admin image-upload test is skipped there. Run without a proxy to cover it.

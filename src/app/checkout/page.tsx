@@ -2,6 +2,7 @@
 import {useState, useEffect} from 'react';
 import {httpsCallable} from 'firebase/functions';
 import {fns} from '@/lib/firebase';
+import Link from 'next/link';
 import {useStore} from '@/lib/store';
 const M = {
   standard: 'STANDARD DELIVERY',
@@ -55,7 +56,10 @@ export default function Checkout() {
     } catch {}
   }, []);
 
-  const set = (k: string) => (e: any) => setF((prev) => ({...prev, [k]: e.target.value}));
+  const set =
+    (k: string) =>
+    (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
+      setF((prev) => ({...prev, [k]: e.target.value}));
   const clearSaved = () => {
     try {
       localStorage.removeItem('fh-customer-details');
@@ -183,7 +187,8 @@ export default function Checkout() {
         address,
       });
       window.scrollTo(0, 0);
-    } catch (e: any) {
+    } catch (caught) {
+      const e = caught as {code?: unknown; message?: string} | null;
       const code = String(e?.code || '');
       // Reasons the server gives (stock, price, limits, missing details) are
       // shown as they are; anything else shows its code so it can be traced.
@@ -256,9 +261,9 @@ export default function Checkout() {
           We will contact you on your phone number if anything changes. Payment on delivery or
           pickup.
         </p>
-        <a href="/" className="btn block w-full text-center">
+        <Link href="/" className="btn block w-full text-center">
           Continue shopping
-        </a>
+        </Link>
       </div>
     );
 

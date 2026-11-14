@@ -3,6 +3,7 @@ import {useEffect, useState} from 'react';
 import {collection, onSnapshot, orderBy, query} from 'firebase/firestore';
 import {httpsCallable} from 'firebase/functions';
 import {db, fns} from '@/lib/firebase';
+import {errorMessage} from '@/lib/errors';
 
 type Supplier = {
   id: string;
@@ -14,7 +15,8 @@ type Supplier = {
   notes?: string;
   active?: boolean;
 };
-const empty = {
+type SupplierForm = Omit<Supplier, 'id'>;
+const empty: SupplierForm = {
   name: '',
   contactName: '',
   phone: '',
@@ -25,7 +27,7 @@ const empty = {
 };
 export function Suppliers() {
   const [items, setItems] = useState<Supplier[]>([]);
-  const [form, setForm] = useState<any>(empty);
+  const [form, setForm] = useState<SupplierForm>(empty);
   const [editing, setEditing] = useState('');
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
@@ -55,7 +57,7 @@ export function Suppliers() {
     );
     setMessage('');
   }
-  async function save(e: any) {
+  async function save(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
     setMessage('');
@@ -64,13 +66,13 @@ export function Suppliers() {
       await saveSupplier({...form, ...(editing ? {supplierId: editing} : {})});
       setMessage(editing ? 'Supplier updated.' : 'Supplier added.');
       startEdit();
-    } catch (err: any) {
-      setMessage(err?.message || 'Could not save supplier.');
+    } catch (err) {
+      setMessage(errorMessage(err, 'Could not save supplier.'));
     } finally {
       setSaving(false);
     }
   }
-  const field = (key: string, label: string, type = 'text') => (
+  const field = (key: Exclude<keyof SupplierForm, 'active'>, label: string, type = 'text') => (
     <label className="block text-sm">
       {label}
       <input

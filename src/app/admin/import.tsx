@@ -1,14 +1,37 @@
 'use client';
 import {useState} from 'react';
-import {doc, writeBatch, updateDoc, deleteField} from 'firebase/firestore';
+import {doc, writeBatch, updateDoc, deleteField, type FieldValue} from 'firebase/firestore';
 import {ref, uploadBytes, getDownloadURL, listAll} from 'firebase/storage';
 import {db, storage} from '@/lib/firebase';
 import {useStore} from '@/lib/store';
-import {UNITS} from '@/lib/types';
+import {errorMessage} from '@/lib/errors';
+import type {PriceSlab} from '@/lib/types';
+
+/** One product row read from the uploaded price list. */
+type ImportRow = {
+  sku: string;
+  name: string;
+  category: string;
+  stock: number;
+  unit: string;
+  retailPrice: number;
+  promoPrice: number;
+  /** Logged-in customer price; 0 hands it back to the ERP, undefined leaves it unchanged. */
+  memberPrice?: number;
+  staffPrice: number;
+  priceSlabs: PriceSlab[];
+  purchasePrice: number;
+  minPricePcs: number;
+  minPriceCtn: number;
+  imageUrl: string;
+  hasPreservedPhoto: boolean;
+  isNew: boolean;
+};
+type PrivateFields = Partial<Record<'purchasePrice' | 'minPricePcs' | 'minPriceCtn', number>>;
 
 export function ImportTab() {
   const {products} = useStore();
-  const [rows, setRows] = useState<any[]>([]);
+  const [rows, setRows] = useState<ImportRow[]>([]);
   const [errs, setErrs] = useState<string[]>([]);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
@@ -29,8 +52,8 @@ export function ImportTab() {
 
     const e: string[] = [],
       seen = new Set<string>(),
-      out: any[] = [];
-    const parseNum = (v: any) => {
+      out: ImportRow[] = [];
+    const parseNum = (v: unknown) => {
       if (typeof v === 'number') return isNaN(v) ? NaN : v;
       if (v == null) return NaN;
       const s = String(v)
@@ -43,7 +66,7 @@ export function ImportTab() {
     // Scan all sheets in the Excel workbook to ensure no sheets or categories are skipped
     for (const sheetName of wb.SheetNames) {
       const s = wb.Sheets[sheetName];
-      const grid: any[][] = XLSX.utils.sheet_to_json(s, {header: 1, defval: ''});
+      const grid: unknown[][] = XLSX.utils.sheet_to_json(s, {header: 1, defval: ''});
       if (!grid || grid.length === 0) continue;
 
       let headerRowIndex = -1;
@@ -387,7 +410,7 @@ export function ImportTab() {
     setMsg('');
     let erpCount = 0;
     const failed: string[] = [];
-    const addRow = (b: ReturnType<typeof writeBatch>, r: any) => {
+    const addRow = (b: ReturnType<typeof writeBatch>, r: ImportRow) => {
       const {
         staffPrice,
         isNew,
@@ -405,12 +428,12 @@ export function ImportTab() {
           prod.sku.toUpperCase() === r.sku.toUpperCase() ||
           prod.id.toUpperCase() === r.sku.toUpperCase(),
       );
-      const ex: any = existingProd || {};
-      const priv: any = {};
+      const ex: Record<string, unknown> = existingProd ? {...existingProd} : {};
+      const priv: PrivateFields = {};
       // Older product records may still hold these fields on the public
       // product; the rules refuse any save until they are moved out.
-      const cleanup: any = {};
-      for (const k of ['purchasePrice', 'minPricePcs', 'minPriceCtn']) {
+      const cleanup: Record<string, FieldValue> = {};
+      for (const k of ['purchasePrice', 'minPricePcs', 'minPriceCtn'] as const) {
         if (ex[k] !== undefined) {
           cleanup[k] = deleteField();
           if (Number(ex[k]) > 0) priv[k] = Number(ex[k]);
@@ -434,7 +457,7 @@ export function ImportTab() {
       if (existingProd?.erpManaged) {
         // Website price for visitors: a price that differs from the ERP's is
         // kept on the website (the sync leaves it); blank follows the ERP again.
-        const priceFields: any = {};
+        const priceFields: {retailPrice?: number; retailPriceSetInShop?: boolean} = {};
         if (!(p.retailPrice > 0)) priceFields.retailPriceSetInShop = false;
         else if (p.retailPrice !== existingProd.retailPrice)
           Object.assign(priceFields, {retailPrice: p.retailPrice, retailPriceSetInShop: true});
@@ -450,10 +473,10 @@ export function ImportTab() {
         );
         return;
       }
-      const data: any = {
+      const data: Record<string, unknown> = {
         ...cleanup,
         ...p,
-        description: p.description || existingProd?.description || '',
+        description: existingProd?.description || '',
         status: existingProd?.status || 'active',
       };
       if (!existingProd) data.stock = 0;
@@ -497,8 +520,8 @@ export function ImportTab() {
             : ''),
       );
       setRows([]);
-    } catch (err: any) {
-      setMsg(`Import failed: ${err?.message || 'Check connection and permissions.'}`);
+    } catch (err) {
+      setMsg(`Import failed: ${errorMessage(err, 'Check connection and permissions.')}`);
     }
     setBusy(false);
   }
@@ -524,8 +547,8 @@ export function ImportTab() {
       setPhotoMsg(
         `Successfully restored and relinked ${restored} photo(s) from Storage back to your products!`,
       );
-    } catch (err: any) {
-      setPhotoMsg('Photo relink failed: ' + (err?.message || 'Check connection.'));
+    } catch (err) {
+      setPhotoMsg('Photo relink failed: ' + errorMessage(err, 'Check connection.'));
     } finally {
       setRelinking(false);
     }
@@ -648,7 +671,7 @@ export function ImportTab() {
                       </td>
                       <td className="p-2 font-semibold">RM{r.retailPrice?.toFixed(2)}</td>
                       <td className="p-2">
-                        {r.memberPrice > 0
+                        {r.memberPrice !== undefined && r.memberPrice > 0
                           ? `RM${r.memberPrice.toFixed(2)}`
                           : r.memberPrice === 0
                             ? 'ERP'
@@ -659,7 +682,7 @@ export function ImportTab() {
                           <span
                             className="bg-blue-50 text-blue-800 px-1 py-0.5 rounded font-medium border border-blue-200"
                             title={r.priceSlabs
-                              .map((s: any) => `≥${s.minQty}: RM${s.price.toFixed(2)}`)
+                              .map((s) => `≥${s.minQty}: RM${s.price.toFixed(2)}`)
                               .join(' | ')}
                           >
                             {r.priceSlabs.length} slabs

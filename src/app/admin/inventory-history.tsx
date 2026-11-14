@@ -3,6 +3,7 @@ import {useEffect, useMemo, useState} from 'react';
 import {collection, limit, onSnapshot, orderBy, query} from 'firebase/firestore';
 import {db} from '@/lib/firebase';
 import {useStore} from '@/lib/store';
+import type {TimestampLike} from '@/lib/types';
 
 type Movement = {
   id: string;
@@ -18,7 +19,7 @@ type Movement = {
   expectedStock?: number;
   countedStock?: number;
   changedBy?: string;
-  at?: any;
+  at?: TimestampLike | Date | null;
 };
 
 function movementType(m: Movement): string {
@@ -29,15 +30,15 @@ function movementType(m: Movement): string {
   if (m.reason?.startsWith('order:') || m.reason?.startsWith('order ')) return 'Order';
   return 'Stock movement';
 }
-function when(value: any): string {
+function when(value: Movement['at']): string {
   try {
-    const date = value?.toDate?.() ?? (value instanceof Date ? value : null);
+    const date = value instanceof Date ? value : (value?.toDate?.() ?? null);
     return date && Number.isFinite(date.getTime()) ? date.toLocaleString() : '—';
   } catch {
     return '—';
   }
 }
-function number(value: any): string {
+function number(value: unknown): string {
   return typeof value === 'number' && Number.isFinite(value) ? value.toLocaleString() : '—';
 }
 

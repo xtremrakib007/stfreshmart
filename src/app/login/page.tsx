@@ -57,7 +57,9 @@ export default function Login() {
       return;
     }
     const u = await getDoc(doc(db, 'users', uid)).catch(() => null);
-    if (!u?.data()?.mustChangePassword) window.location.href = '/';
+    // A full page load, so the store starts over with the signed-in account's prices.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- full reload on purpose
+    if (!u?.data()?.mustChangePassword) window.location.assign('/');
   };
 
   const sendCode = async () => {
@@ -109,7 +111,8 @@ export default function Login() {
         'verifyLoginCode',
       )({phone, code: code.trim(), password: n1});
       await signInWithCustomToken(auth, r.data.token);
-      window.location.href = '/';
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- full reload on purpose
+      window.location.assign('/');
     } catch (x) {
       setErr(
         (x as {message?: string})?.message?.replace(/^.*?:\s*/, '') ||

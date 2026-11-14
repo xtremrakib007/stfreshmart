@@ -3,6 +3,8 @@ import {useState} from 'react';
 import {httpsCallable} from 'firebase/functions';
 import {fns} from '@/lib/firebase';
 import {useStore} from '@/lib/store';
+import {errorMessage} from '@/lib/errors';
+import type {Order, OrderItem} from '@/lib/types';
 
 const NEXT: Record<string, [string, string]> = {
   Pending: ['Accepted', 'Accept'],
@@ -12,27 +14,27 @@ const NEXT: Record<string, [string, string]> = {
   'Out For Delivery': ['Delivered', 'Complete'],
 };
 
-export function Orders({orders}: {orders: any[]}) {
+export function Orders({orders}: {orders: Order[]}) {
   const {settings} = useStore();
   const [err, setErr] = useState('');
   const [flt, setFlt] = useState('Active');
-  const [invOrder, setInvOrder] = useState<any | null>(null);
+  const [invOrder, setInvOrder] = useState<Order | null>(null);
 
-  async function move(o: any, to: string) {
+  async function move(o: Order, to: string) {
     setErr('');
     try {
       const updateOrderStatus = httpsCallable(fns, 'updateOrderStatus');
       await updateOrderStatus({orderId: o.id, to});
-    } catch (e: any) {
-      setErr(e?.message || 'Could not update this order. Try again.');
+    } catch (e) {
+      setErr(errorMessage(e, 'Could not update this order. Try again.'));
     }
   }
 
-  function shareWhatsAppInvoice(o: any) {
+  function shareWhatsAppInvoice(o: Order) {
     const d = o.delivery || {};
     const linesText = o.items
       .map(
-        (i: any, idx: number) =>
+        (i: OrderItem, idx: number) =>
           `${idx + 1}. *${i.name}* (${i.sku})\n   ${i.qty} ${i.unit} x ${settings.currency}${i.price.toFixed(2)} = *${settings.currency}${(i.qty * i.price).toFixed(2)}*`,
       )
       .join('\n');
@@ -140,7 +142,7 @@ export function Orders({orders}: {orders: any[]}) {
                   </p>
                   <p>Notes: {[d.instructions, d.notes].filter(Boolean).join('. ') || 'None'}</p>
                   <ul className="list-disc pl-5 pt-1 space-y-0.5">
-                    {o.items.map((i: any) => (
+                    {o.items.map((i) => (
                       <li key={i.sku}>
                         {i.name} x {i.qty} {i.unit} @ {settings.currency}
                         {i.price}
@@ -332,7 +334,7 @@ export function Orders({orders}: {orders: any[]}) {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line">
-                    {invOrder.items?.map((i: any, idx: number) => (
+                    {invOrder.items?.map((i, idx) => (
                       <tr key={i.sku || idx} className={idx % 2 === 0 ? 'bg-white' : 'bg-frost/30'}>
                         <td className="py-2 px-3 text-ink/50">{idx + 1}</td>
                         <td className="py-2 px-3 font-mono font-medium">{i.sku}</td>

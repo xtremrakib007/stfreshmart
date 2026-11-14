@@ -3,7 +3,6 @@ import {useState, useEffect} from 'react';
 import {
   collection,
   doc,
-  setDoc,
   deleteDoc,
   getDoc,
   getDocs,
@@ -14,8 +13,36 @@ import {ref, uploadBytes, getDownloadURL} from 'firebase/storage';
 import {db, storage, fns} from '@/lib/firebase';
 import {httpsCallable} from 'firebase/functions';
 import {useStore} from '@/lib/store';
-import {UNITS} from '@/lib/types';
-const blank: any = {
+import {errorMessage} from '@/lib/errors';
+import {UNITS, type PriceSlab, type Product} from '@/lib/types';
+
+type PrivatePrices = {purchasePrice?: number; minPricePcs?: number; minPriceCtn?: number};
+type MigrationResult = {
+  scanned: number;
+  migrated: number;
+  staffPricesMigrated: number;
+  privateFieldsFound: number;
+};
+/** The product editor's form: the public product plus staff and admin-only prices. */
+type ProductForm = Omit<Product, 'id' | 'promoPrice' | 'staffPrice' | 'priceSlabs'> & {
+  id?: string;
+  promoPrice: number;
+  staffPrice: number;
+  purchasePrice: number;
+  minPricePcs: number;
+  minPriceCtn: number;
+  priceSlabs: PriceSlab[];
+};
+const NUMERIC_FIELDS = [
+  'stock',
+  'retailPrice',
+  'promoPrice',
+  'staffPrice',
+  'purchasePrice',
+  'minPricePcs',
+  'minPriceCtn',
+] as const;
+const blank: ProductForm = {
   sku: '',
   name: '',
   category: 'Beef',
@@ -34,14 +61,14 @@ const blank: any = {
 };
 export function Products() {
   const {products, role} = useStore();
-  const [f, setF] = useState<any>(blank);
+  const [f, setF] = useState<ProductForm>(blank);
   const [msg, setMsg] = useState('');
-  const [old, setOld] = useState<any>(null);
+  const [old, setOld] = useState<{stock: number; retail: number; staff: number} | null>(null);
   const [uploading, setUploading] = useState(false);
   const [adjustingStock, setAdjustingStock] = useState(false);
   const [migrating, setMigrating] = useState(false);
-  const [migrationPreview, setMigrationPreview] = useState<any>(null);
-  const [privatePrices, setPrivatePrices] = useState<Record<string, any>>({});
+  const [migrationPreview, setMigrationPreview] = useState<MigrationResult | null>(null);
+  const [privatePrices, setPrivatePrices] = useState<Record<string, PrivatePrices>>({});
   useEffect(() => {
     if (role !== 'admin') {
       setPrivatePrices({});
@@ -51,7 +78,7 @@ export function Products() {
     getDocs(collection(db, 'productPrivate'))
       .then((s) => {
         if (active) {
-          const next: Record<string, any> = {};
+          const next: Record<string, PrivatePrices> = {};
           s.docs.forEach((d) => {
             next[d.id] = d.data();
           });
@@ -65,21 +92,13 @@ export function Products() {
       active = false;
     };
   }, [role]);
-  const k = (n: string) => (e: any) =>
-    setF({
-      ...f,
-      [n]: [
-        'stock',
-        'retailPrice',
-        'promoPrice',
-        'staffPrice',
-        'purchasePrice',
-        'minPricePcs',
-        'minPriceCtn',
-      ].includes(n)
-        ? +e.target.value
-        : e.target.value,
-    });
+  const k =
+    (n: keyof ProductForm) =>
+    (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
+      setF({
+        ...f,
+        [n]: (NUMERIC_FIELDS as readonly string[]).includes(n) ? +e.target.value : e.target.value,
+      });
 
   const updateSlab = (idx: number, field: 'minQty' | 'price', val: number) => {
     const slabs = [...(f.priceSlabs || [])];
@@ -90,11 +109,11 @@ export function Products() {
     setF({...f, priceSlabs: [...(f.priceSlabs || []), {minQty: 0, price: 0}]});
   };
   const removeSlab = (idx: number) => {
-    const slabs = (f.priceSlabs || []).filter((_: any, i: number) => i !== idx);
+    const slabs = (f.priceSlabs || []).filter((_, i) => i !== idx);
     setF({...f, priceSlabs: slabs});
   };
 
-  async function edit(p: any) {
+  async function edit(p: Product) {
     const [staffSnap, privateSnap] = await Promise.all([
       getDoc(doc(db, 'staffPrices', p.id)),
       role === 'admin' ? getDoc(doc(db, 'productPrivate', p.id)) : Promise.resolve(null),
@@ -117,14 +136,7 @@ export function Products() {
       setMsg('SKU and name are required.');
       return;
     }
-    const numericFields = [
-      'retailPrice',
-      'promoPrice',
-      'staffPrice',
-      'purchasePrice',
-      'minPricePcs',
-      'minPriceCtn',
-    ];
+    const numericFields = NUMERIC_FIELDS.filter((key) => key !== 'stock');
     if (numericFields.some((key) => !Number.isFinite(Number(f[key])) || Number(f[key]) < 0)) {
       setMsg('Enter valid non-negative numbers for all prices and stock.');
       return;
@@ -134,13 +146,13 @@ export function Products() {
       const {staffPrice, purchasePrice, minPricePcs, minPriceCtn, ...publicProduct} = f;
       const cleanSlabs = (publicProduct.priceSlabs || [])
         .filter(
-          (s: any) =>
+          (s) =>
             Number.isFinite(Number(s.minQty)) &&
             Number(s.minQty) > 0 &&
             Number.isFinite(Number(s.price)) &&
             Number(s.price) > 0,
         )
-        .sort((a: any, b: any) => a.minQty - b.minQty);
+        .sort((a, b) => a.minQty - b.minQty);
       const productData = {
         ...publicProduct,
         stock: old ? old.stock : 0,
@@ -184,7 +196,7 @@ export function Products() {
       setMsg('Could not save. Check your connection and permissions.');
     }
   }
-  async function adjustStock(p: any) {
+  async function adjustStock(p: Product) {
     const rawDelta = prompt(
       `Stock change for ${p.sku} (use a negative number to remove stock):`,
       '0',
@@ -211,9 +223,9 @@ export function Products() {
       const result = await adjust({sku: p.sku, delta: Number(rawDelta), reason: reason.trim()});
       const data = result.data as {from: number; to: number};
       setMsg(`${p.sku}: stock adjusted from ${data.from} to ${data.to} ${p.unit}.`);
-    } catch (err: any) {
+    } catch (err) {
       setMsg(
-        err?.code === 'functions/failed-precondition'
+        (err as {code?: string} | null)?.code === 'functions/failed-precondition'
           ? 'Adjustment rejected: stock cannot become negative.'
           : 'Stock adjustment failed. Check admin permissions and try again.',
       );
@@ -222,7 +234,7 @@ export function Products() {
     }
   }
 
-  async function reconcileStockCount(p: any) {
+  async function reconcileStockCount(p: Product) {
     const rawCount = prompt(
       `Physical quantity counted for ${p.sku} (system currently shows ${p.stock}):`,
       String(p.stock),
@@ -260,9 +272,9 @@ export function Products() {
           ? 'no variance'
           : `variance ${data.variance > 0 ? '+' : ''}${data.variance}`;
       setMsg(`${p.sku}: count saved. System ${data.from}, counted ${data.to} (${varianceText}).`);
-    } catch (err: any) {
+    } catch (err) {
       setMsg(
-        err?.code === 'functions/failed-precondition'
+        (err as {code?: string} | null)?.code === 'functions/failed-precondition'
           ? 'Count not applied: stock changed since the list loaded. Refresh and recount.'
           : 'Stock count failed. Check admin permissions and try again.',
       );
@@ -271,7 +283,7 @@ export function Products() {
     }
   }
 
-  async function receiveStock(p: any) {
+  async function receiveStock(p: Product) {
     const rawQuantity = prompt(`Quantity received for ${p.sku}:`, '1');
     if (rawQuantity === null) return;
     if (
@@ -324,10 +336,10 @@ export function Products() {
       const r = ref(storage, `products/${Date.now()}-${file.name.replace(/[^\w.-]/g, '_')}`);
       await uploadBytes(r, file);
       const url = await getDownloadURL(r);
-      setF((prev: any) => ({...prev, imageUrl: url}));
+      setF((prev) => ({...prev, imageUrl: url}));
       setMsg('Image uploaded! Click "Save product" to apply.');
-    } catch (err: any) {
-      setMsg('Photo upload failed: ' + (err?.message || 'Images under 5 MB only.'));
+    } catch (err) {
+      setMsg('Photo upload failed: ' + errorMessage(err, 'Images under 5 MB only.'));
     } finally {
       setUploading(false);
     }
@@ -338,13 +350,8 @@ export function Products() {
     try {
       const runMigration = httpsCallable(fns, 'migratePrivateProductFields');
       const result = await runMigration({dryRun: true});
-      setMigrationPreview(result.data);
-      const data = result.data as {
-        scanned: number;
-        migrated: number;
-        staffPricesMigrated: number;
-        privateFieldsFound: number;
-      };
+      const data = result.data as MigrationResult;
+      setMigrationPreview(data);
       setMsg(
         `Preview only: ${data.scanned} products scanned; ${data.migrated} would be cleaned; ${data.privateFieldsFound} private fields found; ${data.staffPricesMigrated} staff prices would be migrated. No changes made.`,
       );
@@ -369,7 +376,7 @@ export function Products() {
       const result = await runMigration({dryRun: false});
       const data = result.data as {scanned: number; migrated: number; staffPricesMigrated: number};
       const privateSnap = await getDocs(collection(db, 'productPrivate'));
-      const next: Record<string, any> = {};
+      const next: Record<string, PrivatePrices> = {};
       privateSnap.docs.forEach((d) => {
         next[d.id] = d.data();
       });
@@ -616,11 +623,11 @@ export function Products() {
           </div>
           {!f.priceSlabs || f.priceSlabs.length === 0 ? (
             <p className="text-[11px] text-ink/40 italic">
-              No slabs. Click "+ Add" to add quantity tiers.
+              No slabs. Click &ldquo;+ Add&rdquo; to add quantity tiers.
             </p>
           ) : (
             <div className="space-y-1.5">
-              {f.priceSlabs.map((s: any, idx: number) => (
+              {f.priceSlabs.map((s, idx) => (
                 <div key={idx} className="flex items-center gap-1.5">
                   <span className="text-[11px] font-semibold text-ink/70 w-12">T{idx + 1}:</span>
                   <input
@@ -789,17 +796,17 @@ export function Products() {
                     )}
                     {role === 'admin' && privatePrices[p.id]?.purchasePrice ? (
                       <span className="bg-emerald-50 text-emerald-800 px-1.5 py-0.5 rounded font-medium border border-emerald-200">
-                        Cost: RM{privatePrices[p.id].purchasePrice.toFixed(2)}
+                        Cost: RM{privatePrices[p.id]?.purchasePrice?.toFixed(2)}
                       </span>
                     ) : null}
                     {role === 'admin' && privatePrices[p.id]?.minPricePcs ? (
                       <span className="bg-amber-50 text-amber-800 px-1.5 py-0.5 rounded font-medium border border-amber-200">
-                        Min PCS: RM{privatePrices[p.id].minPricePcs.toFixed(2)}
+                        Min PCS: RM{privatePrices[p.id]?.minPricePcs?.toFixed(2)}
                       </span>
                     ) : null}
                     {role === 'admin' && privatePrices[p.id]?.minPriceCtn ? (
                       <span className="bg-indigo-50 text-indigo-800 px-1.5 py-0.5 rounded font-medium border border-indigo-200">
-                        Min CTN: RM{privatePrices[p.id].minPriceCtn.toFixed(2)}
+                        Min CTN: RM{privatePrices[p.id]?.minPriceCtn?.toFixed(2)}
                       </span>
                     ) : null}
                   </div>

@@ -14,12 +14,14 @@ import {
 import {ref, uploadBytes, getDownloadURL} from 'firebase/storage';
 import {db, storage} from '@/lib/firebase';
 import {useStore} from '@/lib/store';
+import {errorMessage} from '@/lib/errors';
+import type {Banner, Settings} from '@/lib/types';
 export function SettingsTab() {
   const {settings} = useStore();
-  const [f, setF] = useState<any>(settings);
+  const [f, setF] = useState<Settings>(settings);
   const [msg, setMsg] = useState('');
   useEffect(() => setF(settings), [settings]);
-  const k = (n: string) => (e: any) =>
+  const k = (n: keyof Settings) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setF({...f, [n]: n === 'lowStockThreshold' ? +e.target.value : e.target.value});
   async function logo(file: File) {
     try {
@@ -42,7 +44,7 @@ export function SettingsTab() {
       setMsg('Could not save settings.');
     }
   }
-  const L: [string, string][] = [
+  const L: [keyof Settings, string][] = [
     ['companyName', 'Company name'],
     ['whatsappNumber', 'WhatsApp number (with country code)'],
     ['supportEmail', 'Support email'],
@@ -92,13 +94,13 @@ export function SettingsTab() {
 }
 
 function BannerManager() {
-  const [banners, setBanners] = useState<any[]>([]);
+  const [banners, setBanners] = useState<Banner[]>([]);
   const [uploading, setUploading] = useState(false);
   const [msg, setMsg] = useState('');
 
   useEffect(() => {
     return onSnapshot(query(collection(db, 'banners'), orderBy('order', 'asc')), (s) => {
-      setBanners(s.docs.map((d) => ({id: d.id, ...d.data()})));
+      setBanners(s.docs.map((d) => ({id: d.id, ...d.data()}) as Banner));
     });
   }, []);
 
@@ -117,8 +119,8 @@ function BannerManager() {
         createdAt: new Date(),
       });
       setMsg('Banner added!');
-    } catch (e: any) {
-      setMsg('Upload failed: ' + (e?.message || 'Image under 5 MB only.'));
+    } catch (e) {
+      setMsg('Upload failed: ' + errorMessage(e, 'Image under 5 MB only.'));
     } finally {
       setUploading(false);
     }

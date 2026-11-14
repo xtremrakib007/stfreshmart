@@ -3,6 +3,7 @@ import {useEffect, useRef, useState} from 'react';
 import {collection, onSnapshot, orderBy, query, limit} from 'firebase/firestore';
 import {db} from '@/lib/firebase';
 import {useStore} from '@/lib/store';
+import type {Order} from '@/lib/types';
 import {Products} from './products';
 import {Suppliers} from './suppliers';
 import {InventoryHistory} from './inventory-history';
@@ -24,14 +25,14 @@ function beep() {
 export default function Admin() {
   const {role, products, settings} = useStore();
   const [tab, setTab] = useState('Orders');
-  const [orders, setOrders] = useState<any[]>([]);
+  const [orders, setOrders] = useState<Order[]>([]);
   const prev = useRef<number | null>(null);
 
   useEffect(() => {
     if (role === 'admin' || role === 'staff') {
       return onSnapshot(
         query(collection(db, 'orders'), orderBy('createdAt', 'desc'), limit(300)),
-        (s) => setOrders(s.docs.map((d) => ({id: d.id, ...d.data()}))),
+        (s) => setOrders(s.docs.map((d) => ({id: d.id, ...d.data()}) as Order)),
       );
     }
   }, [role]);

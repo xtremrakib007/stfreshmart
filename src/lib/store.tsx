@@ -30,7 +30,7 @@ interface Ctx {
 // Only the STSB customer portal may be shown (the link is written by the ERP link).
 const PORTAL_RE =
   /^https:\/\/(sales\.stfreshmart\.my|stfm-sales\.web\.app)\/customer\?t=[a-f0-9]{32}$/;
-const C = createContext<Ctx>(null as any);
+const C = createContext<Ctx>(null as unknown as Ctx);
 export const useStore = () => useContext(C);
 export function Providers({children}: {children: ReactNode}) {
   const [user, setUser] = useState<User | null>(null);

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import {collection, query, where, orderBy, onSnapshot} from 'firebase/firestore';
 import {db} from '@/lib/firebase';
 import {useStore} from '@/lib/store';
+import type {Banner} from '@/lib/types';
 
 const CAT_EMOJIS: Record<string, string> = {
   FROZEN: '❄️',
@@ -26,12 +27,12 @@ const CAT_EMOJIS: Record<string, string> = {
 };
 
 function BannerCarousel() {
-  const [banners, setBanners] = useState<any[]>([]);
+  const [banners, setBanners] = useState<Banner[]>([]);
   const [idx, setIdx] = useState(0);
   useEffect(() => {
     return onSnapshot(
       query(collection(db, 'banners'), where('active', '==', true), orderBy('order', 'asc')),
-      (s) => setBanners(s.docs.map((d) => ({id: d.id, ...d.data()}))),
+      (s) => setBanners(s.docs.map((d) => ({id: d.id, ...d.data()}) as Banner)),
     );
   }, []);
   useEffect(() => {
