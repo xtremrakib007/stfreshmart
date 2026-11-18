@@ -5,6 +5,7 @@ import {collection, doc, getDoc, onSnapshot, query, where} from 'firebase/firest
 import {auth, db} from './firebase';
 import {takeSsoTicket, redeemSso} from './sso';
 import {reportError} from './errors';
+import {LOC} from './country';
 import {
   CTN,
   PCS,
@@ -23,7 +24,7 @@ const DEF: Settings = {
   companyName: 'Sairah Trading Sdn Bhd',
   whatsappNumber: '',
   lowStockThreshold: 10,
-  currency: 'RM',
+  currency: LOC.symbol,
 };
 /**
  * Quantities by cart key: the product id for pieces, `${id}@CTN` for cartons.

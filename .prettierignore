@@ -7,3 +7,6 @@ next-env.d.ts
 firestore.rules
 storage.rules
 .firebaserc
+# Exact copies of the Sales App's js/countries.js (checked byte for byte there)
+src/lib/countries.js
+functions/countries.js
