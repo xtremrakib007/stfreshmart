@@ -37,7 +37,9 @@ export function SettingsTab() {
   }
   async function save() {
     if (!/^\d{9,15}$/.test(String(f.whatsappNumber).replace(/\D/g, ''))) {
-      setMsg(`Enter the WhatsApp number with country code, e.g. ${LOC.intl(LOC.mobileHint) || '60123456789'}.`);
+      setMsg(
+        `Enter the WhatsApp number with country code, e.g. ${LOC.intl(LOC.mobileHint) || '60123456789'}.`,
+      );
       return;
     }
     try {
