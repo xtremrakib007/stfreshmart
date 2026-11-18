@@ -15,6 +15,7 @@ import {
 import {ref, uploadBytes, getDownloadURL} from 'firebase/storage';
 import {db, storage} from '@/lib/firebase';
 import {useStore} from '@/lib/store';
+import {LOC} from '@/lib/country';
 import {errorMessage, reportError} from '@/lib/errors';
 import type {Banner, Settings} from '@/lib/types';
 export function SettingsTab() {
@@ -36,7 +37,7 @@ export function SettingsTab() {
   }
   async function save() {
     if (!/^\d{9,15}$/.test(String(f.whatsappNumber).replace(/\D/g, ''))) {
-      setMsg('Enter the WhatsApp number with country code, e.g. 60123456789.');
+      setMsg(`Enter the WhatsApp number with country code, e.g. ${LOC.intl(LOC.mobileHint) || '60123456789'}.`);
       return;
     }
     try {

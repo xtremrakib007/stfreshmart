@@ -4,6 +4,7 @@ const admin = require('firebase-admin');
 const {FieldValue, Timestamp} = require('firebase-admin/firestore');
 const crypto = require('crypto');
 const pricing = require('./pricing.js');
+const {LOC} = require('./countries.js'); // exact copy of src/lib/countries.js
 admin.initializeApp();
 const opt = {region: 'asia-southeast1'};
 const db = admin.firestore();
@@ -174,7 +175,7 @@ async function guestCheckoutLimit(phone, raw) {
   const digits =
     String(phone || '')
       .replace(/\D/g, '')
-      .replace(/^0/, '60') || 'none';
+      .replace(/^0/, LOC.dial) || 'none';
   const ip =
     String((raw && ((raw.headers && raw.headers['x-forwarded-for']) || raw.ip)) || '')
       .split(',')[0]
@@ -366,7 +367,7 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
       orderId: saved.orderId,
       lines: existing.items,
       total: existing.total,
-      currency: existing.currency || 'RM',
+      currency: existing.currency || LOC.symbol,
       message: existing.message,
     };
   }
@@ -446,7 +447,7 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
   const currency =
     currencySnap.exists && typeof currencySnap.data().currency === 'string'
       ? currencySnap.data().currency
-      : 'RM';
+      : LOC.symbol;
   const message = [
     method === 'URGENT DELIVERY' ? 'URGENT ORDER' : 'NEW ORDER REQUEST',
     `Customer: ${customer.name.trim()}`,
@@ -1021,7 +1022,7 @@ exports.updateOrderStatus = onCall(opt, async (req) => {
 exports.expireStockReservations = onSchedule(
   {
     schedule: 'every 10 minutes',
-    timeZone: 'Asia/Kuala_Lumpur',
+    timeZone: LOC.timeZone,
     region: 'asia-southeast1',
     maxInstances: 1,
   },
@@ -1261,12 +1262,7 @@ exports.redeemSsoTicket = onCall(opt, async (req) => {
 // code is checked, the customer's own password is set, and they are logged
 // in. A code works for 10 minutes and for 5 tries; each try is counted.
 const LOGIN_CODE_TRIES = 5;
-const normalizePhone = (phone) => {
-  let d = String(phone || '').replace(/\D/g, '');
-  if (d.startsWith('0')) d = '6' + d;
-  else if (d.startsWith('1')) d = '60' + d;
-  return /^601\d{8,9}$/.test(d) ? d : '';
-};
+const normalizePhone = (phone) => LOC.phone(phone);
 const hashLoginCode = (salt, digits, code) =>
   crypto.createHash('sha256').update(`${salt}:${digits}:${code}`).digest('hex');
 exports.verifyLoginCode = onCall(opt, async (req) => {

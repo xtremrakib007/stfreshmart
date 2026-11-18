@@ -5,6 +5,7 @@ import {doc, getDoc} from 'firebase/firestore';
 import {httpsCallable} from 'firebase/functions';
 import {auth, db, fns} from '@/lib/firebase';
 import {useStore} from '@/lib/store';
+import {LOC} from '@/lib/country';
 import {loginEmail, normalizePhone} from '@/lib/phone';
 import {reportError} from '@/lib/errors';
 
@@ -67,7 +68,7 @@ export default function Login() {
     setErr('');
     setInfo('');
     if (!normalizePhone(phone)) {
-      setErr('Enter your shop’s mobile number, e.g. 012-345 6789.');
+      setErr(`Enter your shop’s mobile number, e.g. ${LOC.mobileHint}.`);
       return;
     }
     setBusy(true);

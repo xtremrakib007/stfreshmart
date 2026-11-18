@@ -3,6 +3,7 @@ import {useState} from 'react';
 import {httpsCallable} from 'firebase/functions';
 import {fns} from '@/lib/firebase';
 import {useStore} from '@/lib/store';
+import {LOC} from '@/lib/country';
 import {errorMessage, reportError} from '@/lib/errors';
 import type {Order, OrderItem} from '@/lib/types';
 
@@ -50,7 +51,7 @@ export function Orders({orders}: {orders: Order[]}) {
       `*PRE-INVOICE / ORDER CONFIRMATION*`,
       `--------------------------------`,
       `*Order #:* ORD-${o.id.slice(-6).toUpperCase()}`,
-      `*Date:* ${o.createdAt?.toDate ? o.createdAt.toDate().toLocaleString('en-MY') : new Date().toLocaleDateString()}`,
+      `*Date:* ${o.createdAt?.toDate ? o.createdAt.toDate().toLocaleString(LOC.locale) : new Date().toLocaleDateString()}`,
       `*Status:* ${o.status}`,
       `*Customer:* ${o.customer.name}`,
       o.customer.company ? `*Company:* ${o.customer.company}` : '',
@@ -123,7 +124,7 @@ export function Orders({orders}: {orders: Order[]}) {
               </div>
               <p className="text-ink/70 mt-1">
                 {o.method} · {settings.currency}
-                {o.total.toFixed(2)} · {o.createdAt?.toDate?.().toLocaleString('en-MY')} · by{' '}
+                {o.total.toFixed(2)} · {o.createdAt?.toDate?.().toLocaleString(LOC.locale)} · by{' '}
                 {o.placedBy}
               </p>
 
@@ -256,7 +257,7 @@ export function Orders({orders}: {orders: Order[]}) {
                   <p className="text-xs text-ink/70">
                     Date:{' '}
                     {invOrder.createdAt?.toDate
-                      ? invOrder.createdAt.toDate().toLocaleDateString('en-MY')
+                      ? invOrder.createdAt.toDate().toLocaleDateString(LOC.locale)
                       : new Date().toLocaleDateString()}
                   </p>
                   <p className="text-xs text-ink/70">
