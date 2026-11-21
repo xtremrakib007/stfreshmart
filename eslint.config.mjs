@@ -10,6 +10,9 @@ const eslintConfig = [
       'functions/**',
       'emulator-tests/**',
       'next-env.d.ts',
+      // Exact copy of the Sales App's js/i18n.js, and the shop's language lists (same format)
+      'src/lib/i18n.js',
+      'src/lib/i18n/**',
     ],
   },
   ...nextVitals,

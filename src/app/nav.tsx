@@ -2,10 +2,26 @@
 import Link from 'next/link';
 import {signOut} from 'firebase/auth';
 import {auth} from '@/lib/firebase';
+import {useEffect, useState} from 'react';
 import {useStore} from '@/lib/store';
+import {loadLanguages, pickerLanguages, type Languages} from '@/lib/lang';
 export function Nav() {
   const {settings, role, tier, count, user, member, mustChangePassword, portalUrl, problems} =
     useStore();
+  // Languages load once the page is up (English needs nothing but the picker).
+  const [i18n, setI18n] = useState<Languages | null>(null);
+  useEffect(() => {
+    loadLanguages()
+      .then(setI18n)
+      .catch(() => setI18n(null));
+  }, []);
+  // Hidden until the shop turns a language on (or someone is already reading one);
+  // admins review the others from Admin → Settings.
+  const turnedOn = settings.languages || [];
+  const langs =
+    i18n && (turnedOn.length > 0 || i18n.lang !== 'en')
+      ? pickerLanguages(i18n, turnedOn, role === 'admin')
+      : [];
   return (
     <header className="sticky top-0 z-10 border-b border-line bg-frost/95 backdrop-blur">
       <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
@@ -47,8 +63,23 @@ export function Nav() {
           ) : (
             <Link href="/login">Log in</Link>
           )}
+          {i18n && langs.length > 1 && (
+            <select
+              aria-label="Language"
+              translate="no"
+              className="rounded border border-line bg-white px-1 py-1 text-xs"
+              value={i18n.lang}
+              onChange={(e) => i18n.set(e.target.value)}
+            >
+              {langs.map((l) => (
+                <option key={l.code} value={l.code}>
+                  {l.checked ? l.native : `${l.native} (not checked yet)`}
+                </option>
+              ))}
+            </select>
+          )}
           <Link href="/cart" className="btn">
-            Cart ({count})
+            {`Cart (${count})`}
           </Link>
         </nav>
       </div>

@@ -10,3 +10,7 @@ storage.rules
 # Exact copies of the Sales App's js/countries.js (checked byte for byte there)
 src/lib/countries.js
 functions/countries.js
+# Exact copy of the Sales App's js/i18n.js
+src/lib/i18n.js
+# The shop's language lists (one entry per line, like the Sales App's)
+src/lib/i18n/
