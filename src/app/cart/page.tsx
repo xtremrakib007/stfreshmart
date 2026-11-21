@@ -74,8 +74,7 @@ function CartRow({it}: {it: CartItem}) {
           <p className="text-xs text-ink/60">
             {it.ctnQty > 0 && (
               <>
-                {settings.currency}
-                {it.ctnPrice.toFixed(2)} / CTN of {size}
+                {`${settings.currency}${it.ctnPrice.toFixed(2)} / CTN of ${size}`}
                 {discounted(CTN, it.ctnPrice) && tag}
               </>
             )}
@@ -110,7 +109,7 @@ function CartRow({it}: {it: CartItem}) {
       </div>
       {short && (
         <p className="mt-1 text-xs text-amber-700">
-          Only {p.stock} {p.unit} in stock ({it.pieces} {p.unit} in your cart).
+          {`Only ${p.stock} ${p.unit} in stock (${it.pieces} ${p.unit} in your cart).`}
         </p>
       )}
     </div>

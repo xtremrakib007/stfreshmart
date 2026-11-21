@@ -18,11 +18,29 @@ import {useStore} from '@/lib/store';
 import {LOC} from '@/lib/country';
 import {errorMessage, reportError} from '@/lib/errors';
 import type {Banner, Settings} from '@/lib/types';
+import {loadLanguages, type Language, type Languages} from '@/lib/lang';
 export function SettingsTab() {
   const {settings} = useStore();
   const [f, setF] = useState<Settings>(settings);
   const [msg, setMsg] = useState('');
+  const [langs, setLangs] = useState<Language[]>([]);
+  const [engine, setEngine] = useState<Languages | null>(null);
   useEffect(() => setF(settings), [settings]);
+  useEffect(() => {
+    loadLanguages()
+      .then((I) => {
+        setEngine(I);
+        setLangs(I.choices([], true).filter((l) => l.code !== 'en'));
+      })
+      .catch(() => setLangs([]));
+  }, []);
+  const toggleLang = (code: string, on: boolean) =>
+    setF({
+      ...f,
+      languages: on
+        ? [...(f.languages || []).filter((c) => c !== code), code]
+        : (f.languages || []).filter((c) => c !== code),
+    });
   const k = (n: keyof Settings) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setF({...f, [n]: n === 'lowStockThreshold' ? +e.target.value : e.target.value});
   async function logo(file: File) {
@@ -83,6 +101,42 @@ export function SettingsTab() {
             onChange={(e) => e.target.files && logo(e.target.files[0])}
           />
         </div>
+        {langs.length > 0 && (
+          <div>
+            <label className="lbl">Languages customers can choose</label>
+            <p className="mb-1 text-xs text-ink/60">
+              English is always there. Turn a language on once a native speaker has checked it;
+              until then only admins see it in the top bar, to review it.
+            </p>
+            {langs.map((l) => (
+              <label key={l.code} className="mr-4 inline-flex items-center gap-1.5 text-sm">
+                <input
+                  type="checkbox"
+                  checked={(f.languages || []).includes(l.code)}
+                  onChange={(e) => toggleLang(l.code, e.target.checked)}
+                />
+                <span translate="no">{l.native}</span>
+              </label>
+            ))}
+            {engine && (
+              <p className="mt-2 text-sm">
+                Review the shop in a language:{' '}
+                <select
+                  translate="no"
+                  className="rounded border border-line bg-white px-1 py-1 text-sm"
+                  value={engine.lang}
+                  onChange={(e) => engine.set(e.target.value)}
+                >
+                  {engine.choices([], true).map((l) => (
+                    <option key={l.code} value={l.code}>
+                      {l.native}
+                    </option>
+                  ))}
+                </select>
+              </p>
+            )}
+          </div>
+        )}
         <button className="btn" onClick={save}>
           Save settings
         </button>

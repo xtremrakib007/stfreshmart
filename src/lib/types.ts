@@ -51,6 +51,8 @@ export interface Settings {
   logoUrl?: string;
   supportEmail?: string;
   supportPhone?: string;
+  /** Languages customers may choose (besides English), once a native speaker checked them. */
+  languages?: string[];
 }
 
 /** A Firestore Timestamp as read by the web SDK, or missing while a server timestamp is pending. */

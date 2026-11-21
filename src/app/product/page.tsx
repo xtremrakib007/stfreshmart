@@ -93,7 +93,7 @@ export default function ProductPage() {
         href={backHref}
         className="inline-flex items-center gap-1.5 text-sm font-medium text-ink/70 hover:text-ink"
       >
-        <span>←</span> Back to {fromCat || 'catalog'}
+        <span>←</span> {fromCat ? `Back to ${fromCat}` : 'Back to catalog'}
       </Link>
       <div className="grid gap-8 md:grid-cols-2">
         {p.imageUrl && !imgErr ? (
@@ -134,7 +134,9 @@ export default function ProductPage() {
               {p.category}
             </span>
             <h1 className="mt-2 text-2xl font-bold sm:text-3xl">{p.name}</h1>
-            <p className="text-xs text-ink/50 mt-1">SKU: {p.sku}</p>
+            <p className="text-xs text-ink/50 mt-1">
+              SKU: <span translate="no">{p.sku}</span>
+            </p>
           </div>
           {!pieces && <p className="text-sm font-semibold text-ink/70">Sold by the carton only</p>}
           <div className={'grid gap-3 ' + (cartons && pieces ? 'grid-cols-2' : 'grid-cols-1')}>
@@ -251,18 +253,15 @@ export default function ProductPage() {
             </button>
             {inCartCtn + inCartPcs > 0 && (
               <Link href="/cart" className="btn-alt px-4 py-2.5 text-sm">
-                In cart:{' '}
-                {[inCartCtn ? `${inCartCtn} CTN` : '', inCartPcs ? `${inCartPcs} ${p.unit}` : '']
-                  .filter(Boolean)
-                  .join(' + ')}{' '}
-                →
+                {`In cart: ${[inCartCtn ? `${inCartCtn} CTN` : '', inCartPcs ? `${inCartPcs} ${p.unit}` : ''].filter(Boolean).join(' + ')} →`}
               </Link>
             )}
           </div>
           {!fits && s !== 'Out Of Stock' && (
             <p className="text-sm text-amber-700">
-              Only {Math.max(0, piecesLeft)} {p.unit} left to add
-              {cartons ? ` (${Math.floor(Math.max(0, piecesLeft) / size)} cartons)` : ''}.
+              {cartons
+                ? `Only ${Math.max(0, piecesLeft)} ${p.unit} left to add (${Math.floor(Math.max(0, piecesLeft) / size)} cartons).`
+                : `Only ${Math.max(0, piecesLeft)} ${p.unit} left to add.`}
             </p>
           )}
         </div>
@@ -330,8 +329,7 @@ function PriceBox(props: {
       {note && <p className="text-xs text-ink/60">{note}</p>}
       {lower && (
         <span className="mt-1 inline-block rounded bg-red-100 px-1.5 py-0.5 text-[11px] font-bold text-red-700">
-          Save {currency}
-          {(list - now).toFixed(2)} ({Math.round(((list - now) / list) * 100)}% off)
+          {`Save ${currency}${(list - now).toFixed(2)} (${Math.round(((list - now) / list) * 100)}% off)`}
         </span>
       )}
     </div>

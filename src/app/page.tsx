@@ -207,7 +207,7 @@ export default function Home() {
             onChange={(e) => selectCategory(e.target.value)}
             aria-label="Filter by category"
           >
-            <option value="">📂 All Categories ({visible.length})</option>
+            <option value="">{`📂 All Categories (${visible.length})`}</option>
             {categories.map((c) => {
               const emoji = CAT_EMOJIS[c.toUpperCase()] || '📦';
               const count = countByCategory.get(catKey(c)) || 0;
@@ -231,7 +231,7 @@ export default function Home() {
               : 'border-line bg-white text-ink/80 hover:border-ink/50')
           }
         >
-          All ({visible.length})
+          {`All (${visible.length})`}
         </button>
         {categories.map((c) => {
           const emoji = CAT_EMOJIS[c.toUpperCase()] || '📦';
@@ -335,14 +335,12 @@ export default function Home() {
                     </p>
                     {pcsBreaks.length > 1 && (
                       <p className="text-[9px] sm:text-[10px] text-blue-700 font-semibold leading-tight mt-0.5">
-                        Bulk from {settings.currency}
-                        {pcsBreaks[pcsBreaks.length - 1].price.toFixed(2)}
+                        {`Bulk from ${settings.currency}${pcsBreaks[pcsBreaks.length - 1].price.toFixed(2)}`}
                       </p>
                     )}
                     {cartons && pieces && (
                       <p className="text-[9px] sm:text-[10px] text-ink/70 leading-tight mt-0.5">
-                        Carton of {cartonSize(p)}: {settings.currency}
-                        {price(p, 1, CTN).toFixed(2)}
+                        {`Carton of ${cartonSize(p)}: ${settings.currency}${price(p, 1, CTN).toFixed(2)}`}
                       </p>
                     )}
                   </div>
@@ -394,7 +392,7 @@ export default function Home() {
       {hasMore && (
         <div ref={sentinel} className="mt-4 text-center">
           <button className="btn-alt" onClick={showMore}>
-            Show more ({list.length - shownCount} left)
+            {`Show more (${list.length - shownCount} left)`}
           </button>
         </div>
       )}
