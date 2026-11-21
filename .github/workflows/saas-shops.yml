@@ -1,0 +1,30 @@
+# SaaS: after every merge here, ask the Sales App repository to redeploy the
+# other companies' shops ("SaaS: deploy all companies", part "shop"). Sairah's
+# own shop keeps deploying through deploy.yml as before.
+#
+# Needs the secret SAAS_STS_DISPATCH_TOKEN: a GitHub token that may send
+# repository events to xtremrakib007/sts (fine-grained: Contents read and
+# write on that repository). Without it this does nothing.
+name: 'SaaS: update company shops'
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'emulator-tests/**'
+
+permissions:
+  contents: read
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ask the Sales App repository to deploy the shops
+        env:
+          GH_TOKEN: ${{ secrets.SAAS_STS_DISPATCH_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then echo "SAAS_STS_DISPATCH_TOKEN is not set: no other companies' shops to update."; exit 0; fi
+          gh api repos/xtremrakib007/sts/dispatches -f event_type=shop-updated -f "client_payload[sha]=$GITHUB_SHA"
