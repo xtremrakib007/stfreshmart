@@ -329,5 +329,6 @@
     'Enter the payment reference from your banking app (at least 4 characters).': 'بینک ایپ کا ادائیگی ریفرنس درج کریں (کم از کم 4 حروف)۔',
     'We will contact you on your phone number if anything changes.': 'کچھ بدلنے پر ہم آپ کے فون نمبر پر رابطہ کریں گے۔',
     'Pay {a} by bank transfer to the account below, then enter the reference.': 'نیچے دیے اکاؤنٹ میں بینک ٹرانسفر سے {a} ادا کریں، پھر ریفرنس درج کریں۔',
+    'Menu': 'مینو',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

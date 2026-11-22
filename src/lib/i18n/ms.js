@@ -329,5 +329,6 @@
     'Enter the payment reference from your banking app (at least 4 characters).': 'Masukkan rujukan bayaran daripada aplikasi bank anda (sekurang-kurangnya 4 aksara).',
     'We will contact you on your phone number if anything changes.': 'Kami akan menghubungi anda melalui nombor telefon anda jika ada perubahan.',
     'Pay {a} by bank transfer to the account below, then enter the reference.': 'Bayar {a} melalui pindahan bank ke akaun di bawah, kemudian masukkan rujukan.',
+    'Menu': 'Menu',
   });
 })(typeof window !== 'undefined' ? window : globalThis);
