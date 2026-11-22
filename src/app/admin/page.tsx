@@ -12,6 +12,7 @@ import {Orders} from './orders';
 import {Staff} from './staff';
 import {ImportTab} from './import';
 import {SettingsTab} from './settings';
+import {Chats, useChats} from './chats';
 
 function beep() {
   try {
@@ -29,6 +30,13 @@ export default function Admin() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [ordersError, setOrdersError] = useState('');
   const prev = useRef<number | null>(null);
+  const {chats, error: chatsError} = useChats(role === 'admin' || role === 'staff');
+  const unreadChats = chats.filter((c) => c.staffUnread).length;
+  const prevChats = useRef<number | null>(null);
+  useEffect(() => {
+    if (prevChats.current !== null && unreadChats > prevChats.current) beep();
+    prevChats.current = unreadChats;
+  }, [unreadChats]);
 
   useEffect(() => {
     if (role === 'admin' || role === 'staff') {
@@ -63,8 +71,18 @@ export default function Admin() {
 
   const TABS =
     role === 'admin'
-      ? ['Dashboard', 'Products', 'Orders', 'Inventory', 'Suppliers', 'Staff', 'Import', 'Settings']
-      : ['Orders', 'Dashboard', 'Products', 'Inventory'];
+      ? [
+          'Dashboard',
+          'Products',
+          'Orders',
+          'Chats',
+          'Inventory',
+          'Suppliers',
+          'Staff',
+          'Import',
+          'Settings',
+        ]
+      : ['Orders', 'Chats', 'Dashboard', 'Products', 'Inventory'];
   const today = new Date().toDateString();
   const stat = [
     ['New orders', pending],
@@ -91,6 +109,7 @@ export default function Admin() {
           <button key={t} onClick={() => setTab(t)} className={tab === t ? 'btn' : 'btn-alt'}>
             {t}
             {t === 'Orders' && pending > 0 && ` (${pending})`}
+            {t === 'Chats' && unreadChats > 0 && ` (${unreadChats})`}
           </button>
         ))}
       </div>
@@ -107,6 +126,7 @@ export default function Admin() {
       {tab === 'Products' && <Products />}
       {tab === 'Suppliers' && role === 'admin' && <Suppliers />}
       {tab === 'Orders' && <Orders orders={orders} />}
+      {tab === 'Chats' && <Chats chats={chats} error={chatsError} />}
       {tab === 'Inventory' && <InventoryHistory />}
       {tab === 'Staff' && role === 'admin' && <Staff />}
       {tab === 'Import' && role === 'admin' && <ImportTab />}

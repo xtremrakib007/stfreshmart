@@ -82,7 +82,10 @@ service cloud.firestore {
     }
     // Registered-customer prices (synced from the ERP); hidden from guests.
     match /memberPrices/{id} {
-      allow read: if signed() && (me().role == 'customer' || me().role in ['staff', 'admin']);
+      // Not yet for a business that signed up on the shop and waits for approval.
+      allow read: if signed()
+        && ((me().role == 'customer' && me().get('signupPending', false) != true)
+          || me().role in ['staff', 'admin']);
       // Synced from the ERP; admins may set a price on the website (the
       // sync then leaves it alone).
       allow write: if isAdmin() && validPriceList();
@@ -92,7 +95,8 @@ service cloud.firestore {
     // functions only) and staff may read them.
     match /wholesalePrices/{id} {
       allow read: if signed()
-        && ((me().role == 'customer' && me().get('priceTier', '') == 'wholesale')
+        && ((me().role == 'customer' && me().get('priceTier', '') == 'wholesale'
+            && me().get('signupPending', false) != true)
           || me().role in ['staff', 'admin']);
       allow write: if isAdmin() && validPriceList();
     }
@@ -134,6 +138,80 @@ service cloud.firestore {
     match /suppliers/{id} {
       allow read: if isStaff();
       // Supplier records are changed only through the admin-guarded saveSupplier callable.
+      allow write: if false;
+    }
+    // ── Chat with us ──
+    // A chat's id is a long random key kept in the customer's browser: whoever
+    // holds it reads the chat (a logged-in customer's chat also needs their
+    // account). Staff see and answer every chat. The summary (last message,
+    // unread flags) is kept by the chatMessageCreated function.
+    function chatOpen(chat) {
+      return chat.uid == '' || (request.auth != null && request.auth.uid == chat.uid);
+    }
+    match /chats/{chatId} {
+      allow get: if isStaff() || (chatId.size() >= 20 && chatOpen(resource.data));
+      allow list: if isStaff();
+      allow create: if chatId.size() >= 20 && chatId.size() <= 40
+        && request.resource.data.keys().hasOnly(['name', 'phone', 'uid', 'createdAt', 'status'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 80
+        && request.resource.data.phone is string
+        && request.resource.data.phone.size() > 0 && request.resource.data.phone.size() <= 40
+        && request.resource.data.uid == (request.auth == null ? '' : request.auth.uid)
+        && request.resource.data.status == 'open'
+        && request.resource.data.createdAt == request.time;
+      // Staff: mark read or closed. Customer: mark their replies read.
+      allow update: if (isStaff()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['staffUnread', 'status'])
+          && request.resource.data.status in ['open', 'closed'])
+        || (chatOpen(resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['customerUnread'])
+          && request.resource.data.customerUnread == false);
+      allow delete: if isAdmin();
+      match /messages/{msgId} {
+        function chat() {
+          return get(/databases/$(db)/documents/chats/$(chatId)).data;
+        }
+        allow read: if isStaff() || (chatId.size() >= 20 && chatOpen(chat()));
+        allow create: if request.resource.data.text is string
+          && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 1000
+          && request.resource.data.at == request.time
+          && ((isStaff()
+              && request.resource.data.keys().hasOnly(['from', 'text', 'at', 'by'])
+              && request.resource.data.from == 'staff'
+              && request.resource.data.by is string && request.resource.data.by.size() <= 80)
+            || (chatId.size() >= 20 && chatOpen(chat())
+              && request.resource.data.keys().hasOnly(['from', 'text', 'at'])
+              && request.resource.data.from == 'customer'));
+        allow update, delete: if false;
+      }
+    }
+    // Stock changes for ERP products asked for in the shop's admin. The ERP
+    // fetches them, posts them in its stock ledger and writes back the outcome.
+    match /erpStockRequests/{id} {
+      allow read: if isStaff();
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly([
+          'sku', 'erpProductId', 'name', 'type', 'qty', 'countedQty', 'reason', 'supplier',
+          'reference', 'unitCost', 'requestedBy', 'requestedByName', 'createdAt', 'status'])
+        && request.resource.data.sku is string && request.resource.data.sku.size() > 0
+        && request.resource.data.erpProductId is string && request.resource.data.erpProductId.size() > 0
+        && request.resource.data.type in ['receipt', 'adjust_in', 'adjust_out', 'damage', 'count']
+        && (request.resource.data.type == 'count'
+          ? (request.resource.data.countedQty is number && request.resource.data.countedQty >= 0
+            && request.resource.data.countedQty <= 1000000)
+          : (request.resource.data.qty is number && request.resource.data.qty > 0
+            && request.resource.data.qty <= 100000))
+        && request.resource.data.reason is string && request.resource.data.reason.size() <= 300
+        && request.resource.data.requestedBy == request.auth.uid
+        && request.resource.data.status == 'new'
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+    // Businesses that signed up on the shop (written by registerBusiness; the
+    // ERP fetches them and writes back the outcome).
+    match /signups/{uid} {
+      allow read: if isAdmin() || (request.auth != null && request.auth.uid == uid);
       allow write: if false;
     }
     match /banners/{id} {

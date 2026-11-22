@@ -11,6 +11,7 @@ const {
   deleteField,
   doc,
   getDoc,
+  getDocs,
   setDoc,
   updateDoc,
   deleteDoc,
@@ -501,5 +502,154 @@ describe('storage', () => {
       }),
     );
     await assertFails(getBytes(ref(env.unauthenticatedContext().storage(), 'private/invoice.pdf')));
+  });
+});
+
+describe('chat with us', () => {
+  const ID = 'k3j9x8w7v6u5t4s3r2q1p0aa';
+  const chatDoc = (uid = '') => ({
+    name: 'Ah Seng',
+    phone: '0123456789',
+    uid,
+    status: 'open',
+    createdAt: serverTimestamp(),
+  });
+  test('a visitor starts a chat with a long random id and writes customer messages', async () => {
+    await assertSucceeds(setDoc(doc(guest(), `chats/${ID}`), chatDoc()));
+    await assertSucceeds(getDoc(doc(guest(), `chats/${ID}`)));
+    await assertSucceeds(
+      addDoc(collection(guest(), `chats/${ID}/messages`), {
+        from: 'customer',
+        text: 'Do you have Milo 1kg?',
+        at: serverTimestamp(),
+      }),
+    );
+    // Not as staff, not empty, not too long, nothing else
+    await assertFails(
+      addDoc(collection(guest(), `chats/${ID}/messages`), {
+        from: 'staff',
+        text: 'x',
+        at: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      addDoc(collection(guest(), `chats/${ID}/messages`), {
+        from: 'customer',
+        text: 'x'.repeat(1001),
+        at: serverTimestamp(),
+      }),
+    );
+    // Short (guessable) ids, someone else's account, faked unread flags
+    await assertFails(setDoc(doc(guest(), 'chats/short'), chatDoc()));
+    await assertFails(setDoc(doc(guest(), `chats/${ID}x`), chatDoc('staff')));
+    await assertFails(setDoc(doc(guest(), `chats/${ID}y`), {...chatDoc(), staffUnread: false}));
+  });
+  test('only staff list chats; staff reply and mark them read; customers clear their own dot', async () => {
+    await setDoc(doc(guest(), `chats/${ID}`), chatDoc());
+    await assertFails(getDocs(collection(guest(), 'chats')));
+    await assertSucceeds(getDocs(collection(as('staff'), 'chats')));
+    await assertSucceeds(
+      addDoc(collection(as('staff'), `chats/${ID}/messages`), {
+        from: 'staff',
+        text: 'Yes, in stock.',
+        by: 'Siti',
+        at: serverTimestamp(),
+      }),
+    );
+    await assertSucceeds(updateDoc(doc(as('staff'), `chats/${ID}`), {staffUnread: false}));
+    await assertSucceeds(updateDoc(doc(guest(), `chats/${ID}`), {customerUnread: false}));
+    await assertFails(updateDoc(doc(guest(), `chats/${ID}`), {staffUnread: true, x: 1}));
+    await assertFails(updateDoc(doc(guest(), `chats/${ID}`), {lastText: 'fake'}));
+  });
+  test("a logged-in customer's chat is theirs only", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'users/cust1'), {role: 'customer', active: true});
+    });
+    await assertSucceeds(setDoc(doc(as('cust1'), `chats/${ID}`), chatDoc('cust1')));
+    await assertSucceeds(getDoc(doc(as('cust1'), `chats/${ID}`)));
+    await assertFails(getDoc(doc(guest(), `chats/${ID}`)));
+    await assertFails(getDocs(collection(guest(), `chats/${ID}/messages`)));
+  });
+});
+
+describe('stock changes sent to the ERP', () => {
+  const req = (over = {}) => ({
+    sku: 'ACTIVE1',
+    erpProductId: 'p1',
+    name: 'Active',
+    type: 'receipt',
+    qty: 24,
+    reason: 'Received in the online shop from Supplier A',
+    supplier: 'Supplier A',
+    requestedBy: 'admin',
+    requestedByName: 'Admin',
+    status: 'new',
+    createdAt: serverTimestamp(),
+    ...over,
+  });
+  test('admins ask; the ERP alone writes back', async () => {
+    await assertSucceeds(addDoc(collection(as('admin'), 'erpStockRequests'), req()));
+    const {countedQty, ...count} = req({type: 'count', countedQty: 10});
+    delete count.qty;
+    await assertSucceeds(
+      addDoc(collection(as('admin'), 'erpStockRequests'), {...count, countedQty}),
+    );
+    await assertFails(
+      addDoc(collection(as('staff'), 'erpStockRequests'), req({requestedBy: 'staff'})),
+    );
+    await assertFails(addDoc(collection(as('admin'), 'erpStockRequests'), req({status: 'posted'})));
+    await assertFails(addDoc(collection(as('admin'), 'erpStockRequests'), req({qty: 0})));
+    await assertFails(addDoc(collection(as('admin'), 'erpStockRequests'), req({type: 'sale'})));
+    await assertFails(
+      addDoc(collection(as('admin'), 'erpStockRequests'), req({requestedBy: 'someoneElse'})),
+    );
+    const r = await addDoc(collection(as('admin'), 'erpStockRequests'), req());
+    await assertFails(updateDoc(doc(as('admin'), `erpStockRequests/${r.id}`), {status: 'posted'}));
+    await assertSucceeds(getDocs(collection(as('staff'), 'erpStockRequests')));
+    await assertFails(getDocs(collection(guest(), 'erpStockRequests')));
+  });
+});
+
+describe('business sign-ups', () => {
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const d = ctx.firestore();
+      await setDoc(doc(d, 'users/m60123456789'), {
+        role: 'customer',
+        active: true,
+        signupPending: true,
+      });
+      await setDoc(doc(d, 'signups/m60123456789'), {company: 'Kedai Baru', status: 'new'});
+      await setDoc(doc(d, 'memberPrices/ACTIVE1'), {price: 9, setInShop: false});
+      await setDoc(doc(d, 'wholesalePrices/ACTIVE1'), {price: 8, setInShop: false});
+    });
+  });
+  test('a business waiting for approval sees visitor prices only; it reads its own sign-up', async () => {
+    await assertFails(getDoc(doc(as('m60123456789'), 'memberPrices/ACTIVE1')));
+    await assertFails(getDoc(doc(as('m60123456789'), 'wholesalePrices/ACTIVE1')));
+    await assertSucceeds(getDoc(doc(as('m60123456789'), 'signups/m60123456789')));
+    await assertFails(
+      updateDoc(doc(as('m60123456789'), 'signups/m60123456789'), {status: 'approved'}),
+    );
+    await assertFails(getDoc(doc(as('staff'), 'signups/m60123456789')));
+    await assertSucceeds(getDoc(doc(as('admin'), 'signups/m60123456789')));
+  });
+});
+
+describe('banners and logo uploads', () => {
+  const image = new Uint8Array([137, 80, 78, 71]);
+  test('staff and guests cannot upload banners or the logo', async () => {
+    for (const p of ['banners/a.png', 'logo/a.png']) {
+      await assertFails(
+        uploadBytes(ref(env.authenticatedContext('staff').storage(), p), image, {
+          contentType: 'image/png',
+        }),
+      );
+      await assertFails(
+        uploadBytes(ref(env.unauthenticatedContext().storage(), p), image, {
+          contentType: 'image/png',
+        }),
+      );
+    }
   });
 });

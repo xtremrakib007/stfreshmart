@@ -1,5 +1,6 @@
 'use client';
 import {useEffect, useState} from 'react';
+import Link from 'next/link';
 import {signInWithEmailAndPassword, signInWithCustomToken} from 'firebase/auth';
 import {doc, getDoc} from 'firebase/firestore';
 import {httpsCallable} from 'firebase/functions';
@@ -36,6 +37,19 @@ export default function Login() {
       setPhone((p0) => p0 || String(user.email || '').split('@')[0] || '');
     }
   }, [user, mustChangePassword]);
+  // Straight after signing up on /signup: the login code is already on its way.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    if (q.get('signup') !== '1') return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the address
+    setTab('code');
+    setPhone(q.get('phone') || '');
+    setSent(true);
+    setWait(60);
+    setInfo(
+      'Thank you for signing up! A login code is on its way on WhatsApp: enter it below and choose your password. You see visitor prices until we approve your account.',
+    );
+  }, []);
   useEffect(() => {
     if (wait <= 0) return;
     const t = setTimeout(() => setWait((w) => w - 1), 1000);
@@ -230,6 +244,12 @@ export default function Login() {
       <p className="text-sm text-ink/70">
         Customers: log in with your shop&apos;s mobile number to see your customer prices. First
         time here? Use “First time or forgot password”. Staff: use your email.
+      </p>
+      <p className="text-sm">
+        New business?{' '}
+        <Link href="/signup" className="font-semibold text-brine underline">
+          Sign up with your company details
+        </Link>
       </p>
       <input
         className="inp"
