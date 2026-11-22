@@ -450,15 +450,17 @@ export default function Home() {
     <div className="space-y-10">
       <section className="space-y-4">
         <BannerCarousel />
-        <div className="rounded-2xl bg-gradient-to-br from-brine to-ink px-5 py-8 text-white sm:px-10 sm:py-10">
-          <h1 className="max-w-2xl text-2xl font-extrabold leading-tight tracking-tight sm:text-4xl">
-            Wholesale ordering, made easy
-          </h1>
-          <p className="mt-2 max-w-xl text-sm text-white/80 sm:text-base">
-            Order online at wholesale prices and we deliver to your shop.
-          </p>
-          <div className="mt-5 max-w-2xl text-ink">
-            <SearchBox value={q} onChange={search} big />
+        <div className="flex flex-col gap-3 rounded-2xl bg-gradient-to-br from-brine to-ink px-4 py-4 text-white sm:flex-row sm:items-center sm:gap-6 sm:px-6">
+          <div className="sm:w-1/2">
+            <h1 className="text-lg font-extrabold leading-tight tracking-tight sm:text-2xl">
+              Wholesale ordering, made easy
+            </h1>
+            <p className="text-xs text-white/80 sm:text-sm">
+              Order online at wholesale prices and we deliver to your shop.
+            </p>
+          </div>
+          <div className="text-ink sm:w-1/2">
+            <SearchBox value={q} onChange={search} />
           </div>
         </div>
         <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4">

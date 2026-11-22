@@ -1,0 +1,23 @@
+// sitemap.xml: the shop's public pages, for search engines.
+export const dynamic = 'force-static';
+
+const SITE = 'https://www.stfreshmart.my';
+const PAGES = [
+  '',
+  '/promotions',
+  '/new',
+  '/best-sellers',
+  '/reviews',
+  '/delivery',
+  '/about',
+  '/contact',
+  '/signup',
+];
+
+export default function sitemap() {
+  return PAGES.map((p) => ({
+    url: SITE + p,
+    changeFrequency: p ? 'weekly' : 'daily',
+    priority: p ? 0.7 : 1,
+  }));
+}

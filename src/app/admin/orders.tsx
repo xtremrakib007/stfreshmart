@@ -1,11 +1,26 @@
 'use client';
 import {useState} from 'react';
 import {httpsCallable} from 'firebase/functions';
-import {fns} from '@/lib/firebase';
+import {fns, storage} from '@/lib/firebase';
+import {getDownloadURL, ref as storageRef} from 'firebase/storage';
 import {useStore} from '@/lib/store';
 import {LOC} from '@/lib/country';
 import {errorMessage, reportError} from '@/lib/errors';
 import type {Order, OrderItem} from '@/lib/types';
+
+/** A customer's QR payment receipt (staff only, storage.rules receipts/). */
+async function openReceipt(path: string) {
+  const w = window.open('', '_blank');
+  try {
+    const url = await getDownloadURL(storageRef(storage, path));
+    if (w) w.location.href = url;
+    else window.open(url, '_blank');
+  } catch (e) {
+    w?.close();
+    reportError('admin:orders:receipt', e);
+    alert('Could not open the receipt.');
+  }
+}
 
 const NEXT: Record<string, [string, string]> = {
   Pending: ['Accepted', 'Accept'],
@@ -143,6 +158,28 @@ export function Orders({orders}: {orders: Order[]}) {
                     {d.date} {d.time} {d.reason && `· Reason: ${d.reason}`}
                   </p>
                   <p>Notes: {[d.instructions, d.notes].filter(Boolean).join('. ') || 'None'}</p>
+                  <p>
+                    Payment:{' '}
+                    {o.payment?.method === 'qr' ? (
+                      <>
+                        <strong>DuitNow QR</strong> · ref{' '}
+                        <span className="font-mono" translate="no">
+                          {o.payment.ref}
+                        </span>
+                        {o.payment.receiptPath && (
+                          <button
+                            type="button"
+                            className="ml-2 text-brine underline"
+                            onClick={() => openReceipt(o.payment!.receiptPath!)}
+                          >
+                            View receipt
+                          </button>
+                        )}
+                      </>
+                    ) : (
+                      <strong>Cash on delivery</strong>
+                    )}
+                  </p>
                   <ul className="list-disc pl-5 pt-1 space-y-0.5">
                     {o.items.map((i) => (
                       <li key={i.sku}>

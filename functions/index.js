@@ -1542,5 +1542,8 @@ exports.productPhotoChanged = onDocumentUpdated(
 exports.productCreated = onDocumentCreated({...opt, document: 'products/{id}'}, async (event) => {
   const p = event.data && event.data.data();
   if (!p || p.arrivedAt) return;
-  await event.data.ref.update({arrivedAt: FieldValue.serverTimestamp()});
+  // The product may already be gone again (deleted straight after); nothing to do then.
+  await event.data.ref.update({arrivedAt: FieldValue.serverTimestamp()}).catch((e) => {
+    if (e.code !== 5) console.warn('[new arrivals]', e.message);
+  });
 });

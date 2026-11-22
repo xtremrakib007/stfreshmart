@@ -1,10 +1,12 @@
 'use client';
 import {useState, useEffect} from 'react';
 import {httpsCallable} from 'firebase/functions';
-import {fns} from '@/lib/firebase';
+import {fns, storage} from '@/lib/firebase';
+import {ref as storageRef, uploadBytes} from 'firebase/storage';
 import Link from 'next/link';
 import {useStore} from '@/lib/store';
 import {CTN} from '@/lib/pricing';
+import {reportError} from '@/lib/errors';
 import {checkOrder, deliveryDates} from '@/lib/delivery';
 import {DeliveryNote, niceDate, useDelivery} from '../delivery-note';
 const M = {
@@ -81,6 +83,10 @@ export default function Checkout() {
   }));
   const total = lines.reduce((sum, line) => sum + line.qty * line.price, 0);
   const dl = useDelivery();
+  // Payment: cash on delivery, or DuitNow QR with the reference and an optional receipt photo.
+  const [pay, setPay] = useState<'cod' | 'qr'>('cod');
+  const [payRef, setPayRef] = useState('');
+  const [receipt, setReceipt] = useState<File | null>(null);
   const dates = dl.cfg.days.length ? deliveryDates(dl.cfg, dl.today, dl.hour, 12) : [];
   const F = (k: string, l: string, type = 'text', req = false) => (
     <div key={k}>
@@ -124,6 +130,10 @@ export default function Checkout() {
       setErr(rule);
       return;
     }
+    if (pay === 'qr' && payRef.trim().length < 4) {
+      setErr('Enter the payment reference from your banking app (at least 4 characters).');
+      return;
+    }
     setBusy(true);
     setErr('');
 
@@ -137,10 +147,29 @@ export default function Checkout() {
       } catch {}
     }
 
+    // The receipt photo goes up first; the order keeps where it is (staff can see it).
+    let receiptPath = '';
+    if (pay === 'qr' && receipt) {
+      try {
+        const ext = (receipt.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
+        const id = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) =>
+          b.toString(16).padStart(2, '0'),
+        ).join('');
+        receiptPath = `receipts/${id}.${ext}`;
+        await uploadBytes(storageRef(storage, receiptPath), receipt, {contentType: receipt.type});
+      } catch (e) {
+        reportError('checkout:receipt', e);
+        receiptPath = '';
+      }
+    }
     const payload = {
       customer: {name: f.name.trim(), phone: f.phone.trim(), company: (f.company || '').trim()},
       method: M[m],
       delivery: f,
+      payment:
+        pay === 'qr'
+          ? {method: 'qr', ref: payRef.trim(), ...(receiptPath ? {receiptPath} : {})}
+          : {method: 'cod'},
       // Pieces and cartons by product, as createOrder expects.
       items: Object.fromEntries(
         cartLines.filter((l) => l.unit !== CTN).map((l) => [l.product.id, l.qty]),
@@ -412,6 +441,78 @@ export default function Checkout() {
           {err}
         </p>
       )}
+      <div className="space-y-2">
+        <span className="lbl">Payment *</span>
+        <div className="grid grid-cols-2 gap-2">
+          {(
+            [
+              ['cod', m === 'pickup' ? '💵 Pay when you collect' : '💵 Cash on delivery'],
+              ['qr', '📱 DuitNow QR'],
+            ] as const
+          ).map(([k, l]) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => setPay(k)}
+              className={
+                'rounded-md border px-2 py-2 text-sm ' +
+                (pay === k ? 'border-ink bg-ink text-white' : 'border-line bg-white')
+              }
+            >
+              {l}
+            </button>
+          ))}
+        </div>
+        {pay === 'qr' && (
+          <div className="space-y-3 rounded-xl border border-line bg-white p-4 text-sm">
+            {settings.qrImageUrl ? (
+              <>
+                <p>
+                  {`Scan the QR with your banking app and pay ${settings.currency}${total.toFixed(2)}, then enter the reference below.`}
+                </p>
+                <img
+                  src={settings.qrImageUrl}
+                  alt="DuitNow QR"
+                  className="mx-auto h-56 w-56 rounded-lg border border-line object-contain"
+                />
+              </>
+            ) : (
+              <p>
+                {`Pay ${settings.currency}${total.toFixed(2)} by bank transfer to the account below, then enter the reference.`}
+              </p>
+            )}
+            {(settings.bankName || settings.bankAccount) && (
+              <p className="rounded bg-frost p-2" translate="no">
+                {[settings.bankName, settings.accountName, settings.bankAccount]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+            )}
+            <div>
+              <label className="lbl">Payment reference *</label>
+              <input
+                className="inp"
+                value={payRef}
+                maxLength={60}
+                onChange={(e) => setPayRef(e.target.value)}
+                placeholder="e.g. 202611221234567"
+              />
+            </div>
+            <div>
+              <label className="lbl">Receipt photo (optional)</label>
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) => {
+                  const file = e.target.files?.[0] || null;
+                  setReceipt(file && file.size < 5 * 1024 * 1024 ? file : null);
+                }}
+              />
+            </div>
+            <p className="text-xs text-ink/60">We check your payment and confirm your order.</p>
+          </div>
+        )}
+      </div>
       <p className="text-lg font-bold">
         Estimated total {settings.currency}
         {total.toFixed(2)}

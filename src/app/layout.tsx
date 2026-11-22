@@ -4,15 +4,46 @@ import {Providers} from '@/lib/store';
 import {Nav} from './nav';
 import {ChatButton} from './chat';
 import {Footer} from './footer';
+import {ADDRESS, MAP_URL} from '@/lib/company';
 const f = Bricolage_Grotesque({subsets: ['latin'], variable: '--font'});
+const SITE = 'https://www.stfreshmart.my';
 export const metadata = {
-  title: 'Sairah Trading Sdn Bhd | Wholesale Ordering',
+  metadataBase: new URL(SITE),
+  title: {
+    default: 'Sairah Trading Sdn Bhd | Wholesale Ordering',
+    template: '%s | Sairah Trading Sdn Bhd',
+  },
   description: 'Wholesale meat, fish, poultry and drinks in Perak',
+  alternates: {canonical: '/'},
+  openGraph: {
+    type: 'website',
+    siteName: 'Sairah Trading Sdn Bhd',
+    title: 'Sairah Trading Sdn Bhd | Wholesale Ordering',
+    description: 'Wholesale meat, fish, poultry and drinks in Perak',
+    url: SITE,
+    images: ['/logo.png'],
+  },
 };
+// The business for Google (address and map link: src/lib/company.ts).
+const BUSINESS = {
+  '@context': 'https://schema.org',
+  '@type': 'WholesaleStore',
+  name: 'Sairah Trading Sdn Bhd',
+  url: SITE,
+  logo: `${SITE}/logo.png`,
+  image: `${SITE}/logo.png`,
+  ...(ADDRESS ? {address: ADDRESS} : {}),
+  ...(MAP_URL ? {hasMap: MAP_URL} : {}),
+};
+
 export default function Root({children}: {children: React.ReactNode}) {
   return (
     <html lang="en">
       <body className={f.variable + ' font-sans'}>
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{__html: JSON.stringify(BUSINESS)}}
+        />
         <Providers>
           <Nav />
           <main className="mx-auto max-w-7xl px-4 pb-16 pt-5">{children}</main>

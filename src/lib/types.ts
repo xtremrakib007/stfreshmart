@@ -122,6 +122,8 @@ export interface Order {
   customer: {name: string; phone: string; company?: string};
   method: string;
   delivery?: OrderDelivery;
+  /** How the customer pays: cash on delivery, or DuitNow QR with their reference and receipt photo. */
+  payment?: {method: 'cod' | 'qr'; ref?: string; receiptPath?: string; status?: string};
   items: OrderItem[];
   total: number;
   currency?: string;

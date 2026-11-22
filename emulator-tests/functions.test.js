@@ -1230,3 +1230,42 @@ describe('delivery rules and buy again', () => {
     assert.equal((await db.doc('buyAgain/buyer').get()).data().items['RICE5@PCS'].n, 2);
   });
 });
+
+describe('payment and best sellers', () => {
+  test('cash on delivery is the default; a QR payment needs a reference', async () => {
+    const cod = await call('createOrder', orderData({RICE5: 1}));
+    assert.deepEqual((await db.doc(`orders/${cod.result.orderId}`).get()).data().payment, {
+      method: 'cod',
+    });
+    const noRef = await call('createOrder', orderData({RICE5: 1}, {payment: {method: 'qr'}}));
+    assert.equal(errorStatus(noRef), 'INVALID_ARGUMENT');
+    const qr = await call(
+      'createOrder',
+      orderData(
+        {RICE5: 1},
+        {payment: {method: 'qr', ref: 'DN12345', receiptPath: '../private/x.pdf'}},
+      ),
+    );
+    assert.deepEqual((await db.doc(`orders/${qr.result.orderId}`).get()).data().payment, {
+      method: 'qr',
+      ref: 'DN12345',
+      status: 'to check',
+    });
+  });
+  test('orders count towards best sellers', async () => {
+    await call('createOrder', orderData({RICE5: 2, OIL1: 1}));
+    await call('createOrder', orderData({RICE5: 3}));
+    const rice = (await db.doc('productStats/RICE5').get()).data();
+    assert.equal(rice.sold, 5);
+    assert.equal(rice.orders, 2);
+  });
+  test('a new product gets its arrival date', async () => {
+    await db.doc('products/NEW1').set({name: 'New', status: 'active', retailPrice: 1, stock: 1});
+    let d = null;
+    for (let i = 0; i < 40 && !(d && d.arrivedAt); i++) {
+      await new Promise((r) => setTimeout(r, 250));
+      d = (await db.doc('products/NEW1').get()).data();
+    }
+    assert.ok(d.arrivedAt, 'arrivedAt set');
+  });
+});

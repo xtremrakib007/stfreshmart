@@ -36,7 +36,7 @@ export function BannerCarousel() {
   const idx = rawIdx < banners.length ? rawIdx : 0;
   return (
     <div className="relative mb-4 overflow-hidden rounded-xl border border-line bg-white shadow-sm">
-      <div className="relative aspect-[3/1] sm:aspect-[4/1] w-full">
+      <div className="relative aspect-[3/2] w-full sm:aspect-[5/2] lg:aspect-[3/1]">
         {banners.map((b, i) => (
           <img
             key={b.id}

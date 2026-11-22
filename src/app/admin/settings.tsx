@@ -54,6 +54,16 @@ export function SettingsTab() {
       setMsg('Logo upload failed (images under 5 MB only).');
     }
   }
+  async function uploadQr(file: File) {
+    try {
+      const r = ref(storage, `payment/${Date.now()}-${file.name.replace(/[^\w.-]/g, '_')}`);
+      await uploadBytes(r, file);
+      setF({...f, qrImageUrl: await getDownloadURL(r)});
+    } catch (e) {
+      reportError('admin:settings:qr', e);
+      setMsg('QR upload failed (images under 5 MB only).');
+    }
+  }
   async function save() {
     if (!/^\d{9,15}$/.test(String(f.whatsappNumber).replace(/\D/g, ''))) {
       setMsg(
@@ -104,6 +114,51 @@ export function SettingsTab() {
             accept="image/*"
             onChange={(e) => e.target.files && logo(e.target.files[0])}
           />
+        </div>
+        <div className="space-y-2 rounded-lg border border-line p-3">
+          <p className="font-semibold">DuitNow QR payment</p>
+          <p className="text-xs text-ink/60">
+            Shown at checkout when a customer chooses QR payment. They enter the reference from
+            their banking app and can add a photo of the receipt; check it in Orders.
+          </p>
+          {f.qrImageUrl && (
+            <div className="flex items-center gap-3">
+              <img
+                src={f.qrImageUrl}
+                alt="QR"
+                className="h-28 w-28 rounded border border-line object-contain"
+              />
+              <button
+                type="button"
+                className="text-xs text-label hover:underline"
+                onClick={() => setF({...f, qrImageUrl: ''})}
+              >
+                Remove
+              </button>
+            </div>
+          )}
+          <input
+            type="file"
+            accept="image/*"
+            onChange={(e) => e.target.files && uploadQr(e.target.files[0])}
+          />
+          {(
+            [
+              ['bankName', 'Bank (e.g. Maybank)'],
+              ['accountName', 'Account name'],
+              ['bankAccount', 'Account number'],
+            ] as const
+          ).map(([n, l]) => (
+            <div key={n}>
+              <label className="lbl">{l}</label>
+              <input
+                className="inp"
+                value={f[n] || ''}
+                maxLength={80}
+                onChange={(e) => setF({...f, [n]: e.target.value})}
+              />
+            </div>
+          ))}
         </div>
         <div>
           <label className="lbl">About us text (blank: the standard text)</label>
