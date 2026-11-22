@@ -76,6 +76,7 @@ export function SettingsTab() {
     ['supportPhone', 'Support phone'],
     ['address', 'Address (shown in the footer)'],
     ['mapUrl', 'Google Maps link (for “Get directions”)'],
+    ['hours', 'Opening hours (shown on Contact, e.g. Mon–Sat 8am–6pm)'],
     ['currency', 'Currency'],
     ['lowStockThreshold', 'Low stock threshold'],
   ];
@@ -102,6 +103,16 @@ export function SettingsTab() {
             type="file"
             accept="image/*"
             onChange={(e) => e.target.files && logo(e.target.files[0])}
+          />
+        </div>
+        <div>
+          <label className="lbl">About us text (blank: the standard text)</label>
+          <textarea
+            className="inp"
+            rows={4}
+            maxLength={3000}
+            value={f.aboutText || ''}
+            onChange={(e) => setF({...f, aboutText: e.target.value})}
           />
         </div>
         <div className="space-y-2 rounded-lg border border-line p-3">

@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import {useStore} from '@/lib/store';
-import {ADDRESS, MAP_URL} from '@/lib/company';
+import {ADDRESS, CAREERS_URL, MAP_URL} from '@/lib/company';
 
 export function Footer() {
   const {settings, user} = useStore();
@@ -11,7 +11,7 @@ export function Footer() {
   const mapUrl = settings.mapUrl || MAP_URL;
   return (
     <footer className="mt-8 border-t border-line bg-white">
-      <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 text-sm sm:grid-cols-3">
+      <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 text-sm sm:grid-cols-2 lg:grid-cols-4">
         <div className="space-y-2">
           <div className="flex items-center gap-2">
             <img src={settings.logoUrl || '/logo.png'} alt="" className="h-8 object-contain" />
@@ -61,6 +61,37 @@ export function Footer() {
                 {user ? 'My account' : 'Log in'}
               </Link>
             </li>
+          </ul>
+        </div>
+        <div className="space-y-2">
+          <p className="font-bold">Company</p>
+          <ul className="space-y-1.5 text-ink/70">
+            {(
+              [
+                ['/about', 'About us'],
+                ['/delivery', 'Delivery & FAQ'],
+                ['/reviews', 'Reviews'],
+                ['/contact', 'Contact'],
+              ] as const
+            ).map(([href, label]) => (
+              <li key={href}>
+                <Link href={href} className="hover:text-brine">
+                  {label}
+                </Link>
+              </li>
+            ))}
+            {CAREERS_URL && (
+              <li>
+                <a
+                  href={CAREERS_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-brine"
+                >
+                  Careers ↗
+                </a>
+              </li>
+            )}
           </ul>
         </div>
         <div className="space-y-2">

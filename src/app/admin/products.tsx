@@ -597,6 +597,14 @@ export function Products() {
             />
             Halal certified
           </label>
+          <label className="col-span-2 inline-flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={!!f.newArrival}
+              onChange={(e) => setF({...f, newArrival: e.target.checked})}
+            />
+            Show in New arrivals
+          </label>
         </div>
         <div className="space-y-1">
           <label className="lbl">Product photo</label>

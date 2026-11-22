@@ -1,12 +1,14 @@
 'use client';
 import {useState, useMemo, useEffect} from 'react';
-import {collection, doc, query, orderBy, onSnapshot} from 'firebase/firestore';
+import {doc, onSnapshot} from 'firebase/firestore';
 import {db} from '@/lib/firebase';
 import {useStore} from '@/lib/store';
-import type {Banner, Product} from '@/lib/types';
+import type {Product} from '@/lib/types';
 import {ProductCard} from './product-card';
+import {BannerCarousel} from './banners';
+import {ReviewCard, useReviews} from './reviews-lib';
+import Link from 'next/link';
 import {CTN, PCS, type Unit} from '@/lib/pricing';
-import {reportError} from '@/lib/errors';
 
 const CAT_EMOJIS: Record<string, string> = {
   FROZEN: '❄️',
@@ -27,83 +29,6 @@ const CAT_EMOJIS: Record<string, string> = {
   POULTRY: '🐔',
   GENERAL: '📦',
 };
-
-function BannerCarousel() {
-  const [banners, setBanners] = useState<Banner[]>([]);
-  const [rawIdx, setIdx] = useState(0);
-  useEffect(() => {
-    // All banners in order, the active ones kept here: "active == true" plus an
-    // order needs a composite index the project does not have, so that query
-    // failed on every device except the admin's (whose browser still had the
-    // banners in memory from the admin page).
-    return onSnapshot(
-      query(collection(db, 'banners'), orderBy('order', 'asc')),
-      (s) =>
-        setBanners(
-          s.docs
-            .map((d) => ({id: d.id, ...d.data()}) as Banner)
-            .filter((b) => b.active === true && !!b.imageUrl),
-        ),
-      // Banners are optional; the catalogue still works without them.
-      (e) => reportError('home:banners', e),
-    );
-  }, []);
-  useEffect(() => {
-    if (banners.length <= 1) return;
-    const t = setInterval(() => setIdx((i) => (i + 1) % banners.length), 5000);
-    return () => clearInterval(t);
-  }, [banners.length]);
-  if (banners.length === 0) return null;
-  // A banner removed while it was showing: start again from the first.
-  const idx = rawIdx < banners.length ? rawIdx : 0;
-  return (
-    <div className="relative mb-4 overflow-hidden rounded-xl border border-line bg-white shadow-sm">
-      <div className="relative aspect-[3/1] sm:aspect-[4/1] w-full">
-        {banners.map((b, i) => (
-          <img
-            key={b.id}
-            src={b.imageUrl}
-            alt={b.title || 'Promotion'}
-            className={
-              'absolute inset-0 h-full w-full object-cover transition-opacity duration-700 ' +
-              (i === idx ? 'opacity-100' : 'opacity-0')
-            }
-          />
-        ))}
-      </div>
-      {banners.length > 1 && (
-        <div className="absolute bottom-2 left-1/2 flex -translate-x-1/2 gap-1.5">
-          {banners.map((_, i) => (
-            <button
-              key={i}
-              onClick={() => setIdx(i)}
-              className={
-                'h-2 rounded-full transition-all ' +
-                (i === idx ? 'w-6 bg-white shadow' : 'w-2 bg-white/60')
-              }
-            />
-          ))}
-        </div>
-      )}
-      {banners.length > 1 && (
-        <>
-          <button
-            onClick={() => setIdx((i) => (i - 1 + banners.length) % banners.length)}
-            className="absolute left-2 top-1/2 -translate-y-1/2 rounded-full bg-black/30 px-2 py-1 text-white hover:bg-black/50 text-lg"
-          >
-            ‹
-          </button>
-          <button
-            onClick={() => setIdx((i) => (i + 1) % banners.length)}
-            className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-black/30 px-2 py-1 text-white hover:bg-black/50 text-lg"
-          >
-            ›
-          </button>
-        </>
-      )}
-    </div>
-  );
-}
 
 /** Categories match whatever their case or surrounding spaces ("Beef", "BEEF "). */
 const catKey = (c: string | undefined) => (c || '').trim().toLowerCase();
@@ -245,6 +170,7 @@ function useBuyAgain(uid: string) {
 export default function Home() {
   const {products, price, settings, user, setQty, qtyOf} = useStore();
   const bought = useBuyAgain(user?.uid || '');
+  const reviews = useReviews(3);
   const [addedMsg, setAddedMsg] = useState('');
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('');
@@ -614,6 +540,27 @@ export default function Home() {
         <section>
           <SectionHead title="🔥 On sale" />
           <Row items={onSale} from="" />
+        </section>
+      )}
+
+      {reviews.length > 0 && (
+        <section>
+          <SectionHead
+            title="⭐ What customers say"
+            action={
+              <Link
+                href="/reviews"
+                className="shrink-0 text-sm font-semibold text-brine hover:underline"
+              >
+                All reviews →
+              </Link>
+            }
+          />
+          <div className="grid gap-3 sm:grid-cols-3">
+            {reviews.map((r) => (
+              <ReviewCard key={r.id} r={r} />
+            ))}
+          </div>
         </section>
       )}
 
