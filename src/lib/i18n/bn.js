@@ -330,5 +330,10 @@
     'We will contact you on your phone number if anything changes.': 'কিছু বদলালে আমরা আপনার ফোন নম্বরে যোগাযোগ করব।',
     'Pay {a} by bank transfer to the account below, then enter the reference.': 'নিচের অ্যাকাউন্টে ব্যাংক ট্রান্সফারে {a} পরিশোধ করুন, তারপর রেফারেন্স দিন।',
     'Menu': 'মেনু',
+    'Install app': 'অ্যাপ ইনস্টল করুন',
+    'Install the app': 'অ্যাপটি ইনস্টল করুন',
+    'Tap the Share button in Safari (the square with an arrow).': 'Safari-তে শেয়ার বোতাম চাপুন (তীরসহ চৌকো চিহ্ন)।',
+    'Choose “Add to Home Screen”.': '“হোম স্ক্রিনে যোগ করুন” বাছুন।',
+    'Tap “Add”. The shop opens from your home screen like an app.': '“যোগ করুন” চাপুন। শপটি অ্যাপের মতো হোম স্ক্রিন থেকে খুলবে।',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

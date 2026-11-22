@@ -5,6 +5,7 @@ import {auth} from '@/lib/firebase';
 import {useEffect, useState} from 'react';
 import {useStore} from '@/lib/store';
 import {SiteMenu} from './site-links';
+import {InstallApp} from './install-app';
 import {loadLanguages, pickerLanguages, type Languages} from '@/lib/lang';
 export function Nav() {
   const {
@@ -116,6 +117,7 @@ export function Nav() {
               ))}
             </select>
           )}
+          <InstallApp compact />
           <Link href="/cart" className="btn">
             {`Cart (${count})`}
           </Link>

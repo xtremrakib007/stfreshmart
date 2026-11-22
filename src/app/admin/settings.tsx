@@ -20,6 +20,7 @@ import {errorMessage, reportError} from '@/lib/errors';
 import type {Banner, Settings} from '@/lib/types';
 import {loadLanguages, type Language, type Languages} from '@/lib/lang';
 import {WEEKDAYS} from '@/lib/delivery';
+import {BannerMaker} from './banner-maker';
 export function SettingsTab() {
   const {settings} = useStore();
   const [f, setF] = useState<Settings>(settings);
@@ -348,6 +349,9 @@ function BannerManager() {
         size: <strong>1200×400px</strong> or wider.
       </p>
 
+      <BannerMaker nextOrder={banners.length} onDone={setMsg} />
+
+      <p className="text-sm text-ink/70">Or upload a banner you made elsewhere:</p>
       <div className="flex items-center gap-3">
         <label className={`btn cursor-pointer ${uploading ? 'opacity-50' : ''}`}>
           {uploading ? 'Uploading...' : '+ Upload Banner'}

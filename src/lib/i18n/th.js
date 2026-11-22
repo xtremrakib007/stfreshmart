@@ -330,5 +330,10 @@
     'We will contact you on your phone number if anything changes.': 'หากมีการเปลี่ยนแปลงเราจะติดต่อทางเบอร์โทรของคุณ',
     'Pay {a} by bank transfer to the account below, then enter the reference.': 'โอน {a} เข้าบัญชีด้านล่าง แล้วใส่เลขอ้างอิง',
     'Menu': 'เมนู',
+    'Install app': 'ติดตั้งแอป',
+    'Install the app': 'ติดตั้งแอป',
+    'Tap the Share button in Safari (the square with an arrow).': 'แตะปุ่มแชร์ใน Safari (สี่เหลี่ยมที่มีลูกศร)',
+    'Choose “Add to Home Screen”.': 'เลือก “เพิ่มไปยังหน้าจอโฮม”',
+    'Tap “Add”. The shop opens from your home screen like an app.': 'แตะ “เพิ่ม” แล้วร้านค้าจะเปิดจากหน้าจอโฮมเหมือนแอป',
   });
 })(typeof window !== 'undefined' ? window : globalThis);
