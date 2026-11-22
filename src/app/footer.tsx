@@ -46,7 +46,7 @@ export function Footer() {
         </div>
         <div className="space-y-2">
           <p className="font-bold">Contact</p>
-          <ul className="space-y-1.5 text-ink/70" translate="no">
+          <ul className="space-y-1.5 text-ink/70">
             {wa && (
               <li>
                 <a
@@ -55,21 +55,38 @@ export function Footer() {
                   rel="noopener noreferrer"
                   className="hover:text-brine"
                 >
-                  💬 WhatsApp +{wa}
+                  💬 WhatsApp <span translate="no">+{wa}</span>
                 </a>
               </li>
             )}
             {settings.supportPhone && (
               <li>
                 <a href={`tel:${settings.supportPhone}`} className="hover:text-brine">
-                  📞 {settings.supportPhone}
+                  📞 <span translate="no">{settings.supportPhone}</span>
+                </a>
+              </li>
+            )}
+            {settings.address && (
+              <li className="whitespace-pre-line">
+                📍 <span translate="no">{settings.address}</span>
+              </li>
+            )}
+            {/^https:\/\//.test(String(settings.mapUrl || '')) && (
+              <li>
+                <a
+                  href={settings.mapUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-block rounded-lg border border-line px-3 py-1.5 font-semibold text-brine hover:bg-frost"
+                >
+                  🗺️ Get directions
                 </a>
               </li>
             )}
             {settings.supportEmail && (
               <li>
                 <a href={`mailto:${settings.supportEmail}`} className="hover:text-brine">
-                  ✉️ {settings.supportEmail}
+                  ✉️ <span translate="no">{settings.supportEmail}</span>
                 </a>
               </li>
             )}

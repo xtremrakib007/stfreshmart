@@ -73,6 +73,8 @@ export function SettingsTab() {
     ['whatsappNumber', 'WhatsApp number (with country code)'],
     ['supportEmail', 'Support email'],
     ['supportPhone', 'Support phone'],
+    ['address', 'Address (shown in the footer)'],
+    ['mapUrl', 'Google Maps link (for “Get directions”)'],
     ['currency', 'Currency'],
     ['lowStockThreshold', 'Low stock threshold'],
   ];

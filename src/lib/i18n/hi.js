@@ -224,5 +224,6 @@
     'Add one': 'एक बढ़ाएँ',
     'Shop': 'दुकान',
     'Send it on WhatsApp instead': 'इसके बजाय WhatsApp पर भेजें',
+    'Get directions': 'रास्ता देखें',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

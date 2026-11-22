@@ -224,5 +224,6 @@
     'Add one': 'เพิ่มหนึ่ง',
     'Shop': 'ร้านค้า',
     'Send it on WhatsApp instead': 'ส่งทาง WhatsApp แทน',
+    'Get directions': 'ดูเส้นทาง',
   });
 })(typeof window !== 'undefined' ? window : globalThis);
