@@ -245,10 +245,17 @@ export function ChatButton() {
       )}
       <button
         className="relative rounded-full bg-brine px-4 py-3 text-sm font-bold text-white shadow-lg"
+        aria-label="Chat with us"
         onClick={() => setOpen(open ? '' : 'menu')}
         aria-expanded={!!open}
       >
-        {open ? '✕ Close' : '💬 Chat with us'}
+        {open ? (
+          '✕ Close'
+        ) : (
+          <>
+            💬<span className="ml-1 hidden sm:inline">Chat with us</span>
+          </>
+        )}
         {unread && !open && (
           <span className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full bg-red-500 ring-2 ring-white" />
         )}

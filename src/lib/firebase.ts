@@ -1,6 +1,6 @@
 import {initializeApp, getApps, type FirebaseApp} from 'firebase/app';
 import {getAuth, type Auth} from 'firebase/auth';
-import {getFirestore, type Firestore} from 'firebase/firestore';
+import {connectFirestoreEmulator, getFirestore, type Firestore} from 'firebase/firestore';
 import {getStorage, type FirebaseStorage} from 'firebase/storage';
 import {getFunctions, type Functions} from 'firebase/functions';
 import {initializeAppCheck, ReCaptchaV3Provider} from 'firebase/app-check';
@@ -39,5 +39,12 @@ if (typeof window !== 'undefined') {
 }
 export const auth = app ? getAuth(app) : (null as unknown as Auth);
 export const db = app ? getFirestore(app) : (null as unknown as Firestore);
+// Local previews only: a build with NEXT_PUBLIC_FIRESTORE_EMULATOR=host:port reads
+// the Firestore emulator (never set for the live site).
+const emulator = process.env.NEXT_PUBLIC_FIRESTORE_EMULATOR;
+if (db && emulator) {
+  const [host, port] = emulator.split(':');
+  connectFirestoreEmulator(db, host, Number(port));
+}
 export const storage = app ? getStorage(app) : (null as unknown as FirebaseStorage);
 export const fns = app ? getFunctions(app, 'asia-southeast1') : (null as unknown as Functions);
