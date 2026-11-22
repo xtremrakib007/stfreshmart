@@ -20,6 +20,21 @@ export function Footer() {
             </p>
           </div>
           <p className="text-ink/60">Wholesale ordering, made easy</p>
+          {address && (
+            <p className="whitespace-pre-line text-ink/70">
+              📍 <span translate="no">{address}</span>
+            </p>
+          )}
+          {/^https:\/\//.test(mapUrl) && (
+            <a
+              href={mapUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-block rounded-lg border border-line px-3 py-1.5 font-semibold text-brine hover:bg-frost"
+            >
+              🗺️ Get directions
+            </a>
+          )}
         </div>
         <div className="space-y-2">
           <p className="font-bold">Shop</p>
@@ -67,23 +82,6 @@ export function Footer() {
               <li>
                 <a href={`tel:${settings.supportPhone}`} className="hover:text-brine">
                   📞 <span translate="no">{settings.supportPhone}</span>
-                </a>
-              </li>
-            )}
-            {address && (
-              <li className="whitespace-pre-line">
-                📍 <span translate="no">{address}</span>
-              </li>
-            )}
-            {/^https:\/\//.test(mapUrl) && (
-              <li>
-                <a
-                  href={mapUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-block rounded-lg border border-line px-3 py-1.5 font-semibold text-brine hover:bg-frost"
-                >
-                  🗺️ Get directions
                 </a>
               </li>
             )}
