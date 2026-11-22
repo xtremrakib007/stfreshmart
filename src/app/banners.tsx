@@ -9,6 +9,8 @@ import {reportError} from '@/lib/errors';
 export function BannerCarousel() {
   const [banners, setBanners] = useState<Banner[]>([]);
   const [rawIdx, setIdx] = useState(0);
+  // Each photo's width ÷ height, once it has loaded.
+  const [ratios, setRatios] = useState<Record<string, number>>({});
   useEffect(() => {
     // All banners in order, the active ones kept here: "active == true" plus an
     // order needs a composite index the project does not have, so that query
@@ -32,21 +34,44 @@ export function BannerCarousel() {
     return () => clearInterval(t);
   }, [banners.length]);
   if (banners.length === 0) return null;
+  const known = banners.map((b) => ratios[b.id]).filter((r): r is number => !!r);
+  const frame = known.length ? Math.min(...known) : 0;
   // A banner removed while it was showing: start again from the first.
   const idx = rawIdx < banners.length ? rawIdx : 0;
   return (
     <div className="relative mb-4 overflow-hidden rounded-xl border border-line bg-white shadow-sm">
-      <div className="relative aspect-[3/2] w-full sm:aspect-[5/2] lg:aspect-[3/1]">
+      {/* The whole photo always shows: the frame takes the banners' own shape
+          (the tallest one's, so none is cut), and a photo of another shape is
+          shrunk to fit, over a blurred copy of itself. */}
+      <div
+        className="relative max-h-[75vh] w-full"
+        style={{aspectRatio: frame ? String(frame) : '3 / 1'}}
+      >
         {banners.map((b, i) => (
-          <img
+          <div
             key={b.id}
-            src={b.imageUrl}
-            alt={b.title || 'Promotion'}
             className={
-              'absolute inset-0 h-full w-full object-cover transition-opacity duration-700 ' +
-              (i === idx ? 'opacity-100' : 'opacity-0')
+              'absolute inset-0 transition-opacity duration-700 ' +
+              (i === idx ? 'opacity-100' : 'pointer-events-none opacity-0')
             }
-          />
+          >
+            <img
+              src={b.imageUrl}
+              alt=""
+              aria-hidden
+              className="absolute inset-0 h-full w-full scale-110 object-cover opacity-60 blur-xl"
+            />
+            <img
+              src={b.imageUrl}
+              alt={b.title || 'Promotion'}
+              className="relative h-full w-full object-contain"
+              onLoad={(e) => {
+                const im = e.currentTarget;
+                if (im.naturalWidth && im.naturalHeight)
+                  setRatios((r) => ({...r, [b.id]: im.naturalWidth / im.naturalHeight}));
+              }}
+            />
+          </div>
         ))}
       </div>
       {banners.length > 1 && (
