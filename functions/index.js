@@ -1,5 +1,6 @@
 const {onCall, HttpsError} = require('firebase-functions/v2/https');
 const {onSchedule} = require('firebase-functions/v2/scheduler');
+const {onDocumentCreated} = require('firebase-functions/v2/firestore');
 const admin = require('firebase-admin');
 const {FieldValue, Timestamp} = require('firebase-admin/firestore');
 const crypto = require('crypto');
@@ -400,7 +401,10 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
           'Set your own password first: open Log in → “First time or forgot password”.',
         );
       memberUid = req.auth.uid;
-      tier = u.priceTier === 'wholesale' ? 'wholesale' : 'member';
+      // A business that signed up on the shop pays visitor prices until staff
+      // approve it (the ERP then links the account to its new outlet).
+      tier =
+        u.signupPending === true ? 'visitor' : u.priceTier === 'wholesale' ? 'wholesale' : 'member';
     }
   }
   const lines = [];
@@ -1320,3 +1324,108 @@ exports.verifyLoginCode = onCall(opt, async (req) => {
   await prof.ref.update({mustChangePassword: false, passwordSetAt: FieldValue.serverTimestamp()});
   return {token: await admin.auth().createCustomToken(uid)};
 });
+
+// ── Chat with us ──────────────────────────────────────────────
+// Customers write messages to chats/{chatId}/messages (rules check the
+// shape); staff answer in the shop's admin or in the ERP (which copies its
+// replies here with the same message id). The chat's summary (last message,
+// who has something unread) is kept here, and a customer's message asks the
+// ERP to fetch it at once.
+exports.chatMessageCreated = onDocumentCreated(
+  {...opt, document: 'chats/{chatId}/messages/{msgId}'},
+  async (event) => {
+    const m = event.data && event.data.data();
+    if (!m) return;
+    const fromCustomer = m.from === 'customer';
+    await db.doc(`chats/${event.params.chatId}`).set(
+      {
+        lastAt: FieldValue.serverTimestamp(),
+        lastText: String(m.text || '').slice(0, 140),
+        lastFrom: fromCustomer ? 'customer' : 'staff',
+        staffUnread: fromCustomer,
+        customerUnread: !fromCustomer,
+        ...(fromCustomer ? {status: 'open'} : {}),
+      },
+      {merge: true},
+    );
+    if (fromCustomer) await pingErp();
+  },
+);
+
+// Stock changes for ERP products, asked for in the shop's admin: the ERP
+// fetches them at once and posts them in its stock ledger.
+exports.erpStockRequestCreated = onDocumentCreated(
+  {...opt, document: 'erpStockRequests/{id}'},
+  async () => pingErp(),
+);
+
+// ── New business sign-up ──────────────────────────────────────
+// A business fills in its company details on /signup. Its account (the
+// mobile number, like the ERP's outlet accounts) sees visitor prices until
+// staff approve it in the Sales App, which makes it an outlet; the customer
+// sets their own password with a WhatsApp login code, which proves the number.
+const CUSTOMER_EMAIL_DOMAIN = 'customer.stfreshmart.my'; // same as the ERP's shop-sync.js
+const SIGNUPS_PER_DAY = 100;
+const {cleanSignup} = require('./signup.js');
+exports.registerBusiness = onCall(
+  {...opt, enforceAppCheck: checkoutAppCheckEnforced},
+  async (req) => {
+    const {error, signup} = cleanSignup(req.data || {});
+    if (error) throw new HttpsError('invalid-argument', error);
+    const uid = 'm' + signup.phone;
+    const userRef = db.doc(`users/${uid}`);
+    if ((await userRef.get()).exists)
+      throw new HttpsError(
+        'already-exists',
+        'This mobile number already has a shop account. Log in with it (first time: “First time or forgot password”).',
+      );
+    const day = new Date().toISOString().slice(0, 10);
+    const capRef = db.doc('config/signupsPerDay');
+    const under = await db.runTransaction(async (tx) => {
+      const c = await tx.get(capRef);
+      const n = c.exists && c.data().day === day ? Number(c.data().count || 0) : 0;
+      if (n >= SIGNUPS_PER_DAY) return false;
+      tx.set(capRef, {day, count: n + 1});
+      return true;
+    });
+    if (!under)
+      throw new HttpsError(
+        'resource-exhausted',
+        'Too many sign-ups today. Please call or WhatsApp the shop.',
+      );
+    try {
+      await admin.auth().createUser({
+        uid,
+        email: `${signup.phone}@${CUSTOMER_EMAIL_DOMAIN}`,
+        password: crypto.randomBytes(24).toString('base64url'),
+        displayName: signup.company,
+      });
+    } catch (e) {
+      if (e.code === 'auth/uid-already-exists' || e.code === 'auth/email-already-exists')
+        throw new HttpsError(
+          'already-exists',
+          'This mobile number already has a shop account. Log in with it.',
+        );
+      throw e;
+    }
+    const batch = db.batch();
+    batch.create(userRef, {
+      role: 'customer',
+      active: true,
+      signupPending: true,
+      mustChangePassword: true,
+      name: signup.company,
+      phone: signup.phone,
+      createdAt: FieldValue.serverTimestamp(),
+    });
+    batch.create(db.doc(`signups/${uid}`), {
+      ...signup,
+      uid,
+      status: 'new',
+      createdAt: FieldValue.serverTimestamp(),
+    });
+    await batch.commit();
+    await pingErp();
+    return {ok: true, phone: signup.phone};
+  },
+);

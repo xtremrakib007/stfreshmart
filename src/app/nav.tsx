@@ -6,8 +6,18 @@ import {useEffect, useState} from 'react';
 import {useStore} from '@/lib/store';
 import {loadLanguages, pickerLanguages, type Languages} from '@/lib/lang';
 export function Nav() {
-  const {settings, role, tier, count, user, member, mustChangePassword, portalUrl, problems} =
-    useStore();
+  const {
+    settings,
+    role,
+    tier,
+    count,
+    user,
+    member,
+    mustChangePassword,
+    pendingApproval,
+    portalUrl,
+    problems,
+  } = useStore();
   // Languages load once the page is up (English needs nothing but the picker).
   const [i18n, setI18n] = useState<Languages | null>(null);
   useEffect(() => {
@@ -48,12 +58,20 @@ export function Nav() {
               {tier === 'wholesale' ? 'Wholesale prices' : 'Customer prices'}
             </span>
           )}
-          {member && mustChangePassword && (
+          {pendingApproval && (
+            <span
+              className="rounded bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900"
+              title="You see visitor prices until we have checked your company details"
+            >
+              Awaiting approval
+            </span>
+          )}
+          {(member || pendingApproval) && mustChangePassword && (
             <Link href="/login" className="font-semibold text-label">
               Set password
             </Link>
           )}
-          {member && portalUrl && (
+          {((member && portalUrl) || (pendingApproval && !mustChangePassword)) && (
             <Link href="/account" className="font-semibold text-ink/80 hover:text-ink">
               My account
             </Link>
@@ -61,7 +79,12 @@ export function Nav() {
           {user ? (
             <button onClick={() => signOut(auth)}>Log out</button>
           ) : (
-            <Link href="/login">Log in</Link>
+            <>
+              <Link href="/login">Log in</Link>
+              <Link href="/signup" className="hidden font-semibold text-brine sm:inline">
+                Sign up
+              </Link>
+            </>
           )}
           {i18n && langs.length > 1 && (
             <select

@@ -1,6 +1,7 @@
 'use client';
 import {useState, useEffect} from 'react';
 import {
+  addDoc,
   collection,
   doc,
   deleteDoc,
@@ -70,7 +71,7 @@ const blank: ProductForm = {
   status: 'active',
 };
 export function Products() {
-  const {products, role} = useStore();
+  const {products, role, user} = useStore();
   const [f, setF] = useState<ProductForm>(blank);
   const [msg, setMsg] = useState('');
   const [old, setOld] = useState<{stock: number; retail: number; staff: number} | null>(null);
@@ -360,6 +361,101 @@ export function Products() {
       setMsg(
         'Could not record supplier delivery. Check admin permissions, product SKU, and stock balance.',
       );
+    } finally {
+      setAdjustingStock(false);
+    }
+  }
+
+  // ERP products: the stock lives in the ERP (one stock for the shop, the
+  // Sales App, RsPOS and WhatsApp). A change asked for here is sent to the ERP,
+  // posted in its stock ledger (large ones wait for an ERP admin's approval)
+  // and comes back here within a few minutes. Inventory → "Sent to the ERP".
+  async function sendStockToErp(p: Product, kind: 'receive' | 'adjust' | 'count') {
+    if (!p.erpProductId) {
+      setMsg('This product has no ERP link. Change its stock in the ERP.');
+      return;
+    }
+    let type: 'receipt' | 'adjust_in' | 'adjust_out' | 'count';
+    let qty = 0,
+      countedQty = 0,
+      reason = '',
+      supplier = '',
+      reference = '';
+    if (kind === 'receive') {
+      const raw = prompt(`Quantity received for ${p.sku} (${p.unit}):`, '1');
+      if (raw === null) return;
+      if (!/^\d+$/.test(raw.trim()) || Number(raw) < 1 || Number(raw) > 100000) {
+        setMsg('Enter a whole-number quantity from 1 to 100000.');
+        return;
+      }
+      supplier = (prompt('Supplier name:') || '').trim().slice(0, 120);
+      reference = (prompt('Delivery note / invoice reference (optional):') || '')
+        .trim()
+        .slice(0, 80);
+      if (!supplier) {
+        setMsg('Supplier name is required.');
+        return;
+      }
+      type = 'receipt';
+      qty = Number(raw);
+      reason = `Received in the online shop from ${supplier}${reference ? ` (${reference})` : ''}`;
+    } else if (kind === 'adjust') {
+      const raw = prompt(
+        `Stock change for ${p.sku} in ${p.unit} (use a negative number to remove stock):`,
+        '0',
+      );
+      if (raw === null) return;
+      if (!/^-?\d+$/.test(raw.trim()) || Number(raw) === 0 || Math.abs(Number(raw)) > 100000) {
+        setMsg('Enter a non-zero whole-number stock change within 100000 units.');
+        return;
+      }
+      reason = (prompt('Reason (for example: damaged goods, found stock):') || '').trim();
+      if (!reason || reason.length > 200) {
+        setMsg('A reason of 1–200 characters is required.');
+        return;
+      }
+      type = Number(raw) > 0 ? 'adjust_in' : 'adjust_out';
+      qty = Math.abs(Number(raw));
+    } else {
+      const raw = prompt(
+        `Physical quantity on hand for ${p.sku} in ${p.unit} (the shop shows ${p.stock} available to sell):`,
+        String(p.stock),
+      );
+      if (raw === null) return;
+      if (!/^\d+$/.test(raw.trim()) || Number(raw) > 1000000) {
+        setMsg('Enter a non-negative whole-number counted quantity.');
+        return;
+      }
+      reason = (prompt('Count note (for example: monthly count, shelf recount):') || '').trim();
+      if (!reason || reason.length > 200) {
+        setMsg('A count note of 1–200 characters is required.');
+        return;
+      }
+      type = 'count';
+      countedQty = Number(raw);
+    }
+    setAdjustingStock(true);
+    try {
+      await addDoc(collection(db, 'erpStockRequests'), {
+        sku: p.sku,
+        erpProductId: p.erpProductId,
+        name: p.name,
+        type,
+        ...(type === 'count' ? {countedQty} : {qty}),
+        reason: reason.slice(0, 300),
+        ...(supplier ? {supplier} : {}),
+        ...(reference ? {reference} : {}),
+        requestedBy: user?.uid || '',
+        requestedByName: (user?.displayName || user?.email || 'Shop admin').slice(0, 80),
+        status: 'new',
+        createdAt: serverTimestamp(),
+      });
+      setMsg(
+        `${p.sku}: sent to the ERP. The new stock shows here once the ERP has posted it (large changes wait for an ERP admin's approval). See Inventory → Sent to the ERP.`,
+      );
+    } catch (e) {
+      reportError('admin:products:erp-stock', e);
+      setMsg('Could not send the stock change to the ERP. Check your connection and try again.');
     } finally {
       setAdjustingStock(false);
     }
@@ -944,7 +1040,35 @@ export function Products() {
                       {adjustingStock ? 'Saving...' : 'Count stock'}
                     </button>
                   )}
-                  {p.erpManaged && (
+                  {role === 'admin' && p.erpManaged && (
+                    <>
+                      <button
+                        disabled={adjustingStock}
+                        onClick={() => sendStockToErp(p, 'receive')}
+                        title="Sent to the ERP and posted in its stock ledger"
+                        className="text-xs font-semibold btn-alt py-1 px-2.5 disabled:opacity-50"
+                      >
+                        Receive stock
+                      </button>
+                      <button
+                        disabled={adjustingStock}
+                        onClick={() => sendStockToErp(p, 'adjust')}
+                        title="Sent to the ERP and posted in its stock ledger"
+                        className="text-xs font-semibold btn-alt py-1 px-2.5 disabled:opacity-50"
+                      >
+                        Adjust stock
+                      </button>
+                      <button
+                        disabled={adjustingStock}
+                        onClick={() => sendStockToErp(p, 'count')}
+                        title="Sent to the ERP and posted in its stock ledger"
+                        className="text-xs font-semibold btn-alt py-1 px-2.5 disabled:opacity-50"
+                      >
+                        Count stock
+                      </button>
+                    </>
+                  )}
+                  {p.erpManaged && role !== 'admin' && (
                     <span
                       className="text-xs text-ink/60"
                       title="Name, photo, price and stock come from the ERP"

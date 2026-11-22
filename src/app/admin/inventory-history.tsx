@@ -90,6 +90,7 @@ export function InventoryHistory() {
 
   return (
     <section className="space-y-4">
+      {(role === 'admin' || role === 'staff') && <SentToErp />}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold text-ink">Inventory movement history</h2>
@@ -212,5 +213,92 @@ export function InventoryHistory() {
         this list.
       </p>
     </section>
+  );
+}
+
+type ErpRequest = {
+  id: string;
+  sku?: string;
+  name?: string;
+  type?: string;
+  qty?: number;
+  countedQty?: number;
+  reason?: string;
+  status?: string;
+  error?: string;
+  qtyAfter?: number;
+  requestedByName?: string;
+  createdAt?: TimestampLike | null;
+};
+const ERP_TYPES: Record<string, string> = {
+  receipt: 'Received',
+  adjust_in: 'Adjustment (+)',
+  adjust_out: 'Adjustment (−)',
+  damage: 'Damaged',
+  count: 'Count',
+};
+const ERP_STATUS: Record<string, [string, string]> = {
+  new: ['Sending to the ERP…', 'text-ink/60'],
+  sent: ['In the ERP', 'text-blue-700'],
+  pending_approval: ['Waiting for ERP approval', 'text-amber-700'],
+  posted: ['Posted', 'text-green-700'],
+  failed: ['Not posted', 'text-red-700'],
+  rejected: ['Rejected in the ERP', 'text-red-700'],
+};
+
+/** Stock changes for ERP products asked for in Products, and what the ERP did. */
+function SentToErp() {
+  const [rows, setRows] = useState<ErpRequest[]>([]);
+  useEffect(
+    () =>
+      onSnapshot(
+        query(collection(db, 'erpStockRequests'), orderBy('createdAt', 'desc'), limit(30)),
+        (s) => setRows(s.docs.map((d) => ({id: d.id, ...d.data()}) as ErpRequest)),
+        () => setRows([]),
+      ),
+    [],
+  );
+  if (!rows.length) return null;
+  return (
+    <div className="rounded-lg border border-line bg-white">
+      <h3 className="border-b border-line px-3 py-2 text-sm font-bold">Sent to the ERP</h3>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <tbody>
+            {rows.map((r) => {
+              const [label, cls] = ERP_STATUS[r.status || 'new'] || [r.status || '', ''];
+              const amount =
+                r.type === 'count'
+                  ? `counted ${number(r.countedQty)}`
+                  : `${r.type === 'adjust_out' || r.type === 'damage' ? '−' : '+'}${number(r.qty)}`;
+              return (
+                <tr key={r.id} className="border-t border-line align-top">
+                  <td className="whitespace-nowrap p-2 text-xs text-ink/60">{when(r.createdAt)}</td>
+                  <td className="p-2">
+                    <span className="font-mono font-semibold">{r.sku}</span>{' '}
+                    <span className="text-ink/70" translate="no">
+                      {r.name}
+                    </span>
+                  </td>
+                  <td className="whitespace-nowrap p-2">
+                    {ERP_TYPES[r.type || ''] || r.type} {amount}
+                  </td>
+                  <td className="p-2 text-xs text-ink/70" translate="no">
+                    {r.reason}
+                  </td>
+                  <td className={'whitespace-nowrap p-2 text-xs font-semibold ' + cls}>
+                    {label}
+                    {r.status === 'posted' && typeof r.qtyAfter === 'number'
+                      ? ` · on hand ${number(r.qtyAfter)}`
+                      : ''}
+                    {r.error ? <span className="block font-normal">{r.error}</span> : null}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }

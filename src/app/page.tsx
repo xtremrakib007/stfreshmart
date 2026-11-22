@@ -1,7 +1,7 @@
 'use client';
 import {useState, useMemo, useEffect, useRef} from 'react';
 import Link from 'next/link';
-import {collection, query, where, orderBy, onSnapshot} from 'firebase/firestore';
+import {collection, query, orderBy, onSnapshot} from 'firebase/firestore';
 import {db} from '@/lib/firebase';
 import {useStore} from '@/lib/store';
 import type {Banner} from '@/lib/types';
@@ -30,11 +30,20 @@ const CAT_EMOJIS: Record<string, string> = {
 
 function BannerCarousel() {
   const [banners, setBanners] = useState<Banner[]>([]);
-  const [idx, setIdx] = useState(0);
+  const [rawIdx, setIdx] = useState(0);
   useEffect(() => {
+    // All banners in order, the active ones kept here: "active == true" plus an
+    // order needs a composite index the project does not have, so that query
+    // failed on every device except the admin's (whose browser still had the
+    // banners in memory from the admin page).
     return onSnapshot(
-      query(collection(db, 'banners'), where('active', '==', true), orderBy('order', 'asc')),
-      (s) => setBanners(s.docs.map((d) => ({id: d.id, ...d.data()}) as Banner)),
+      query(collection(db, 'banners'), orderBy('order', 'asc')),
+      (s) =>
+        setBanners(
+          s.docs
+            .map((d) => ({id: d.id, ...d.data()}) as Banner)
+            .filter((b) => b.active === true && !!b.imageUrl),
+        ),
       // Banners are optional; the catalogue still works without them.
       (e) => reportError('home:banners', e),
     );
@@ -45,6 +54,8 @@ function BannerCarousel() {
     return () => clearInterval(t);
   }, [banners.length]);
   if (banners.length === 0) return null;
+  // A banner removed while it was showing: start again from the first.
+  const idx = rawIdx < banners.length ? rawIdx : 0;
   return (
     <div className="relative mb-4 overflow-hidden rounded-xl border border-line bg-white shadow-sm">
       <div className="relative aspect-[3/1] sm:aspect-[4/1] w-full">

@@ -1108,3 +1108,74 @@ describe('STSB Catalogue auto-login and the catalogue role', () => {
     );
   });
 });
+
+describe('registerBusiness (new business sign-up)', () => {
+  const form = {
+    company: 'Kedai Baru Sdn Bhd',
+    regNo: '202401234567',
+    taxNo: '',
+    businessType: 'Restaurant',
+    contact: 'Ali',
+    phone: '012-555 0101',
+    email: 'ali@example.test',
+    address: 'No 1, Jalan Baru',
+    city: 'Ipoh',
+    state: 'Perak',
+    postcode: '30000',
+  };
+  test('makes an account at visitor prices and the sign-up for the ERP', async () => {
+    const r = await call('registerBusiness', form);
+    assert.equal(r.result.phone, '60125550101');
+    const u = (await db.doc('users/m60125550101').get()).data();
+    assert.deepEqual(
+      [u.role, u.active, u.signupPending, u.mustChangePassword],
+      ['customer', true, true, true],
+    );
+    const s = (await db.doc('signups/m60125550101').get()).data();
+    assert.deepEqual(
+      [s.company, s.regNo, s.status, s.businessType],
+      [form.company, form.regNo, 'new', 'Restaurant'],
+    );
+    assert.equal((await auth.getUser('m60125550101')).email, '60125550101@customer.stfreshmart.my');
+    // Once only per number
+    const again = await call('registerBusiness', form);
+    assert.equal(again.error.status, 'ALREADY_EXISTS');
+  });
+  test('checks the form', async () => {
+    assert.match(
+      (await call('registerBusiness', {...form, regNo: ''})).error.message,
+      /registration number/,
+    );
+    assert.match(
+      (await call('registerBusiness', {...form, phone: '123'})).error.message,
+      /mobile number/,
+    );
+    assert.equal(
+      (await call('registerBusiness', {...form, businessType: 'Spy'})).error.status,
+      'INVALID_ARGUMENT',
+    );
+  });
+});
+
+describe('chatMessageCreated', () => {
+  test("keeps the chat's last message and unread flags", async () => {
+    const chat = db.doc('chats/k3j9x8w7v6u5t4s3r2q1p0aa');
+    await chat.set({
+      name: 'Ah Seng',
+      phone: '0123',
+      uid: '',
+      status: 'closed',
+      createdAt: new Date(),
+    });
+    await chat.collection('messages').add({from: 'customer', text: 'Hello?', at: new Date()});
+    let c = null;
+    for (let i = 0; i < 40 && !(c && c.lastText); i++) {
+      await new Promise((r) => setTimeout(r, 250));
+      c = (await chat.get()).data();
+    }
+    assert.deepEqual(
+      [c.lastText, c.lastFrom, c.staffUnread, c.customerUnread, c.status],
+      ['Hello?', 'customer', true, false, 'open'],
+    );
+  });
+});

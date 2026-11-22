@@ -6,8 +6,22 @@ import {useStore} from '@/lib/store';
 // progress, invoices, payments and balance. It is the same page as the
 // link STSB sends them on WhatsApp, shown inside the shop.
 export default function Account() {
-  const {user, member, mustChangePassword, portalUrl} = useStore();
-  if (!user || !member)
+  const {user, member, mustChangePassword, pendingApproval, portalUrl} = useStore();
+  if (user && pendingApproval && !mustChangePassword)
+    return (
+      <div className="mx-auto max-w-sm space-y-3 py-10 text-center">
+        <h1 className="text-2xl font-bold">My account</h1>
+        <p className="text-sm text-ink/70">
+          Thank you for signing up. We are checking your company details; once your account is
+          approved you see customer prices here, with your orders, deliveries and balance. Until
+          then you can order at visitor prices.
+        </p>
+        <Link href="/" className="btn">
+          Browse products
+        </Link>
+      </div>
+    );
+  if (!user || !(member || pendingApproval))
     return (
       <div className="mx-auto max-w-sm space-y-3 py-10 text-center">
         <h1 className="text-2xl font-bold">My account</h1>

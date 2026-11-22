@@ -77,6 +77,8 @@ interface Ctx {
   tier: Tier;
   member: boolean;
   mustChangePassword: boolean;
+  /** Signed up on the shop; visitor prices until staff approve the business. */
+  pendingApproval: boolean;
   portalUrl: string;
   products: Product[];
   settings: Settings;
@@ -118,6 +120,7 @@ export function Providers({children}: {children: ReactNode}) {
   const [member, setMember] = useState(false);
   const [wholesale, setWholesale] = useState(false);
   const [mustChangePassword, setMustChange] = useState(false);
+  const [pendingApproval, setPendingApproval] = useState(false);
   // The customer's own portal in the STSB system (orders, deliveries, invoices, balance).
   const [portalUrl, setPortalUrl] = useState('');
   const [memberData, setMemberData] = useState<{uid: string; lists: ListMap<PriceList>} | null>(
@@ -168,6 +171,7 @@ export function Providers({children}: {children: ReactNode}) {
         setMember(false);
         setWholesale(false);
         setMustChange(false);
+        setPendingApproval(false);
         setPortalUrl('');
         recover('account');
         if (u) {
@@ -187,8 +191,11 @@ export function Providers({children}: {children: ReactNode}) {
           const d = s.data();
           if (s.exists() && d?.active) {
             setRole(d.role);
-            setMember(d.role === 'customer');
-            setWholesale(d.role === 'customer' && d.priceTier === 'wholesale');
+            // A business that signed up on the shop sees visitor prices until approved.
+            const approved = d.role === 'customer' && d.signupPending !== true;
+            setPendingApproval(d.role === 'customer' && d.signupPending === true);
+            setMember(approved);
+            setWholesale(approved && d.priceTier === 'wholesale');
             setMustChange(d.role === 'customer' && d.mustChangePassword === true);
             setPortalUrl(
               d.role === 'customer' &&
@@ -381,6 +388,7 @@ export function Providers({children}: {children: ReactNode}) {
       tier,
       member,
       mustChangePassword,
+      pendingApproval,
       portalUrl,
       products,
       settings,
@@ -414,6 +422,7 @@ export function Providers({children}: {children: ReactNode}) {
     tier,
     member,
     mustChangePassword,
+    pendingApproval,
     portalUrl,
     products,
     settings,
