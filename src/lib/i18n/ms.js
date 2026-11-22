@@ -330,5 +330,10 @@
     'We will contact you on your phone number if anything changes.': 'Kami akan menghubungi anda melalui nombor telefon anda jika ada perubahan.',
     'Pay {a} by bank transfer to the account below, then enter the reference.': 'Bayar {a} melalui pindahan bank ke akaun di bawah, kemudian masukkan rujukan.',
     'Menu': 'Menu',
+    'Install app': 'Pasang aplikasi',
+    'Install the app': 'Pasang aplikasi',
+    'Tap the Share button in Safari (the square with an arrow).': 'Tekan butang Kongsi dalam Safari (petak dengan anak panah).',
+    'Choose “Add to Home Screen”.': 'Pilih “Tambah ke Skrin Utama”.',
+    'Tap “Add”. The shop opens from your home screen like an app.': 'Tekan “Tambah”. Kedai dibuka dari skrin utama anda seperti aplikasi.',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

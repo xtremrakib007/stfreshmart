@@ -15,6 +15,10 @@ export const metadata = {
   },
   description: 'Wholesale meat, fish, poultry and drinks in Perak',
   alternates: {canonical: '/'},
+  manifest: '/manifest.webmanifest',
+  applicationName: 'Sairah Trading Sdn Bhd',
+  appleWebApp: {capable: true, title: 'Sairah', statusBarStyle: 'default'},
+  icons: {icon: '/icon-192.png', apple: '/apple-touch-icon.png'},
   openGraph: {
     type: 'website',
     siteName: 'Sairah Trading Sdn Bhd',
@@ -24,6 +28,7 @@ export const metadata = {
     images: ['/logo.png'],
   },
 };
+export const viewport = {themeColor: '#1F5C63'};
 // The business for Google (address and map link: src/lib/company.ts).
 const BUSINESS = {
   '@context': 'https://schema.org',
