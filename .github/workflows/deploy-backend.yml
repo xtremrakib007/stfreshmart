@@ -1,0 +1,72 @@
+# Deploys the shop's back end to stfreshperak: Firestore and Storage rules,
+# then Cloud Functions. Run it by hand after merging changes
+# to those files: Actions → Deploy shop backend → Run workflow.
+# (The website itself deploys on every merge: deploy.yml.)
+#
+# Uses the same secret as the website, FIREBASE_SERVICE_ACCOUNT_STFRESHPERAK.
+# That service account needs these roles once (Google Cloud console →
+# stfreshperak → IAM & Admin → IAM → the account → Edit → Add another role):
+#   Firebase Rules Admin, Cloud Datastore Index Admin,
+#   Cloud Storage for Firebase Admin, Cloud Functions Admin,
+#   Service Account User, Cloud Build Editor, Artifact Registry Administrator,
+#   Service Usage Consumer, Firebase Extensions Viewer
+# Cloud Functions also need the project on the Blaze (pay as you go) plan;
+# rules deploy on any plan.
+name: Deploy shop backend
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stfreshmart-backend
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_STFRESHPERAK }}
+      FIREBASE_TOOLS: firebase-tools@13.29.1
+    steps:
+      - name: Check deploy settings
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
+            echo "::error title=Secret missing::Add the repository secret FIREBASE_SERVICE_ACCOUNT_STFRESHPERAK (Firebase console → stfreshperak → Project settings → Service accounts → Generate new private key)."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: functions/package-lock.json
+
+      - name: Service account
+        run: |
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/sa.json" >> "$GITHUB_ENV"
+
+      # Rules first: the website's chat, sign-up and stock requests need them,
+      # and they deploy on any plan.
+      - name: Firestore and Storage rules
+        run: |
+          npx --yes "$FIREBASE_TOOLS" deploy --only firestore:rules,storage --project stfreshperak --non-interactive \
+            || { echo "::error title=Rules not deployed::If the log says permission denied, give the service account Firebase Rules Admin and Cloud Storage for Firebase Admin (see the top of this file)."; exit 1; }
+
+      - name: Install functions dependencies
+        run: npm ci
+        working-directory: functions
+
+      - name: Cloud Functions
+        run: |
+          npx --yes "$FIREBASE_TOOLS" deploy --only functions --project stfreshperak --non-interactive \
+            || { echo "::error title=Functions not deployed::The rules above were deployed. Functions need the Blaze plan and the roles listed at the top of this file; the log above says which."; exit 1; }
+
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sa.json"

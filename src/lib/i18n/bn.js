@@ -223,5 +223,6 @@
     'Remove one': 'একটি কমান',
     'Add one': 'একটি বাড়ান',
     'Shop': 'শপ',
+    'Send it on WhatsApp instead': 'এর বদলে WhatsApp-এ পাঠান',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

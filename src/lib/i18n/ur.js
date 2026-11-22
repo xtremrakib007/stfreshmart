@@ -223,5 +223,6 @@
     'Remove one': 'ایک کم کریں',
     'Add one': 'ایک بڑھائیں',
     'Shop': 'دکان',
+    'Send it on WhatsApp instead': 'اس کی بجائے WhatsApp پر بھیجیں',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -223,5 +223,6 @@
     'Remove one': 'ลดหนึ่ง',
     'Add one': 'เพิ่มหนึ่ง',
     'Shop': 'ร้านค้า',
+    'Send it on WhatsApp instead': 'ส่งทาง WhatsApp แทน',
   });
 })(typeof window !== 'undefined' ? window : globalThis);
