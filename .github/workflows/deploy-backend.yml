@@ -9,7 +9,7 @@
 #   Firebase Rules Admin, Cloud Datastore Index Admin,
 #   Cloud Storage for Firebase Admin, Cloud Functions Admin,
 #   Service Account User, Cloud Build Editor, Artifact Registry Administrator,
-#   Service Usage Consumer, Firebase Extensions Viewer
+#   Service Usage Consumer, Firebase Extensions Viewer, Cloud Scheduler Admin
 # Cloud Functions also need the project on the Blaze (pay as you go) plan;
 # rules deploy on any plan.
 name: Deploy shop backend
