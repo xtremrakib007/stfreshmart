@@ -55,12 +55,19 @@ jobs:
           # Which account deploys (the one that needs the roles above); not secret.
           node -e "console.log('Deploying as: ' + require(process.argv[1]).client_email)" "$RUNNER_TEMP/sa.json"
 
-      # Rules first: the website's chat, sign-up and stock requests need them,
-      # and they deploy on any plan.
-      - name: Firestore and Storage rules
+      # Firestore rules first, on their own: the website's chat, reviews,
+      # sign-up and stock requests need them, and they deploy on any plan.
+      - name: Firestore rules
         run: |
-          npx --yes "$FIREBASE_TOOLS" deploy --only firestore:rules,storage --project stfreshperak --non-interactive \
-            || { echo "::error title=Rules not deployed::If the log says permission denied, give the service account Firebase Rules Admin and Cloud Storage for Firebase Admin (see the top of this file)."; exit 1; }
+          npx --yes "$FIREBASE_TOOLS" deploy --only firestore:rules --project stfreshperak --non-interactive \
+            || { echo "::error title=Firestore rules not deployed::If the log says permission denied, give the account printed above Firebase Rules Admin (see the top of this file)."; exit 1; }
+
+      # Storage rules (receipt photos, QR code, banners) only warn, so they
+      # never hold back the functions.
+      - name: Storage rules
+        run: |
+          npx --yes "$FIREBASE_TOOLS" deploy --only storage --project stfreshperak --non-interactive \
+            || echo "::warning title=Storage rules not deployed::Give the account printed above Cloud Storage for Firebase Admin, and check Storage is set up (Firebase console → Storage). Firestore rules were deployed; functions continue."
 
       - name: Install functions dependencies
         run: npm ci
