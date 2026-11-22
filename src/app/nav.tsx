@@ -33,16 +33,16 @@ export function Nav() {
       ? pickerLanguages(i18n, turnedOn, role === 'admin')
       : [];
   return (
-    <header className="sticky top-0 z-10 border-b border-line bg-frost/95 backdrop-blur">
-      <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
+    <header className="sticky top-0 z-20 border-b border-line bg-white/90 shadow-sm backdrop-blur">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3">
         <Link
           href="/"
-          className="flex items-center gap-2 text-base font-extrabold tracking-tight sm:text-xl"
+          className="flex min-w-0 items-center gap-2 text-base font-extrabold tracking-tight sm:text-xl"
         >
           <img src={settings.logoUrl || '/logo.png'} alt="" className="h-8 sm:h-9 object-contain" />
-          {settings.companyName}
+          <span className="hidden truncate sm:inline">{settings.companyName}</span>
         </Link>
-        <nav className="flex items-center gap-3 text-sm">
+        <nav className="flex shrink-0 items-center gap-3 whitespace-nowrap text-sm">
           {role !== 'customer' && (
             <span className="rounded bg-brine px-2 py-0.5 text-xs font-semibold text-white">
               Staff prices
@@ -85,7 +85,9 @@ export function Nav() {
             <button onClick={() => signOut(auth)}>Log out</button>
           ) : (
             <>
-              <Link href="/login">Log in</Link>
+              <Link href="/login" className="whitespace-nowrap">
+                Log in
+              </Link>
               <Link href="/signup" className="hidden font-semibold text-brine sm:inline">
                 Sign up
               </Link>
@@ -113,7 +115,7 @@ export function Nav() {
       </div>
       {problems.length > 0 && (
         <div role="alert" className="border-t border-amber-300 bg-amber-50 text-amber-900">
-          <ul className="mx-auto max-w-6xl space-y-0.5 px-4 py-2 text-sm">
+          <ul className="mx-auto max-w-7xl space-y-0.5 px-4 py-2 text-sm">
             {problems.map((p) => (
               <li key={p}>{p}</li>
             ))}

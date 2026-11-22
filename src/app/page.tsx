@@ -1,11 +1,10 @@
 'use client';
-import {useState, useMemo, useEffect, useRef} from 'react';
-import Link from 'next/link';
+import {useState, useMemo, useEffect} from 'react';
 import {collection, query, orderBy, onSnapshot} from 'firebase/firestore';
 import {db} from '@/lib/firebase';
 import {useStore} from '@/lib/store';
-import type {Banner} from '@/lib/types';
-import {CTN, cartonSize, sellsCartons, sellsPieces} from '@/lib/pricing';
+import type {Banner, Product} from '@/lib/types';
+import {ProductCard} from './product-card';
 import {reportError} from '@/lib/errors';
 
 const CAT_EMOJIS: Record<string, string> = {
@@ -107,306 +106,449 @@ function BannerCarousel() {
 
 /** Categories match whatever their case or surrounding spaces ("Beef", "BEEF "). */
 const catKey = (c: string | undefined) => (c || '').trim().toLowerCase();
+const emojiFor = (c: string) => CAT_EMOJIS[c.trim().toUpperCase()] || '📦';
 
-/** Product cards drawn at first, and added each time the shopper nears the end of the list. */
-const PAGE_SIZE = 48;
+/** Products on one page of a category or search. */
+const PAGE_SIZE = 24;
+/** Products in each category row on the home page. */
+const ROW_SIZE = 12;
+
+type Sort = 'recommended' | 'name' | 'priceAsc' | 'priceDesc';
+
+function setUrl(params: Record<string, string>, push: boolean) {
+  const q = new URLSearchParams(window.location.search);
+  for (const [k, v] of Object.entries(params))
+    if (v) q.set(k, v);
+    else q.delete(k);
+  const url = window.location.pathname + (q.toString() ? `?${q.toString()}` : '');
+  if (push) window.history.pushState(null, '', url);
+  else window.history.replaceState(null, '', url);
+}
+
+function SearchBox({
+  value,
+  onChange,
+  big,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  big?: boolean;
+}) {
+  return (
+    <div className="relative w-full">
+      <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink/40">
+        🔍
+      </span>
+      <input
+        className={
+          'w-full rounded-xl border border-line bg-white pl-10 pr-10 shadow-sm outline-none focus:border-brine ' +
+          (big ? 'py-3.5 text-base' : 'py-2.5 text-sm')
+        }
+        placeholder="Search by name or SKU"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        aria-label="Search products"
+        type="search"
+      />
+      {value && (
+        <button
+          className="absolute right-3 top-1/2 -translate-y-1/2 text-ink/40 hover:text-ink"
+          onClick={() => onChange('')}
+          aria-label="Clear search"
+        >
+          ✕
+        </button>
+      )}
+    </div>
+  );
+}
+
+function SectionHead({title, action}: {title: string; action?: React.ReactNode}) {
+  return (
+    <div className="mb-3 flex items-end justify-between gap-3">
+      <h2 className="text-lg font-extrabold tracking-tight sm:text-xl">{title}</h2>
+      {action}
+    </div>
+  );
+}
+
+/** A row of product cards that scrolls sideways (home page). */
+function Row({items, from}: {items: Product[]; from: string}) {
+  return (
+    <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0">
+      {items.map((p) => (
+        <div key={p.id} className="w-[44%] shrink-0 snap-start sm:w-48 lg:w-52">
+          <ProductCard p={p} from={from} />
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export default function Home() {
-  const {products, price, breaks, stockState, setQty, qtyOf, settings, tier} = useStore();
+  const {products, price, settings} = useStore();
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('');
+  const [sort, setSort] = useState<Sort>('recommended');
+  const [inStockOnly, setInStockOnly] = useState(false);
+  const [page, setPage] = useState(1);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const params = new URLSearchParams(window.location.search);
-    const initialCat = params.get('cat') || '';
-    const initialQ = params.get('q') || '';
-    // Read after the first render so the static HTML and the first client render match.
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- see above
-    if (initialCat) setCat(initialCat);
-    if (initialQ) setQ(initialQ);
-
-    const onPopState = () => {
+    const read = () => {
       const p = new URLSearchParams(window.location.search);
       setCat(p.get('cat') || '');
       setQ(p.get('q') || '');
+      setPage(Math.max(1, Number(p.get('page')) || 1));
     };
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
+    // Read after the first render so the static HTML and the first client render match.
+    read();
+    window.addEventListener('popstate', read);
+    return () => window.removeEventListener('popstate', read);
   }, []);
 
-  function selectCategory(newCat: string) {
-    setCat(newCat);
-    const params = new URLSearchParams(window.location.search);
-    if (newCat) params.set('cat', newCat);
-    else params.delete('cat');
-    const newUrl = window.location.pathname + (params.toString() ? `?${params.toString()}` : '');
-    window.history.pushState(null, '', newUrl);
-  }
+  const goCategory = (c: string) => {
+    setCat(c);
+    setQ('');
+    setPage(1);
+    setUrl({cat: c, q: '', page: ''}, true);
+    window.scrollTo({top: 0, behavior: 'smooth'});
+  };
+  const search = (v: string) => {
+    setQ(v);
+    setPage(1);
+    setUrl({q: v, page: ''}, false);
+  };
+  const goPage = (n: number) => {
+    setPage(n);
+    setUrl({page: n > 1 ? String(n) : ''}, true);
+    window.scrollTo({top: 0, behavior: 'smooth'});
+  };
 
-  // One pass over the catalogue for the category list and its counts.
-  const {visible, categories, countByCategory} = useMemo(() => {
+  // One pass over the catalogue: what is shown, the categories and their first photo.
+  const {visible, categories} = useMemo(() => {
     const visible = products.filter((p) => p.status !== 'hidden');
-    const names = new Map<string, string>();
-    const counts = new Map<string, number>();
+    const byKey = new Map<string, {name: string; count: number; image: string; items: Product[]}>();
     for (const p of visible) {
       const key = catKey(p.category);
-      counts.set(key, (counts.get(key) || 0) + 1);
-      if (key && !names.has(key)) names.set(key, p.category.trim());
+      if (!key) continue;
+      const c = byKey.get(key) || {name: p.category.trim(), count: 0, image: '', items: []};
+      c.count++;
+      if (!c.image && p.imageUrl && p.stock > 0) c.image = p.imageUrl;
+      c.items.push(p);
+      byKey.set(key, c);
     }
-    return {
-      visible,
-      categories: Array.from(names.values()).sort((a, b) => a.localeCompare(b)),
-      countByCategory: counts,
-    };
+    const categories = Array.from(byKey.values()).sort((a, b) => a.name.localeCompare(b.name));
+    return {visible, categories};
   }, [products]);
 
+  // In stock first, then those with a photo: the shop's best face on every list.
+  const rank = (p: Product) => (p.stock > 0 ? 0 : 2) + (p.imageUrl ? 0 : 1);
+  const listing = !!(cat || q.trim());
   const list = useMemo(() => {
-    const term = q.toLowerCase();
+    if (!listing) return [];
+    const term = q.trim().toLowerCase();
     const wanted = catKey(cat);
-    return visible.filter(
+    const out = visible.filter(
       (p) =>
-        (!wanted || catKey(p.category) === wanted) && (p.name + p.sku).toLowerCase().includes(term),
+        (!wanted || catKey(p.category) === wanted) &&
+        (!term || (p.name + ' ' + p.sku).toLowerCase().includes(term)) &&
+        (!inStockOnly || p.stock > 0),
     );
-  }, [visible, cat, q]);
-
-  // Draw the matching cards in pages; a new search or category starts again at one page.
-  const filterKey = `${cat}\u0000${q}`;
-  const [shown, setShown] = useState({key: filterKey, count: PAGE_SIZE});
-  const shownCount = shown.key === filterKey ? shown.count : PAGE_SIZE;
-  const hasMore = list.length > shownCount;
-  const showMore = () => setShown({key: filterKey, count: shownCount + PAGE_SIZE});
-  const sentinel = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = sentinel.current;
-    if (!el || !hasMore || typeof IntersectionObserver === 'undefined') return;
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting))
-          setShown({key: filterKey, count: shownCount + PAGE_SIZE});
-      },
-      {rootMargin: '600px'},
+    const byPrice = (p: Product) => price(p, 1);
+    out.sort((a, b) =>
+      sort === 'name'
+        ? a.name.localeCompare(b.name)
+        : sort === 'priceAsc'
+          ? byPrice(a) - byPrice(b)
+          : sort === 'priceDesc'
+            ? byPrice(b) - byPrice(a)
+            : rank(a) - rank(b) || a.name.localeCompare(b.name),
     );
-    io.observe(el);
-    return () => io.disconnect();
-  }, [hasMore, filterKey, shownCount]);
-  return (
-    <>
-      <BannerCarousel />
-      <div className="mb-3 flex flex-col sm:flex-row gap-2">
-        <input
-          className="inp flex-1"
-          placeholder="Search by name or SKU"
-          value={q}
-          onChange={(e) => {
-            const val = e.target.value;
-            setQ(val);
-            const params = new URLSearchParams(window.location.search);
-            if (val) params.set('q', val);
-            else params.delete('q');
-            const newUrl =
-              window.location.pathname + (params.toString() ? `?${params.toString()}` : '');
-            window.history.replaceState(null, '', newUrl);
-          }}
-          aria-label="Search products"
-        />
+    return out;
+  }, [listing, visible, cat, q, inStockOnly, sort, price]);
 
-        <div className="sm:w-64 shrink-0">
-          <select
-            className="inp cursor-pointer font-medium bg-white"
-            value={cat}
-            onChange={(e) => selectCategory(e.target.value)}
-            aria-label="Filter by category"
-          >
-            <option value="">{`📂 All Categories (${visible.length})`}</option>
-            {categories.map((c) => {
-              const emoji = CAT_EMOJIS[c.toUpperCase()] || '📦';
-              const count = countByCategory.get(catKey(c)) || 0;
-              return (
-                <option key={c} value={c}>
-                  {emoji} {c} ({count})
-                </option>
-              );
-            })}
-          </select>
+  const pages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+  const current = Math.min(page, pages);
+  const pageItems = list.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
+  const onSale = useMemo(
+    () =>
+      visible
+        .filter(
+          (p) => p.promoPrice && p.promoPrice > 0 && p.promoPrice < p.retailPrice && p.stock > 0,
+        )
+        .slice(0, ROW_SIZE),
+    [visible],
+  );
+  const catName = categories.find((c) => catKey(c.name) === catKey(cat))?.name || cat;
+
+  // ── Category or search results ──
+  if (listing)
+    return (
+      <div className="space-y-4">
+        <nav className="flex flex-wrap items-center gap-1 text-sm text-ink/60">
+          <button className="hover:text-brine hover:underline" onClick={() => goCategory('')}>
+            Home
+          </button>
+          <span>›</span>
+          <span className="font-semibold text-ink">{cat ? catName : 'Search'}</span>
+        </nav>
+        <div className="grid gap-6 lg:grid-cols-[220px_1fr]">
+          <aside className="hidden lg:block">
+            <div className="sticky top-24 rounded-xl border border-line bg-white p-2">
+              <p className="px-2 py-1.5 text-xs font-bold uppercase tracking-wide text-ink/50">
+                Categories
+              </p>
+              <button
+                onClick={() => goCategory('')}
+                className="block w-full rounded-lg px-2 py-1.5 text-left text-sm hover:bg-frost"
+              >
+                🏠 Home
+              </button>
+              {categories.map((c) => (
+                <button
+                  key={c.name}
+                  onClick={() => goCategory(c.name)}
+                  className={
+                    'flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left text-sm ' +
+                    (catKey(c.name) === catKey(cat)
+                      ? 'bg-brine font-semibold text-white'
+                      : 'hover:bg-frost')
+                  }
+                >
+                  <span className="truncate">
+                    {emojiFor(c.name)} {c.name}
+                  </span>
+                  <span className="ml-2 text-xs opacity-60">{c.count}</span>
+                </button>
+              ))}
+            </div>
+          </aside>
+          <section className="min-w-0 space-y-4">
+            <div className="flex flex-col gap-3 rounded-xl border border-line bg-white p-3 sm:p-4">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h1 className="text-xl font-extrabold tracking-tight sm:text-2xl">
+                  {cat
+                    ? `${emojiFor(catName)} ${catName}`
+                    : q.trim()
+                      ? `Results for “${q.trim()}”`
+                      : 'All products'}
+                </h1>
+                <p className="text-sm text-ink/60">{`${list.length} products`}</p>
+              </div>
+              <SearchBox value={q} onChange={search} />
+              <div className="flex flex-wrap items-center gap-3 text-sm">
+                <label className="flex items-center gap-2">
+                  <span className="text-ink/60">Sort by</span>
+                  <select
+                    className="rounded-lg border border-line bg-white px-2 py-1.5"
+                    value={sort}
+                    onChange={(e) => {
+                      setSort(e.target.value as Sort);
+                      goPage(1);
+                    }}
+                  >
+                    <option value="recommended">Recommended</option>
+                    <option value="name">Name A–Z</option>
+                    <option value="priceAsc">Price: low to high</option>
+                    <option value="priceDesc">Price: high to low</option>
+                  </select>
+                </label>
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={inStockOnly}
+                    onChange={(e) => {
+                      setInStockOnly(e.target.checked);
+                      goPage(1);
+                    }}
+                  />
+                  In stock only
+                </label>
+                {/* Phones: the categories as a menu */}
+                <select
+                  className="rounded-lg border border-line bg-white px-2 py-1.5 lg:hidden"
+                  value={categories.find((c) => catKey(c.name) === catKey(cat))?.name || ''}
+                  onChange={(e) => goCategory(e.target.value)}
+                  aria-label="Filter by category"
+                >
+                  <option value="">{`All Categories (${visible.length})`}</option>
+                  {categories.map((c) => (
+                    <option key={c.name} value={c.name}>
+                      {`${emojiFor(c.name)} ${c.name} (${c.count})`}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            {list.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-line bg-white py-16 text-center">
+                <p className="text-ink/60">No products match. Try another search or category.</p>
+                <button className="btn-alt mt-4" onClick={() => goCategory('')}>
+                  Browse all products
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+                {pageItems.map((p) => (
+                  <ProductCard key={p.id} p={p} from={cat} />
+                ))}
+              </div>
+            )}
+            {pages > 1 && (
+              <nav
+                className="flex flex-wrap items-center justify-center gap-1.5 pt-2"
+                aria-label="Pages"
+              >
+                <button
+                  className="btn-alt px-3"
+                  disabled={current <= 1}
+                  onClick={() => goPage(current - 1)}
+                >
+                  ‹ Previous
+                </button>
+                {Array.from({length: pages}, (_, i) => i + 1)
+                  .filter((n) => n === 1 || n === pages || Math.abs(n - current) <= 1)
+                  .map((n, i, arr) => (
+                    <span key={n} className="flex items-center gap-1.5">
+                      {i > 0 && n - arr[i - 1] > 1 && <span className="px-1 text-ink/40">…</span>}
+                      <button
+                        className={n === current ? 'btn min-w-9 px-3' : 'btn-alt min-w-9 px-3'}
+                        onClick={() => goPage(n)}
+                        aria-current={n === current ? 'page' : undefined}
+                      >
+                        {n}
+                      </button>
+                    </span>
+                  ))}
+                <button
+                  className="btn-alt px-3"
+                  disabled={current >= pages}
+                  onClick={() => goPage(current + 1)}
+                >
+                  Next ›
+                </button>
+              </nav>
+            )}
+          </section>
         </div>
       </div>
+    );
 
-      <div className="mb-5 flex gap-2 overflow-x-auto pb-1">
-        <button
-          onClick={() => selectCategory('')}
-          className={
-            'whitespace-nowrap rounded-full border px-4 py-1.5 text-sm font-medium transition-colors ' +
-            (cat === ''
-              ? 'border-ink bg-ink text-white'
-              : 'border-line bg-white text-ink/80 hover:border-ink/50')
-          }
-        >
-          {`All (${visible.length})`}
-        </button>
-        {categories.map((c) => {
-          const emoji = CAT_EMOJIS[c.toUpperCase()] || '📦';
-          const count = countByCategory.get(catKey(c)) || 0;
-          return (
-            <button
-              key={c}
-              onClick={() => selectCategory(c)}
-              className={
-                'whitespace-nowrap rounded-full border px-4 py-1.5 text-sm font-medium transition-colors ' +
-                (catKey(cat) === catKey(c)
-                  ? 'border-ink bg-ink text-white'
-                  : 'border-line bg-white text-ink/80 hover:border-ink/50')
-              }
+  // ── Home: a storefront, not every product at once ──
+  const wa = String(settings.whatsappNumber || '').replace(/\D/g, '');
+  const perks: [string, string][] = [
+    ['🚚', 'Delivery to your shop'],
+    ['🏷️', 'Wholesale prices'],
+    ['💵', 'Pay on delivery'],
+    ['💬', 'Help on WhatsApp'],
+  ];
+  const rows = [...categories].sort((a, b) => b.count - a.count).slice(0, 8);
+  return (
+    <div className="space-y-10">
+      <section className="space-y-4">
+        <BannerCarousel />
+        <div className="rounded-2xl bg-gradient-to-br from-brine to-ink px-5 py-8 text-white sm:px-10 sm:py-10">
+          <h1 className="max-w-2xl text-2xl font-extrabold leading-tight tracking-tight sm:text-4xl">
+            Wholesale ordering, made easy
+          </h1>
+          <p className="mt-2 max-w-xl text-sm text-white/80 sm:text-base">
+            Order online at wholesale prices and we deliver to your shop.
+          </p>
+          <div className="mt-5 max-w-2xl text-ink">
+            <SearchBox value={q} onChange={search} big />
+          </div>
+        </div>
+        <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {perks.map(([icon, text]) => (
+            <li
+              key={text}
+              className="flex items-center gap-2 rounded-xl border border-line bg-white px-3 py-2.5 text-sm font-semibold"
             >
-              {emoji} {c} ({count})
-            </button>
-          );
-        })}
-      </div>
-      {list.length === 0 && (
+              <span className="text-xl">{icon}</span>
+              {text === 'Help on WhatsApp' && wa ? (
+                <a
+                  href={`https://wa.me/${wa}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-brine"
+                >
+                  {text}
+                </a>
+              ) : (
+                <span>{text}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {categories.length > 0 && (
+        <section>
+          <SectionHead title="Shop by category" />
+          <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-3 lg:grid-cols-6">
+            {categories.map((c) => (
+              <button
+                key={c.name}
+                onClick={() => goCategory(c.name)}
+                className="group overflow-hidden rounded-xl border border-line bg-white text-left transition-shadow hover:shadow-lg"
+              >
+                <div className="relative flex aspect-[4/3] items-center justify-center overflow-hidden bg-frost">
+                  <span className="text-4xl">{emojiFor(c.name)}</span>
+                  {c.image && (
+                    <img
+                      src={c.image}
+                      alt=""
+                      loading="lazy"
+                      className="absolute inset-0 h-full w-full bg-white object-contain p-2 transition-transform duration-300 group-hover:scale-105"
+                      onError={(e) => {
+                        (e.target as HTMLElement).style.display = 'none';
+                      }}
+                    />
+                  )}
+                </div>
+                <div className="p-2 sm:p-2.5">
+                  <p className="truncate text-xs font-bold sm:text-sm">{c.name}</p>
+                  <p className="text-[11px] text-ink/55">{`${c.count} products`}</p>
+                </div>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {onSale.length > 0 && (
+        <section>
+          <SectionHead title="🔥 On sale" />
+          <Row items={onSale} from="" />
+        </section>
+      )}
+
+      {rows.map((c) => (
+        <section key={c.name}>
+          <SectionHead
+            title={`${emojiFor(c.name)} ${c.name}`}
+            action={
+              <button
+                className="shrink-0 text-sm font-semibold text-brine hover:underline"
+                onClick={() => goCategory(c.name)}
+              >
+                {`See all (${c.count}) →`}
+              </button>
+            }
+          />
+          <Row
+            items={[...c.items].sort((a, b) => rank(a) - rank(b)).slice(0, ROW_SIZE)}
+            from={c.name}
+          />
+        </section>
+      ))}
+
+      {visible.length === 0 && (
         <p className="py-16 text-center text-ink/60">
           No products match. Try another search or category.
         </p>
       )}
-      <div className="grid grid-cols-3 gap-2 sm:gap-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-        {list.slice(0, shownCount).map((p) => {
-          const s = stockState(p);
-          // Carton-only products show and sell the carton; others the piece.
-          const pieces = sellsPieces(p);
-          const mainUnit = pieces ? undefined : CTN;
-          // This visitor's own price for one unit; struck-through list price when lower.
-          const shown = price(p, 1, mainUnit);
-          const hasPromo =
-            tier !== 'staff' && !!p.promoPrice && p.promoPrice > 0 && p.promoPrice < p.retailPrice;
-          const listPrice = pieces ? p.retailPrice : (p.ctnPrice ?? shown);
-          const lower = tier !== 'staff' && shown < listPrice;
-          const pcsBreaks = breaks(p, mainUnit);
-          const cartons = sellsCartons(p);
-          const inCart = qtyOf(p.id),
-            inCartCtn = qtyOf(p.id, CTN);
-          return (
-            <article
-              key={p.id}
-              className={
-                'flex flex-col overflow-hidden rounded-lg border bg-white shadow-sm hover:border-ink/30 transition-colors ' +
-                (hasPromo ? 'border-red-300 ring-1 ring-red-200' : 'border-line')
-              }
-            >
-              <Link
-                href={`/product?id=${p.id}${cat ? `&cat=${encodeURIComponent(cat)}` : ''}`}
-                className="group relative flex aspect-square w-full items-center justify-center overflow-hidden bg-white p-2 sm:p-3 border-b border-line"
-              >
-                {hasPromo && (
-                  <span className="absolute top-1 left-1 z-[1] rounded bg-red-500 px-1.5 py-0.5 text-[9px] sm:text-[10px] font-bold text-white shadow">
-                    SALE
-                  </span>
-                )}
-                {p.imageUrl ? (
-                  <img
-                    src={p.imageUrl}
-                    alt={p.name}
-                    loading="lazy"
-                    className="h-full w-full object-contain transition-transform duration-200 group-hover:scale-105"
-                    onError={(e) => {
-                      (e.target as HTMLElement).style.display = 'none';
-                    }}
-                  />
-                ) : (
-                  <div className="flex h-full w-full items-center justify-center rounded bg-frost text-2xl sm:text-3xl text-ink/30">
-                    📦
-                  </div>
-                )}
-              </Link>
-              <div className="flex flex-1 flex-col justify-between gap-1 p-2 sm:p-2.5">
-                <div>
-                  <h2
-                    className="text-[11px] sm:text-sm font-semibold leading-tight line-clamp-2 min-h-[1.75rem] sm:min-h-[2.25rem]"
-                    title={p.name}
-                  >
-                    {p.name}
-                  </h2>
-                  <div className="mt-0.5">
-                    {lower && (
-                      <p className="text-[9px] sm:text-xs text-ink/50 line-through leading-none">
-                        {settings.currency}
-                        {listPrice.toFixed(2)}
-                      </p>
-                    )}
-                    <p
-                      className={
-                        'text-xs sm:text-base font-extrabold leading-none ' +
-                        (hasPromo ? 'text-red-600' : 'text-ink')
-                      }
-                    >
-                      {settings.currency}
-                      {shown.toFixed(2)}
-                      <span className="text-[9px] sm:text-xs font-normal text-ink/60">
-                        /{pieces ? p.unit : `CTN of ${cartonSize(p)}`}
-                      </span>
-                    </p>
-                    {pcsBreaks.length > 1 && (
-                      <p className="text-[9px] sm:text-[10px] text-blue-700 font-semibold leading-tight mt-0.5">
-                        {`Bulk from ${settings.currency}${pcsBreaks[pcsBreaks.length - 1].price.toFixed(2)}`}
-                      </p>
-                    )}
-                    {cartons && pieces && (
-                      <p className="text-[9px] sm:text-[10px] text-ink/70 leading-tight mt-0.5">
-                        {`Carton of ${cartonSize(p)}: ${settings.currency}${price(p, 1, CTN).toFixed(2)}`}
-                      </p>
-                    )}
-                  </div>
-                  <p
-                    className={
-                      'mt-0.5 text-[9px] sm:text-xs font-medium ' +
-                      (s === 'In Stock'
-                        ? 'text-brine'
-                        : s === 'Low Stock'
-                          ? 'text-amber-700'
-                          : 'text-label')
-                    }
-                  >
-                    {s}
-                  </p>
-                </div>
-                {pieces && (
-                  <button
-                    className="btn mt-1.5 w-full text-[10px] sm:text-xs py-1 px-1 sm:py-2 sm:px-3 font-semibold rounded truncate"
-                    disabled={s === 'Out Of Stock'}
-                    onClick={() => setQty(p.id, inCart + 1)}
-                    title={inCart ? `In cart: ${inCart}` : 'Add to cart'}
-                  >
-                    {inCart ? `In cart (${inCart})` : 'Add to cart'}
-                  </button>
-                )}
-                {cartons && (
-                  <button
-                    className={
-                      (pieces ? 'btn-alt mt-1' : 'btn mt-1.5') +
-                      ' w-full text-[10px] sm:text-xs py-1 px-1 sm:py-1.5 sm:px-3 font-semibold rounded truncate'
-                    }
-                    disabled={p.stock < (inCartCtn + 1) * cartonSize(p)}
-                    onClick={() => setQty(p.id, inCartCtn + 1, CTN)}
-                    title={inCartCtn ? `Cartons in cart: ${inCartCtn}` : 'Add a carton'}
-                  >
-                    {inCartCtn
-                      ? `Cartons (${inCartCtn})`
-                      : pieces
-                        ? '+ Carton'
-                        : 'Add carton to cart'}
-                  </button>
-                )}
-              </div>
-            </article>
-          );
-        })}
-      </div>
-      {hasMore && (
-        <div ref={sentinel} className="mt-4 text-center">
-          <button className="btn-alt" onClick={showMore}>
-            {`Show more (${list.length - shownCount} left)`}
-          </button>
-        </div>
-      )}
-    </>
+    </div>
   );
 }
