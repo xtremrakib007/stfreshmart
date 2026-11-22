@@ -497,7 +497,9 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
       ? `Collector: ${cleanDelivery.collector || ''}`
       : `Address: ${[cleanDelivery.address, cleanDelivery.city, cleanDelivery.state, cleanDelivery.postcode].filter(Boolean).join(', ')}`,
     `When: ${[cleanDelivery.date, cleanDelivery.time].filter(Boolean).join(' ')}`,
-    payment.method === 'qr' ? `Payment: DuitNow QR, ref ${payment.ref}` : 'Payment: cash on delivery',
+    payment.method === 'qr'
+      ? `Payment: DuitNow QR, ref ${payment.ref}`
+      : 'Payment: cash on delivery',
     'Items:',
     ...lines.map((l) => `${l.name} x ${l.qty} ${l.unit} @ ${currency}${l.price.toFixed(2)}`),
     `Verified total: ${currency}${total.toFixed(2)}`,
@@ -646,7 +648,11 @@ async function countSales(lines) {
       if (pieces > 0)
         batch.set(
           db.doc(`productStats/${l.sku}`),
-          {sold: FieldValue.increment(pieces), orders: FieldValue.increment(1), lastSoldAt: FieldValue.serverTimestamp()},
+          {
+            sold: FieldValue.increment(pieces),
+            orders: FieldValue.increment(1),
+            lastSoldAt: FieldValue.serverTimestamp(),
+          },
           {merge: true},
         );
     }
