@@ -219,6 +219,31 @@ service cloud.firestore {
       allow read: if request.auth != null && request.auth.uid == uid;
       allow write: if false;
     }
+    // Customer reviews (/reviews): anyone writes one, waiting for approval;
+    // everyone reads the approved ones; admins approve, hide or delete.
+    match /reviews/{id} {
+      allow read: if resource.data.status == 'approved' || isAdmin();
+      allow create: if request.resource.data.keys().hasOnly(['name', 'business', 'phone', 'rating', 'text', 'status', 'createdAt'])
+        && request.resource.data.status == 'pending'
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 60
+        && request.resource.data.business is string && request.resource.data.business.size() <= 80
+        && request.resource.data.phone is string && request.resource.data.phone.size() <= 30
+        && request.resource.data.rating is int
+        && request.resource.data.rating >= 1 && request.resource.data.rating <= 5
+        && request.resource.data.text is string
+        && request.resource.data.text.size() >= 10 && request.resource.data.text.size() <= 1000
+        && request.resource.data.createdAt == request.time;
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && request.resource.data.status in ['approved', 'rejected', 'pending'];
+      allow delete: if isAdmin();
+    }
+    // Best sellers: pieces sold per product (written by createOrder).
+    match /productStats/{sku} {
+      allow read: if true;
+      allow write: if false;
+    }
     match /banners/{id} {
       allow read: if true;
       allow write: if isAdmin();

@@ -19,6 +19,8 @@ const {
   collection,
   serverTimestamp,
   setLogLevel,
+  query,
+  where,
 } = require('firebase/firestore');
 
 // Denied writes are expected here; keep the SDK from logging each one.
@@ -663,5 +665,78 @@ describe('buy again', () => {
     await assertFails(getDoc(doc(as('cust2'), 'buyAgain/cust1')));
     await assertFails(getDoc(doc(guest(), 'buyAgain/cust1')));
     await assertFails(setDoc(doc(as('cust1'), 'buyAgain/cust1'), {last: []}));
+  });
+});
+
+describe('customer reviews', () => {
+  const review = (extra = {}) => ({
+    name: 'Ali',
+    business: 'Kedai Ali',
+    phone: '',
+    rating: 5,
+    text: 'Good prices and fast delivery.',
+    status: 'pending',
+    createdAt: serverTimestamp(),
+    ...extra,
+  });
+  test('anyone can send a review, only as pending', async () => {
+    await assertSucceeds(addDoc(collection(guest(), 'reviews'), review()));
+    await assertFails(addDoc(collection(guest(), 'reviews'), review({status: 'approved'})));
+    await assertFails(addDoc(collection(guest(), 'reviews'), review({rating: 6})));
+    await assertFails(addDoc(collection(guest(), 'reviews'), review({text: 'short'})));
+    await assertFails(addDoc(collection(guest(), 'reviews'), review({extra: 1})));
+  });
+  test('only approved reviews are public; only admins approve', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'reviews/ok'), {...review(), status: 'approved'});
+      await setDoc(doc(ctx.firestore(), 'reviews/wait'), {...review()});
+    });
+    await assertSucceeds(getDoc(doc(guest(), 'reviews/ok')));
+    await assertFails(getDoc(doc(guest(), 'reviews/wait')));
+    await assertSucceeds(
+      getDocs(query(collection(guest(), 'reviews'), where('status', '==', 'approved'))),
+    );
+    await assertFails(updateDoc(doc(guest(), 'reviews/wait'), {status: 'approved'}));
+    await assertFails(updateDoc(doc(as('staff'), 'reviews/wait'), {status: 'approved'}));
+    await assertSucceeds(updateDoc(doc(as('admin'), 'reviews/wait'), {status: 'approved'}));
+    await assertFails(updateDoc(doc(as('admin'), 'reviews/wait'), {text: 'changed by admin'}));
+  });
+});
+
+describe('best sellers', () => {
+  test('anyone reads the sales counts; nobody writes them', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'productStats/ACTIVE1'), {sold: 5});
+    });
+    await assertSucceeds(getDoc(doc(guest(), 'productStats/ACTIVE1')));
+    await assertFails(setDoc(doc(as('admin'), 'productStats/ACTIVE1'), {sold: 999}));
+  });
+});
+
+describe('payment receipts and QR', () => {
+  const image = new Uint8Array([137, 80, 78, 71]);
+  test('a shopper can upload a receipt photo but not read it back', async () => {
+    const s = env.unauthenticatedContext().storage();
+    await assertSucceeds(
+      uploadBytes(ref(s, 'receipts/abcdef0123456789abcdef01.png'), image, {
+        contentType: 'image/png',
+      }),
+    );
+    await assertFails(getBytes(ref(s, 'receipts/abcdef0123456789abcdef01.png')));
+    await assertFails(
+      uploadBytes(ref(s, 'receipts/x.png'), image, {contentType: 'image/png'}),
+      'short name',
+    );
+    await assertFails(
+      uploadBytes(ref(s, 'receipts/abcdef0123456789abcdef02.html'), image, {
+        contentType: 'text/html',
+      }),
+    );
+  });
+  test('guests and staff cannot change the QR code', async () => {
+    for (const ctx of [env.unauthenticatedContext(), env.authenticatedContext('staff')])
+      await assertFails(
+        uploadBytes(ref(ctx.storage(), 'payment/qr.png'), image, {contentType: 'image/png'}),
+      );
   });
 });

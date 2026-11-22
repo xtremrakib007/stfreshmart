@@ -4,6 +4,7 @@ import {signOut} from 'firebase/auth';
 import {auth} from '@/lib/firebase';
 import {useEffect, useState} from 'react';
 import {useStore} from '@/lib/store';
+import {SiteLinks} from './site-links';
 import {loadLanguages, pickerLanguages, type Languages} from '@/lib/lang';
 export function Nav() {
   const {
@@ -113,6 +114,7 @@ export function Nav() {
           </Link>
         </nav>
       </div>
+      <SiteLinks />
       {problems.length > 0 && (
         <div role="alert" className="border-t border-amber-300 bg-amber-50 text-amber-900">
           <ul className="mx-auto max-w-7xl space-y-0.5 px-4 py-2 text-sm">

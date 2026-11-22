@@ -8,6 +8,13 @@ service firebase.storage {
         && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == 'admin';
     }
 
+    function isActiveStaff() {
+      return request.auth != null
+        && firestore.exists(/databases/(default)/documents/users/$(request.auth.uid))
+        && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.active == true
+        && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role in ['staff', 'admin'];
+    }
+
     match /products/{allPaths=**} {
       allow read: if true;
       allow write: if isActiveAdmin()
@@ -31,6 +38,24 @@ service firebase.storage {
         && request.resource != null
         && request.resource.size < 5 * 1024 * 1024
         && request.resource.contentType.matches('image/(jpeg|png|webp|gif|avif)');
+    }
+
+    // The shop's DuitNow QR code (Admin → Settings): shown at checkout.
+    match /payment/{allPaths=**} {
+      allow read: if true;
+      allow write: if isActiveAdmin()
+        && request.resource != null
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp|gif|avif)');
+    }
+    // Payment receipts customers add at checkout: anyone may add one (an image,
+    // never replaced); only active staff and admins can see them.
+    match /receipts/{file} {
+      allow create: if file.matches('[A-Za-z0-9_-]{10,60}[.](jpg|jpeg|png|webp)')
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp)');
+      allow read: if isActiveStaff();
+      allow update, delete: if false;
     }
 
     // Public read access is retained only for existing product images.

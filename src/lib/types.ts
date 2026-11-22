@@ -47,6 +47,9 @@ export interface Product {
   packSize?: string;
   origin?: string;
   halal?: boolean;
+  /** Shown in New arrivals (also every product added in the last weeks). */
+  newArrival?: boolean;
+  arrivedAt?: TimestampLike | null;
   storage?: '' | 'frozen' | 'chilled' | 'ambient';
 }
 export interface Settings {
@@ -61,6 +64,15 @@ export interface Settings {
   address?: string;
   /** Google Maps link for "Get directions" (https only). */
   mapUrl?: string;
+  /** DuitNow QR payment at checkout: the QR image and the bank details shown with it. */
+  qrImageUrl?: string;
+  bankName?: string;
+  bankAccount?: string;
+  accountName?: string;
+  /** Opening hours, shown on Contact (free text, e.g. "Mon–Sat 8am–6pm"). */
+  hours?: string;
+  /** Your own "About us" text (blank: the shop's standard one). */
+  aboutText?: string;
   /** Delivery rules (functions/delivery.js): minimum order for delivery, delivery weekdays (0 = Sunday; none = every day) and the daily cut-off hour. */
   minOrder?: number;
   deliveryDays?: number[];
@@ -110,6 +122,8 @@ export interface Order {
   customer: {name: string; phone: string; company?: string};
   method: string;
   delivery?: OrderDelivery;
+  /** How the customer pays: cash on delivery, or DuitNow QR with their reference and receipt photo. */
+  payment?: {method: 'cod' | 'qr'; ref?: string; receiptPath?: string; status?: string};
   items: OrderItem[];
   total: number;
   currency?: string;

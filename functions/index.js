@@ -327,6 +327,25 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
     .createHash('sha256')
     .update(requestScope + '\\0' + requestId)
     .digest('hex');
+  // How the customer pays: cash on delivery / pickup, or DuitNow QR (with the
+  // reference from their banking app and, if they added one, the receipt photo).
+  const pay = data.payment && typeof data.payment === 'object' ? data.payment : {};
+  const payment = {method: pay.method === 'qr' ? 'qr' : 'cod'};
+  if (payment.method === 'qr') {
+    const ref = typeof pay.ref === 'string' ? pay.ref.trim().slice(0, 60) : '';
+    if (ref.length < 4)
+      throw new HttpsError(
+        'invalid-argument',
+        'Enter the payment reference from your banking app (at least 4 characters).',
+      );
+    payment.ref = ref;
+    payment.status = 'to check';
+    if (
+      typeof pay.receiptPath === 'string' &&
+      /^receipts\/[A-Za-z0-9_-]{10,60}\.(jpg|jpeg|png|webp)$/.test(pay.receiptPath)
+    )
+      payment.receiptPath = pay.receiptPath;
+  }
   const fingerprint = crypto
     .createHash('sha256')
     .update(
@@ -478,6 +497,9 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
       ? `Collector: ${cleanDelivery.collector || ''}`
       : `Address: ${[cleanDelivery.address, cleanDelivery.city, cleanDelivery.state, cleanDelivery.postcode].filter(Boolean).join(', ')}`,
     `When: ${[cleanDelivery.date, cleanDelivery.time].filter(Boolean).join(' ')}`,
+    payment.method === 'qr'
+      ? `Payment: DuitNow QR, ref ${payment.ref}`
+      : 'Payment: cash on delivery',
     'Items:',
     ...lines.map((l) => `${l.name} x ${l.qty} ${l.unit} @ ${currency}${l.price.toFixed(2)}`),
     `Verified total: ${currency}${total.toFixed(2)}`,
@@ -489,6 +511,7 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
     customer: normalizedCustomer,
     method,
     delivery: cleanDelivery,
+    payment,
     items: lines,
     total,
     currency,
@@ -612,8 +635,32 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
   await pingErp();
   // "Buy again": what this customer orders, for the home page (best effort).
   if (memberUid) await rememberPurchase(memberUid, result.lines);
+  await countSales(result.lines);
   return result;
 });
+
+/** Best sellers: pieces sold per product, productStats/{sku} (best effort). */
+async function countSales(lines) {
+  try {
+    const batch = db.batch();
+    for (const l of lines || []) {
+      const pieces = l.byCarton ? Number(l.pieces) || 0 : Number(l.qty) || 0;
+      if (pieces > 0)
+        batch.set(
+          db.doc(`productStats/${l.sku}`),
+          {
+            sold: FieldValue.increment(pieces),
+            orders: FieldValue.increment(1),
+            lastSoldAt: FieldValue.serverTimestamp(),
+          },
+          {merge: true},
+        );
+    }
+    await batch.commit();
+  } catch (e) {
+    console.warn('[best sellers]', e.message);
+  }
+}
 
 /** Adds an order's lines to buyAgain/{uid}: how often each item was bought and the last order. */
 async function rememberPurchase(uid, lines) {
@@ -1495,3 +1542,14 @@ exports.productPhotoChanged = onDocumentUpdated(
     await pingErp();
   },
 );
+
+// New arrivals: when a product first appears in the shop (made here or by the
+// ERP sync), it is marked with the time; the New arrivals page shows recent ones.
+exports.productCreated = onDocumentCreated({...opt, document: 'products/{id}'}, async (event) => {
+  const p = event.data && event.data.data();
+  if (!p || p.arrivedAt) return;
+  // The product may already be gone again (deleted straight after); nothing to do then.
+  await event.data.ref.update({arrivedAt: FieldValue.serverTimestamp()}).catch((e) => {
+    if (e.code !== 5) console.warn('[new arrivals]', e.message);
+  });
+});
