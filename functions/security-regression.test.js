@@ -274,3 +274,20 @@ test('carton lines take and return stock in pieces', () => {
   // Accepting/cancelling and expiring reservations both count pieces.
   assert.equal((source.match(/qty=linePieces\(item\)/g) || []).length, 2);
 });
+
+test('a photo the shop gives an ERP product is sent to the ERP; the ERP sync is not', () => {
+  const {photoForErp} = require('./photo.js');
+  const base = {erpManaged: true, erpProductId: 'p1', imageUrl: '', erpSyncedAt: 'a'};
+  assert.equal(photoForErp(base, {...base, imageUrl: 'https://img/x.jpg'}), true);
+  assert.equal(
+    photoForErp(base, {...base, imageUrl: 'https://img/x.jpg', erpSyncedAt: 'b'}),
+    false,
+    'written by the ERP sync',
+  );
+  assert.equal(photoForErp(base, {...base, erpManaged: false, imageUrl: 'https://i'}), false);
+  assert.equal(photoForErp(base, {...base, imageUrl: ''}), false, 'removing a photo is not sent');
+  assert.equal(photoForErp(base, {...base, imageUrl: 'data:image/png;base64,x'}), false);
+  const same = {...base, imageUrl: 'https://img/x.jpg'};
+  assert.equal(photoForErp(same, {...same, photoForErp: true}), false, 'its own flag write');
+  assert.match(source, /exports\.productPhotoChanged=onDocumentUpdated/);
+});

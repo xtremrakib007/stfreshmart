@@ -1,6 +1,6 @@
 const {onCall, HttpsError} = require('firebase-functions/v2/https');
 const {onSchedule} = require('firebase-functions/v2/scheduler');
-const {onDocumentCreated} = require('firebase-functions/v2/firestore');
+const {onDocumentCreated, onDocumentUpdated} = require('firebase-functions/v2/firestore');
 const admin = require('firebase-admin');
 const {FieldValue, Timestamp} = require('firebase-admin/firestore');
 const crypto = require('crypto');
@@ -1367,6 +1367,7 @@ exports.erpStockRequestCreated = onDocumentCreated(
 const CUSTOMER_EMAIL_DOMAIN = 'customer.stfreshmart.my'; // same as the ERP's shop-sync.js
 const SIGNUPS_PER_DAY = 100;
 const {cleanSignup} = require('./signup.js');
+const {photoForErp} = require('./photo.js');
 exports.registerBusiness = onCall(
   {...opt, enforceAppCheck: checkoutAppCheckEnforced},
   async (req) => {
@@ -1427,5 +1428,20 @@ exports.registerBusiness = onCall(
     await batch.commit();
     await pingErp();
     return {ok: true, phone: signup.phone};
+  },
+);
+
+// A photo added in the shop to an ERP product: the ERP fetches it and uses
+// it when its own product has no photo (then the Sales App, RsPOS and the
+// WhatsApp catalogue show it too). Changes the ERP's sync writes (they move
+// erpSyncedAt) are not the shop's own.
+exports.productPhotoChanged = onDocumentUpdated(
+  {...opt, document: 'products/{id}'},
+  async (event) => {
+    const before = event.data.before.data() || {};
+    const after = event.data.after.data() || {};
+    if (!photoForErp(before, after)) return;
+    await event.data.after.ref.update({photoForErp: true});
+    await pingErp();
   },
 );
