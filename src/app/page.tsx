@@ -1,10 +1,11 @@
 'use client';
 import {useState, useMemo, useEffect} from 'react';
-import {collection, query, orderBy, onSnapshot} from 'firebase/firestore';
+import {collection, doc, query, orderBy, onSnapshot} from 'firebase/firestore';
 import {db} from '@/lib/firebase';
 import {useStore} from '@/lib/store';
 import type {Banner, Product} from '@/lib/types';
 import {ProductCard} from './product-card';
+import {CTN, PCS, type Unit} from '@/lib/pricing';
 import {reportError} from '@/lib/errors';
 
 const CAT_EMOJIS: Record<string, string> = {
@@ -203,8 +204,48 @@ function Row({items, from}: {items: Product[]; from: string}) {
   );
 }
 
+type Bought = {sku: string; unit: Unit; qty: number; n?: number};
+/**
+ * What this shopper bought before: their account's history (createOrder keeps
+ * it in buyAgain/{uid}), or for a guest the last order placed in this browser.
+ */
+function useBuyAgain(uid: string) {
+  const [data, setData] = useState<{items: Bought[]; last: Bought[]}>({items: [], last: []});
+  useEffect(() => {
+    const local = (): Bought[] => {
+      try {
+        const v = JSON.parse(localStorage.getItem('fh-last-order') || '[]');
+        return Array.isArray(v) ? v : [];
+      } catch {
+        return [];
+      }
+    };
+    if (!uid) {
+      const last = local();
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- browser storage
+      setData({items: last, last});
+      return;
+    }
+    return onSnapshot(
+      doc(db, 'buyAgain', uid),
+      (s) => {
+        const d = s.data() || {};
+        const items = Object.values((d.items || {}) as Record<string, Bought>).sort(
+          (a, b) => (b.n || 0) - (a.n || 0),
+        );
+        const last = Array.isArray(d.last) && d.last.length ? (d.last as Bought[]) : local();
+        setData({items: items.length ? items : last, last});
+      },
+      () => setData({items: local(), last: local()}),
+    );
+  }, [uid]);
+  return data;
+}
+
 export default function Home() {
-  const {products, price, settings} = useStore();
+  const {products, price, settings, user, setQty, qtyOf} = useStore();
+  const bought = useBuyAgain(user?.uid || '');
+  const [addedMsg, setAddedMsg] = useState('');
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('');
   const [sort, setSort] = useState<Sort>('recommended');
@@ -462,6 +503,23 @@ export default function Home() {
     ['💬', 'Help on WhatsApp'],
   ];
   const rows = [...categories].sort((a, b) => b.count - a.count).slice(0, 8);
+  // Buy again: products still sold, most bought first; the last order in one tap.
+  const byId = new Map(visible.map((p) => [p.id, p]));
+  const buyAgain = [...new Set(bought.items.map((b) => b.sku))]
+    .map((sku) => byId.get(sku))
+    .filter((p): p is Product => !!p)
+    .slice(0, ROW_SIZE);
+  const lastOrder = bought.last.filter((b) => {
+    const p = byId.get(b.sku);
+    return p && p.stock > 0;
+  });
+  const reorder = () => {
+    for (const b of lastOrder) {
+      const unit = b.unit === CTN ? CTN : PCS;
+      setQty(b.sku, Math.max(qtyOf(b.sku, unit), Math.max(1, Math.floor(b.qty))), unit);
+    }
+    setAddedMsg(`${lastOrder.length} products from your last order are in your cart.`);
+  };
   return (
     <div className="space-y-10">
       <section className="space-y-4">
@@ -500,6 +558,30 @@ export default function Home() {
           ))}
         </ul>
       </section>
+
+      {buyAgain.length > 0 && (
+        <section>
+          <SectionHead
+            title="🔁 Buy again"
+            action={
+              lastOrder.length > 0 ? (
+                <button className="btn shrink-0 px-3 py-1.5 text-xs sm:text-sm" onClick={reorder}>
+                  Add my last order to cart
+                </button>
+              ) : undefined
+            }
+          />
+          {addedMsg && (
+            <p
+              role="status"
+              className="mb-2 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-800"
+            >
+              {addedMsg}
+            </p>
+          )}
+          <Row items={buyAgain} from="" />
+        </section>
+      )}
 
       {categories.length > 0 && (
         <section>

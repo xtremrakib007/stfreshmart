@@ -19,6 +19,7 @@ import {LOC} from '@/lib/country';
 import {errorMessage, reportError} from '@/lib/errors';
 import type {Banner, Settings} from '@/lib/types';
 import {loadLanguages, type Language, type Languages} from '@/lib/lang';
+import {WEEKDAYS} from '@/lib/delivery';
 export function SettingsTab() {
   const {settings} = useStore();
   const [f, setF] = useState<Settings>(settings);
@@ -89,7 +90,7 @@ export function SettingsTab() {
             <input
               className="inp"
               type={n === 'lowStockThreshold' ? 'number' : 'text'}
-              value={f[n] ?? ''}
+              value={String(f[n] ?? '')}
               onChange={k(n)}
             />
           </div>
@@ -102,6 +103,52 @@ export function SettingsTab() {
             accept="image/*"
             onChange={(e) => e.target.files && logo(e.target.files[0])}
           />
+        </div>
+        <div className="space-y-2 rounded-lg border border-line p-3">
+          <p className="font-semibold">Delivery</p>
+          <p className="text-xs text-ink/60">
+            Checked at checkout for Standard and Urgent delivery (Pickup is never limited). Leave
+            the minimum at 0 and no day ticked for no rules.
+          </p>
+          <label className="lbl">Minimum order for delivery ({f.currency || 'RM'})</label>
+          <input
+            className="inp"
+            type="number"
+            min={0}
+            step="0.01"
+            value={f.minOrder ?? 0}
+            onChange={(e) => setF({...f, minOrder: Math.max(0, Number(e.target.value) || 0)})}
+          />
+          <label className="lbl">Delivery days (none ticked = every day)</label>
+          <div className="flex flex-wrap gap-3 text-sm">
+            {WEEKDAYS.map((d, i) => (
+              <label key={d} className="inline-flex items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={(f.deliveryDays || []).includes(i)}
+                  onChange={(e) =>
+                    setF({
+                      ...f,
+                      deliveryDays: e.target.checked
+                        ? [...(f.deliveryDays || []).filter((x) => x !== i), i].sort()
+                        : (f.deliveryDays || []).filter((x) => x !== i),
+                    })
+                  }
+                />
+                {d}
+              </label>
+            ))}
+          </div>
+          <label className="lbl">Order cut-off for next-day delivery</label>
+          <select
+            className="inp"
+            value={f.cutoffHour ?? 16}
+            onChange={(e) => setF({...f, cutoffHour: Number(e.target.value)})}
+          >
+            {Array.from({length: 24}, (_, h) => (
+              <option key={h} value={h}>{`${String(h).padStart(2, '0')}:00`}</option>
+            ))}
+          </select>
         </div>
         {langs.length > 0 && (
           <div>

@@ -1179,3 +1179,54 @@ describe('chatMessageCreated', () => {
     );
   });
 });
+
+describe('delivery rules and buy again', () => {
+  const delivered = {
+    method: 'STANDARD DELIVERY',
+    delivery: {
+      address: '1 Jalan',
+      city: 'Ipoh',
+      state: 'Perak',
+      postcode: '30000',
+      date: '2099-01-05',
+    },
+  };
+  test('a delivery below the minimum order is refused; pickup is not limited', async () => {
+    await db.doc('settings/main').set({minOrder: 100, currency: 'RM'});
+    const low = await call('createOrder', orderData({RICE5: 2}, delivered));
+    assert.equal(errorStatus(low), 'FAILED_PRECONDITION');
+    assert.match(low.error.message, /Minimum order for delivery is RM100\.00\. Add RM60\.00 more/);
+    assert.ok((await call('createOrder', orderData({RICE5: 2}))).result.orderId, 'pickup');
+    assert.ok(
+      (await call('createOrder', orderData({RICE5: 6}, delivered))).result.orderId,
+      'RM120',
+    );
+  });
+  test('standard delivery only on the delivery days', async () => {
+    // 2099-01-05 is a Monday, 2099-01-06 a Tuesday
+    await db.doc('settings/main').set({deliveryDays: [1, 3, 5], currency: 'RM'});
+    assert.ok((await call('createOrder', orderData({RICE5: 1}, delivered))).result.orderId);
+    const tue = await call(
+      'createOrder',
+      orderData({RICE5: 1}, {...delivered, delivery: {...delivered.delivery, date: '2099-01-06'}}),
+    );
+    assert.match(tue.error.message, /We deliver on Mon, Wed, Fri/);
+  });
+  test("a customer's orders are kept for Buy again", async () => {
+    const token = await createUser('buyer', {role: 'customer', active: true});
+    const r = await call('createOrder', orderData({RICE5: 2, OIL1: 1}), token);
+    assert.ok(r.result.orderId);
+    let d = null;
+    for (let i = 0; i < 20 && !d; i++) d = (await db.doc('buyAgain/buyer').get()).data();
+    assert.deepEqual(
+      d.last.map((l) => [l.sku, l.unit, l.qty]),
+      [
+        ['RICE5', 'PCS', 2],
+        ['OIL1', 'PCS', 1],
+      ],
+    );
+    assert.equal(d.items['RICE5@PCS'].n, 1);
+    await call('createOrder', orderData({RICE5: 1}), token);
+    assert.equal((await db.doc('buyAgain/buyer').get()).data().items['RICE5@PCS'].n, 2);
+  });
+});

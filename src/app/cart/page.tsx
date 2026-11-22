@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import {useStore, type CartItem} from '@/lib/store';
 import {CTN, PCS, cartonSize, sellsCartons, sellsPieces, type Unit} from '@/lib/pricing';
+import {DeliveryNote} from '../delivery-note';
 
 export default function CartPage() {
   const {items, settings} = useStore();
@@ -25,6 +26,9 @@ export default function CartPage() {
         Total {settings.currency}
         {total.toFixed(2)}
       </p>
+      <div className="mt-4">
+        <DeliveryNote total={total} />
+      </div>
       <div className="mt-4 text-right">
         <Link href="/checkout" className="btn">
           Checkout

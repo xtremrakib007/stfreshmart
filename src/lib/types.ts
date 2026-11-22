@@ -42,6 +42,12 @@ export interface Product {
   /** Set by the ERP link (stfm-sales): name, photo, price and stock come from the ERP. */
   erpManaged?: boolean;
   erpProductId?: string;
+  /** Details shoppers look for (set in the shop's admin; the ERP sync leaves them). */
+  brand?: string;
+  packSize?: string;
+  origin?: string;
+  halal?: boolean;
+  storage?: '' | 'frozen' | 'chilled' | 'ambient';
 }
 export interface Settings {
   companyName: string;
@@ -55,6 +61,10 @@ export interface Settings {
   address?: string;
   /** Google Maps link for "Get directions" (https only). */
   mapUrl?: string;
+  /** Delivery rules (functions/delivery.js): minimum order for delivery, delivery weekdays (0 = Sunday; none = every day) and the daily cut-off hour. */
+  minOrder?: number;
+  deliveryDays?: number[];
+  cutoffHour?: number;
   /** Languages customers may choose (besides English), once a native speaker checked them. */
   languages?: string[];
 }

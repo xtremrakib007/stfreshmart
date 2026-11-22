@@ -214,6 +214,11 @@ service cloud.firestore {
       allow read: if isAdmin() || (request.auth != null && request.auth.uid == uid);
       allow write: if false;
     }
+    // "Buy again": a customer's own purchase history (written by createOrder).
+    match /buyAgain/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if false;
+    }
     match /banners/{id} {
       allow read: if true;
       allow write: if isAdmin();

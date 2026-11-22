@@ -2,6 +2,7 @@
 import {useEffect, useState} from 'react';
 import Link from 'next/link';
 import {useStore} from '@/lib/store';
+import {ProductBadges} from '../product-card';
 import {CTN, PCS, cartonSize, sellsCartons, sellsPieces} from '@/lib/pricing';
 export default function ProductPage() {
   const {products, price, breaks, stockState, qtyOf, setQty, settings, tier} = useStore();
@@ -137,6 +138,37 @@ export default function ProductPage() {
             <p className="text-xs text-ink/50 mt-1">
               SKU: <span translate="no">{p.sku}</span>
             </p>
+            <div className="mt-2">
+              <ProductBadges p={p} pack={false} />
+            </div>
+            {(p.brand || p.origin || p.packSize) && (
+              <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-lg border border-line bg-white p-3 text-sm">
+                {p.brand && (
+                  <>
+                    <dt className="text-ink/60">Brand</dt>
+                    <dd className="font-semibold" translate="no">
+                      {p.brand}
+                    </dd>
+                  </>
+                )}
+                {p.packSize && (
+                  <>
+                    <dt className="text-ink/60">Pack size</dt>
+                    <dd className="font-semibold" translate="no">
+                      {p.packSize}
+                    </dd>
+                  </>
+                )}
+                {p.origin && (
+                  <>
+                    <dt className="text-ink/60">Origin</dt>
+                    <dd className="font-semibold" translate="no">
+                      {p.origin}
+                    </dd>
+                  </>
+                )}
+              </dl>
+            )}
           </div>
           {!pieces && <p className="text-sm font-semibold text-ink/70">Sold by the carton only</p>}
           <div className={'grid gap-3 ' + (cartons && pieces ? 'grid-cols-2' : 'grid-cols-1')}>

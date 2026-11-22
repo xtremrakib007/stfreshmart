@@ -452,6 +452,22 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
     currencySnap.exists && typeof currencySnap.data().currency === 'string'
       ? currencySnap.data().currency
       : LOC.symbol;
+  // Delivery rules (Admin → Settings): minimum order, delivery days, cut-off.
+  {
+    const now = new Date();
+    const problem = deliveryRules.checkOrder(
+      deliveryRules.deliveryConfig(currencySnap.exists ? currencySnap.data() : {}),
+      {
+        method,
+        total,
+        date: cleanDelivery.date,
+        today: LOC.dayStr(now),
+        hour: Number(String(LOC.time(now)).slice(0, 2)),
+        currency,
+      },
+    );
+    if (problem) throw new HttpsError('failed-precondition', problem);
+  }
   const message = [
     method === 'URGENT DELIVERY' ? 'URGENT ORDER' : 'NEW ORDER REQUEST',
     `Customer: ${customer.name.trim()}`,
@@ -594,8 +610,41 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
     return {orderId: ref.id, lines, total, currency, message};
   });
   await pingErp();
+  // "Buy again": what this customer orders, for the home page (best effort).
+  if (memberUid) await rememberPurchase(memberUid, result.lines);
   return result;
 });
+
+/** Adds an order's lines to buyAgain/{uid}: how often each item was bought and the last order. */
+async function rememberPurchase(uid, lines) {
+  try {
+    const items = {};
+    for (const l of lines || []) {
+      const key = `${l.sku}@${l.byCarton ? 'CTN' : 'PCS'}`;
+      items[key.replace(/[.~*/[\]]/g, '_')] = {
+        sku: l.sku,
+        unit: l.byCarton ? 'CTN' : 'PCS',
+        qty: Number(l.qty) || 1,
+        n: FieldValue.increment(1),
+        at: FieldValue.serverTimestamp(),
+      };
+    }
+    await db.doc(`buyAgain/${uid}`).set(
+      {
+        items,
+        last: (lines || []).map((l) => ({
+          sku: l.sku,
+          unit: l.byCarton ? 'CTN' : 'PCS',
+          qty: Number(l.qty) || 1,
+        })),
+        updatedAt: FieldValue.serverTimestamp(),
+      },
+      {merge: true},
+    );
+  } catch (e) {
+    console.warn('[buy again]', e.message);
+  }
+}
 
 // The price lists a customer type may use for a SKU (see pricing.js).
 // `get` is ref.get() outside a transaction and tx.get(ref) inside one.
@@ -1368,6 +1417,7 @@ const CUSTOMER_EMAIL_DOMAIN = 'customer.stfreshmart.my'; // same as the ERP's sh
 const SIGNUPS_PER_DAY = 100;
 const {cleanSignup} = require('./signup.js');
 const {photoForErp} = require('./photo.js');
+const deliveryRules = require('./delivery.js');
 exports.registerBusiness = onCall(
   {...opt, enforceAppCheck: checkoutAppCheckEnforced},
   async (req) => {

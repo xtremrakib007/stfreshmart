@@ -41,6 +41,41 @@ function Stepper({
   );
 }
 
+/** Halal, storage and pack size: what business buyers check first. */
+export function ProductBadges({
+  p,
+  small,
+  pack = true,
+}: {
+  p: Product;
+  small?: boolean;
+  pack?: boolean;
+}) {
+  const storage =
+    p.storage === 'frozen'
+      ? '❄️ Frozen'
+      : p.storage === 'chilled'
+        ? '🧊 Chilled'
+        : p.storage === 'ambient'
+          ? '📦 Room temperature'
+          : '';
+  if (!p.halal && !storage && !(pack && p.packSize)) return null;
+  const pill =
+    'inline-flex items-center rounded-full border px-1.5 py-0.5 font-semibold ' +
+    (small ? 'text-[10px]' : 'text-xs');
+  return (
+    <div className="flex flex-wrap items-center gap-1">
+      {p.halal && <span className={pill + ' border-green-600 text-green-700'}>✓ Halal</span>}
+      {storage && <span className={pill + ' border-sky-300 text-sky-800'}>{storage}</span>}
+      {pack && p.packSize && (
+        <span className={(small ? 'text-[11px]' : 'text-sm') + ' text-ink/60'} translate="no">
+          {p.packSize}
+        </span>
+      )}
+    </div>
+  );
+}
+
 export function ProductCard({p, from = ''}: {p: Product; from?: string}) {
   const {price, breaks, stockState, setQty, qtyOf, settings, tier} = useStore();
   const s = stockState(p);
@@ -107,6 +142,7 @@ export function ProductCard({p, from = ''}: {p: Product; from?: string}) {
             {p.name}
           </h3>
         </Link>
+        <ProductBadges p={p} small />
         <div>
           <p className="flex flex-wrap items-baseline gap-x-1.5">
             <span
