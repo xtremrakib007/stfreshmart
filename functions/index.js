@@ -8,6 +8,8 @@ const pricing = require('./pricing.js');
 const {LOC} = require('./countries.js'); // exact copy of src/lib/countries.js
 admin.initializeApp();
 const opt = {region: 'asia-southeast1'};
+// The Terms & Conditions and Privacy Notice in force (src/app/terms/page.tsx, TERMS_VERSION).
+const TERMS_VERSION = '2026-11-23';
 const db = admin.firestore();
 
 async function guard(req) {
@@ -512,6 +514,7 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
     method,
     delivery: cleanDelivery,
     payment,
+    ...(data.acceptTerms === true ? {termsAccepted: TERMS_VERSION} : {}),
     items: lines,
     total,
     currency,
@@ -1470,6 +1473,12 @@ exports.registerBusiness = onCall(
   async (req) => {
     const {error, signup} = cleanSignup(req.data || {});
     if (error) throw new HttpsError('invalid-argument', error);
+    if (!req.data || req.data.acceptTerms !== true)
+      throw new HttpsError(
+        'invalid-argument',
+        'Tick the box to agree to our Terms & Conditions and Privacy Notice.',
+      );
+    const terms = {version: TERMS_VERSION, at: FieldValue.serverTimestamp()};
     const uid = 'm' + signup.phone;
     const userRef = db.doc(`users/${uid}`);
     if ((await userRef.get()).exists)
@@ -1514,11 +1523,13 @@ exports.registerBusiness = onCall(
       mustChangePassword: true,
       name: signup.company,
       phone: signup.phone,
+      termsAccepted: terms,
       createdAt: FieldValue.serverTimestamp(),
     });
     batch.create(db.doc(`signups/${uid}`), {
       ...signup,
       uid,
+      termsAccepted: terms,
       status: 'new',
       createdAt: FieldValue.serverTimestamp(),
     });

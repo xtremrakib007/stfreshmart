@@ -9,6 +9,7 @@ import {CTN} from '@/lib/pricing';
 import {reportError} from '@/lib/errors';
 import {checkOrder, deliveryDates} from '@/lib/delivery';
 import {DeliveryNote, niceDate, useDelivery} from '../delivery-note';
+import {TermsCheck} from '../terms-check';
 const M = {
   standard: 'STANDARD DELIVERY',
   urgent: 'URGENT DELIVERY',
@@ -34,6 +35,7 @@ export default function Checkout() {
   const [f, setF] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [agree, setAgree] = useState(false);
   const [hasSaved, setHasSaved] = useState(false);
   const [remember, setRemember] = useState(true);
   // Placed order, shown on the confirmation screen (no WhatsApp step: the
@@ -166,6 +168,7 @@ export default function Checkout() {
       customer: {name: f.name.trim(), phone: f.phone.trim(), company: (f.company || '').trim()},
       method: M[m],
       delivery: f,
+      acceptTerms: true,
       payment:
         pay === 'qr'
           ? {method: 'qr', ref: payRef.trim(), ...(receiptPath ? {receiptPath} : {})}
@@ -517,7 +520,8 @@ export default function Checkout() {
         Estimated total {settings.currency}
         {total.toFixed(2)}
       </p>
-      <button className="btn w-full" disabled={busy} onClick={submit}>
+      <TermsCheck checked={agree} onChange={setAgree} />
+      <button className="btn w-full" disabled={busy || !agree} onClick={submit}>
         {busy ? 'Placing order…' : 'Place order'}
       </button>
     </div>

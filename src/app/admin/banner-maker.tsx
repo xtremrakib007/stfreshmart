@@ -88,7 +88,7 @@ export function BannerMaker({
 }) {
   const {products, settings} = useStore();
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [photo, setPhoto] = useState<HTMLImageElement | null>(null);
+  const [photos, setPhotos] = useState<HTMLImageElement[]>([]);
   const [logo, setLogo] = useState<HTMLImageElement | null>(null);
   const [focus, setFocus] = useState<'left' | 'center' | 'right'>('center');
   const [tag, setTag] = useState('PROMOTION');
@@ -122,13 +122,29 @@ export function BannerMaker({
     const t = THEMES[theme];
     const font = getComputedStyle(document.body).fontFamily || 'sans-serif';
     c.clearRect(0, 0, W, H);
-    // Photo, filling the banner (cover), or the theme colour.
-    if (photo) {
-      const s = Math.max(W / photo.width, H / photo.height);
-      const w = photo.width * s;
-      const h = photo.height * s;
-      const x = focus === 'left' ? 0 : focus === 'right' ? W - w : (W - w) / 2;
-      c.drawImage(photo, x, (H - h) / 2, w, h);
+    const cover = (
+      im: HTMLImageElement,
+      x: number,
+      y: number,
+      w: number,
+      h: number,
+      pos = 'center',
+    ) => {
+      const sc = Math.max(w / im.width, h / im.height);
+      const dw = im.width * sc;
+      const dh = im.height * sc;
+      const dx = pos === 'left' ? x : pos === 'right' ? x + w - dw : x + (w - dw) / 2;
+      c.save();
+      c.beginPath();
+      c.rect(x, y, w, h);
+      c.clip();
+      c.drawImage(im, dx, y + (h - dh) / 2, dw, dh);
+      c.restore();
+    };
+    // One photo fills the banner; with more, the first fills it softly and
+    // all of them sit as tiles on the right. No photo: the theme colour.
+    if (photos.length) {
+      cover(photos[0], 0, 0, W, H, focus);
     } else {
       const g = c.createLinearGradient(0, 0, W, H);
       g.addColorStop(0, t.solid);
@@ -137,94 +153,170 @@ export function BannerMaker({
       c.fillRect(0, 0, W, H);
     }
     // Shade on the left so the words read well on any photo.
-    const shade = c.createLinearGradient(0, 0, W * 0.75, 0);
+    const shade = c.createLinearGradient(0, 0, W * (photos.length > 1 ? 1 : 0.75), 0);
     shade.addColorStop(0, t.from);
-    shade.addColorStop(0.55, t.from.replace(/[\d.]+\)$/, '0.55)'));
-    shade.addColorStop(1, 'rgba(0,0,0,0)');
+    shade.addColorStop(0.55, t.from.replace(/[\d.]+\)$/, photos.length > 1 ? '0.75)' : '0.55)'));
+    shade.addColorStop(
+      1,
+      photos.length > 1 ? t.from.replace(/[\d.]+\)$/, '0.45)') : 'rgba(0,0,0,0)',
+    );
     c.fillStyle = shade;
     c.fillRect(0, 0, W, H);
-
-    const left = 70;
-    let y = 64;
-    // Logo on a white pill
-    if (logo) {
-      const lh = 70;
-      const lw = Math.min(220, (logo.width / logo.height) * lh);
-      c.fillStyle = 'rgba(255,255,255,0.95)';
-      roundRect(c, left - 14, y - 10, lw + 28, lh + 20, 18);
-      c.fill();
-      c.drawImage(logo, left, y, lw, lh);
-      y += lh + 44;
+    let textRight = 930;
+    if (photos.length > 1) {
+      const X = 990;
+      const Y = 36;
+      const TW = W - X - 36;
+      const TH = H - 2 * Y;
+      const g = 14;
+      const boxes =
+        photos.length === 2
+          ? [
+              [X, Y, (TW - g) / 2, TH],
+              [X + (TW + g) / 2, Y, (TW - g) / 2, TH],
+            ]
+          : photos.length === 3
+            ? [
+                [X, Y, (TW - g) / 2, TH],
+                [X + (TW + g) / 2, Y, (TW - g) / 2, (TH - g) / 2],
+                [X + (TW + g) / 2, Y + (TH + g) / 2, (TW - g) / 2, (TH - g) / 2],
+              ]
+            : [0, 1, 2, 3].map((i) => [
+                X + (i % 2) * ((TW + g) / 2),
+                Y + Math.floor(i / 2) * ((TH + g) / 2),
+                (TW - g) / 2,
+                (TH - g) / 2,
+              ]);
+      photos.slice(0, 4).forEach((im, i) => {
+        const [x, y, w, h] = boxes[i];
+        c.fillStyle = '#fff';
+        roundRect(c, x - 5, y - 5, w + 10, h + 10, 20);
+        c.fill();
+        c.save();
+        roundRect(c, x, y, w, h, 16);
+        c.clip();
+        cover(im, x, y, w, h);
+        c.restore();
+      });
+      textRight = X - 50;
     }
-    // Tag
+
+    const left = 64;
+    const textW = textRight - left;
+    // Top row: logo on a white pill, then the tag beside it.
+    let x0 = left;
+    const top = 44;
+    if (logo) {
+      const lh = 60;
+      const lw = Math.min(190, (logo.width / logo.height) * lh);
+      c.fillStyle = 'rgba(255,255,255,0.95)';
+      roundRect(c, x0 - 12, top - 8, lw + 24, lh + 16, 16);
+      c.fill();
+      c.drawImage(logo, x0, top, lw, lh);
+      x0 += lw + 34;
+    }
     if (tag.trim()) {
-      c.font = `800 30px ${font}`;
+      c.font = `800 28px ${font}`;
       const tw = c.measureText(tag.trim().toUpperCase()).width;
       c.fillStyle = t.tag;
-      roundRect(c, left, y, tw + 36, 48, 24);
+      roundRect(c, x0, top + 8, tw + 34, 46, 23);
       c.fill();
       c.fillStyle = '#fff';
       c.textBaseline = 'middle';
-      c.fillText(tag.trim().toUpperCase(), left + 18, y + 25);
-      y += 72;
+      c.fillText(tag.trim().toUpperCase(), x0 + 17, top + 32);
     }
-    // Headline and line under it
+    let y = top + 96;
+
+    // Product cards along the bottom: worked out first, so the words above
+    // know how much room they have. Names are shown in full (up to 2 lines).
+    const cols = items.length > 2 ? 2 : Math.max(1, items.length);
+    const gap = 14;
+    const cw = cols === 1 ? Math.min(600, textW) : (textW - gap) / 2;
+    // Each card: the full name (up to 3 lines, smaller when long), the price
+    // in a tag under it.
+    type Card = {lines: string[]; size: number; price: string; pw: number};
+    const room = cw - 36;
+    const cards: Card[] = items.map((it) => {
+      c.font = `800 28px ${font}`;
+      const pw = c.measureText(it.price).width + 26;
+      for (const [size, max] of [
+        [27, 2],
+        [24, 2],
+        [21, 3],
+        [19, 3],
+      ] as const) {
+        c.font = `700 ${size}px ${font}`;
+        const lines = wrap(c, it.name, room, max);
+        if (!lines.some((l) => l.endsWith('…')) || size === 19)
+          return {lines, size, price: it.price, pw};
+      }
+      return {lines: [it.name], size: 19, price: it.price, pw};
+    });
+    const nameH = Math.max(0, ...cards.map((k) => k.lines.length * k.size * 1.15));
+    const ch = Math.round(18 + nameH + 10 + 42 + 14);
+    const rows = Math.ceil(items.length / cols);
+    const cardsTop = items.length ? H - 32 - rows * ch - (rows - 1) * gap : H - 40;
+
+    // Headline and the line under it, sized to fit above the cards.
     c.textBaseline = 'top';
     c.fillStyle = '#fff';
     c.shadowColor = 'rgba(0,0,0,0.35)';
     c.shadowBlur = 12;
-    const big = items.length > 2 ? 72 : 88;
-    c.font = `800 ${big}px ${font}`;
-    for (const line of wrap(c, headline.trim() || 'Your headline here', 860, 2)) {
-      c.fillText(line, left, y);
-      y += big * 1.08;
+    const subLines = (size: number) => {
+      c.font = `500 ${size}px ${font}`;
+      return sub.trim() ? wrap(c, sub.trim(), textW, 2) : [];
+    };
+    let big = 92;
+    let sz = 34;
+    for (; big >= 48; big -= 6) {
+      c.font = `800 ${big}px ${font}`;
+      const hl = wrap(c, headline.trim() || 'Your headline here', textW, 2).length;
+      sz = Math.max(24, Math.round(big * 0.4));
+      const need = hl * big * 1.06 + subLines(sz).length * (sz + 8) + 18;
+      if (y + need <= cardsTop) break;
     }
-    if (sub.trim()) {
-      c.font = `500 34px ${font}`;
-      c.fillStyle = 'rgba(255,255,255,0.9)';
-      for (const line of wrap(c, sub.trim(), 860, 2)) {
-        y += 6;
-        c.fillText(line, left, y);
-        y += 40;
-      }
+    c.font = `800 ${big}px ${font}`;
+    for (const line of wrap(c, headline.trim() || 'Your headline here', textW, 2)) {
+      c.fillText(line, left, y);
+      y += big * 1.06;
+    }
+    const sl = subLines(sz);
+    c.fillStyle = 'rgba(255,255,255,0.92)';
+    for (const line of sl) {
+      y += 6;
+      c.fillText(line, left, y);
+      y += sz + 2;
     }
     c.shadowBlur = 0;
-    // Products with their prices, as white cards along the bottom.
-    if (items.length) {
-      const cols = items.length > 2 ? 2 : items.length;
-      const cw = cols === 1 ? 560 : 430;
-      const ch = 74;
-      const gap = 16;
-      const rows = Math.ceil(items.length / cols);
-      const top = H - 44 - rows * ch - (rows - 1) * gap;
-      items.forEach((it, i) => {
-        const x = left + (i % cols) * (cw + gap);
-        const yy = top + Math.floor(i / cols) * (ch + gap);
-        c.fillStyle = 'rgba(255,255,255,0.96)';
-        roundRect(c, x, yy, cw, ch, 16);
-        c.fill();
-        c.font = `800 32px ${font}`;
-        const pw = c.measureText(it.price).width + 30;
-        c.fillStyle = THEMES[theme].tag;
-        roundRect(c, x + cw - pw - 12, yy + 12, pw, ch - 24, 12);
-        c.fill();
-        c.fillStyle = '#fff';
-        c.textBaseline = 'middle';
-        c.fillText(it.price, x + cw - pw + 3, yy + ch / 2 + 1);
-        c.fillStyle = '#14272B';
-        c.font = `700 28px ${font}`;
-        c.fillText(fit(c, it.name, cw - pw - 48), x + 20, yy + ch / 2 + 1);
-        c.textBaseline = 'top';
-      });
-    }
-  }, [photo, logo, focus, tag, headline, sub, theme, items]);
 
-  function pickPhoto(file?: File) {
-    if (!file) return;
-    const url = URL.createObjectURL(file);
-    loadImage(url)
-      .then(setPhoto)
-      .catch(() => onDone('That photo could not be opened. Try a JPG or PNG.'));
+    cards.forEach((k, i) => {
+      const x = left + (i % cols) * (cw + gap);
+      const yy = cardsTop + Math.floor(i / cols) * (ch + gap);
+      c.fillStyle = 'rgba(255,255,255,0.97)';
+      roundRect(c, x, yy, cw, ch, 16);
+      c.fill();
+      c.fillStyle = '#14272B';
+      c.font = `700 ${k.size}px ${font}`;
+      c.textBaseline = 'top';
+      k.lines.forEach((l, j) => c.fillText(l, x + 18, yy + 16 + j * k.size * 1.15));
+      c.font = `800 28px ${font}`;
+      c.fillStyle = t.tag;
+      roundRect(c, x + 16, yy + ch - 14 - 42, k.pw, 42, 11);
+      c.fill();
+      c.fillStyle = '#fff';
+      c.textBaseline = 'middle';
+      c.fillText(k.price, x + 29, yy + ch - 14 - 20);
+      c.textBaseline = 'top';
+    });
+  }, [photos, logo, focus, tag, headline, sub, theme, items]);
+
+  /** Adds the chosen photos (up to 4 in all). */
+  function pickPhotos(files: FileList | null) {
+    const list = Array.from(files || []).slice(0, 4 - photos.length);
+    if (!list.length) return onDone('Up to 4 photos: remove one to add another.');
+    Promise.all(list.map((f) => loadImage(URL.createObjectURL(f))))
+      .then((ims) => setPhotos((p) => [...p, ...ims].slice(0, 4)))
+      .catch(() => onDone('A photo could not be opened. Try a JPG or PNG.'));
   }
 
   async function save() {
@@ -248,7 +340,7 @@ export function BannerMaker({
       setHeadline('');
       setSub('');
       setItems([]);
-      setPhoto(null);
+      setPhotos([]);
     } catch (e) {
       reportError('admin:banner-maker', e);
       onDone('Could not save the banner: ' + errorMessage(e, 'check your connection.'));
@@ -276,34 +368,36 @@ export function BannerMaker({
             accept="image/*"
             capture="environment"
             className="hidden"
-            onChange={(e) => pickPhoto(e.target.files?.[0])}
+            onChange={(e) => {
+              pickPhotos(e.target.files);
+              e.target.value = '';
+            }}
           />
         </label>
         <label className={fileBtn}>
-          🖼️ Choose photo
+          🖼️ Choose photos
           <input
             type="file"
             accept="image/*"
+            multiple
             className="hidden"
-            onChange={(e) => pickPhoto(e.target.files?.[0])}
+            onChange={(e) => {
+              pickPhotos(e.target.files);
+              e.target.value = '';
+            }}
           />
         </label>
-        {photo && (
-          <>
-            <select
-              className="inp w-auto py-1.5 text-sm"
-              value={focus}
-              onChange={(e) => setFocus(e.target.value as typeof focus)}
-              aria-label="Photo position"
-            >
-              <option value="left">Photo: left side</option>
-              <option value="center">Photo: middle</option>
-              <option value="right">Photo: right side</option>
-            </select>
-            <button className="text-sm text-label hover:underline" onClick={() => setPhoto(null)}>
-              Remove photo
-            </button>
-          </>
+        {photos.length === 1 && (
+          <select
+            className="inp w-auto py-1.5 text-sm"
+            value={focus}
+            onChange={(e) => setFocus(e.target.value as typeof focus)}
+            aria-label="Photo position"
+          >
+            <option value="left">Photo: left side</option>
+            <option value="center">Photo: middle</option>
+            <option value="right">Photo: right side</option>
+          </select>
         )}
         <select
           className="inp w-auto py-1.5 text-sm"
@@ -318,6 +412,29 @@ export function BannerMaker({
           ))}
         </select>
       </div>
+      {photos.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          {photos.map((im, i) => (
+            <div key={im.src} className="relative">
+              <img
+                src={im.src}
+                alt=""
+                className="h-14 w-20 rounded border border-line object-cover"
+              />
+              <button
+                className="absolute -right-2 -top-2 h-6 w-6 rounded-full bg-label text-xs font-bold text-white"
+                aria-label="Remove this photo"
+                onClick={() => setPhotos(photos.filter((_, j) => j !== i))}
+              >
+                ✕
+              </button>
+            </div>
+          ))}
+          <span className="text-xs text-ink/60">
+            {photos.length < 4 ? `${photos.length} of 4 photos` : '4 photos (the most)'}
+          </span>
+        </div>
+      )}
       <div className="grid gap-2 sm:grid-cols-[10rem_1fr]">
         <input
           className="inp"
@@ -348,7 +465,7 @@ export function BannerMaker({
             <input
               className="inp flex-1 py-1.5 text-sm"
               value={it.name}
-              maxLength={40}
+              maxLength={80}
               aria-label="Product name on the banner"
               onChange={(e) =>
                 setItems(items.map((x, j) => (j === i ? {...x, name: e.target.value} : x)))

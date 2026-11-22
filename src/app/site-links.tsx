@@ -15,6 +15,7 @@ export const PAGES: [string, string, string][] = [
   ['/delivery', '🚚', 'Delivery & FAQ'],
   ['/about', '🏢', 'About us'],
   ['/contact', '📞', 'Contact'],
+  ['/terms', '📄', 'Terms & Privacy'],
 ];
 
 export function SiteMenu({signedIn}: {signedIn: boolean}) {

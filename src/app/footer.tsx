@@ -72,6 +72,7 @@ export function Footer() {
                 ['/delivery', 'Delivery & FAQ'],
                 ['/reviews', 'Reviews'],
                 ['/contact', 'Contact'],
+                ['/terms', 'Terms & Privacy'],
               ] as const
             ).map(([href, label]) => (
               <li key={href}>

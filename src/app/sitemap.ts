@@ -12,6 +12,7 @@ const PAGES = [
   '/about',
   '/contact',
   '/signup',
+  '/terms',
 ];
 
 export default function sitemap() {

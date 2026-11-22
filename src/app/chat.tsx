@@ -224,6 +224,15 @@ export function ChatButton() {
                 />
               </div>
             )}
+            {!chatId && (
+              <p className="text-[11px] text-ink/60">
+                By chatting you agree to our{' '}
+                <a href="/terms#privacy" target="_blank" className="underline">
+                  Privacy Notice
+                </a>
+                .
+              </p>
+            )}
             {err && <p className="text-xs text-red-700">{err}</p>}
             {failedText && wa && (
               <a
