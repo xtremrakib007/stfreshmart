@@ -4,7 +4,9 @@
 # (The website itself deploys on every merge: deploy.yml.)
 #
 # Uses the same secret as the website, FIREBASE_SERVICE_ACCOUNT_STFRESHPERAK.
-# That service account needs these roles once (Google Cloud console →
+# That service account (usually firebase-adminsdk-…@stfreshperak, the one
+# Firebase's "Generate new private key" makes; the log prints it) needs these
+# roles once (Google Cloud console →
 # stfreshperak → IAM & Admin → IAM → the account → Edit → Add another role):
 #   Firebase Rules Admin, Cloud Datastore Index Admin,
 #   Cloud Storage for Firebase Admin, Cloud Functions Admin,
@@ -50,6 +52,8 @@ jobs:
         run: |
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
           echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/sa.json" >> "$GITHUB_ENV"
+          # Which account deploys (the one that needs the roles above); not secret.
+          node -e "console.log('Deploying as: ' + require(process.argv[1]).client_email)" "$RUNNER_TEMP/sa.json"
 
       # Rules first: the website's chat, sign-up and stock requests need them,
       # and they deploy on any plan.
