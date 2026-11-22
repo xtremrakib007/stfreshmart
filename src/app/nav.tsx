@@ -4,7 +4,7 @@ import {signOut} from 'firebase/auth';
 import {auth} from '@/lib/firebase';
 import {useEffect, useState} from 'react';
 import {useStore} from '@/lib/store';
-import {SiteLinks} from './site-links';
+import {SiteMenu} from './site-links';
 import {loadLanguages, pickerLanguages, type Languages} from '@/lib/lang';
 export function Nav() {
   const {
@@ -36,13 +36,20 @@ export function Nav() {
   return (
     <header className="sticky top-0 z-20 border-b border-line bg-white/90 shadow-sm backdrop-blur">
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3">
-        <Link
-          href="/"
-          className="flex min-w-0 items-center gap-2 text-base font-extrabold tracking-tight sm:text-xl"
-        >
-          <img src={settings.logoUrl || '/logo.png'} alt="" className="h-8 sm:h-9 object-contain" />
-          <span className="hidden truncate sm:inline">{settings.companyName}</span>
-        </Link>
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+          <SiteMenu signedIn={!!user} />
+          <Link
+            href="/"
+            className="flex min-w-0 items-center gap-2 text-base font-extrabold tracking-tight sm:text-xl"
+          >
+            <img
+              src={settings.logoUrl || '/logo.png'}
+              alt=""
+              className="h-8 sm:h-9 object-contain"
+            />
+            <span className="hidden truncate sm:inline">{settings.companyName}</span>
+          </Link>
+        </div>
         <nav className="flex shrink-0 items-center gap-3 whitespace-nowrap text-sm">
           {role !== 'customer' && (
             <span className="rounded bg-brine px-2 py-0.5 text-xs font-semibold text-white">
@@ -114,7 +121,6 @@ export function Nav() {
           </Link>
         </nav>
       </div>
-      <SiteLinks />
       {problems.length > 0 && (
         <div role="alert" className="border-t border-amber-300 bg-amber-50 text-amber-900">
           <ul className="mx-auto max-w-7xl space-y-0.5 px-4 py-2 text-sm">

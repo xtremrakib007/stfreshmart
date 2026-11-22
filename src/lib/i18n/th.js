@@ -329,5 +329,6 @@
     'Enter the payment reference from your banking app (at least 4 characters).': 'ใส่เลขอ้างอิงการชำระจากแอปธนาคาร (อย่างน้อย 4 ตัวอักษร)',
     'We will contact you on your phone number if anything changes.': 'หากมีการเปลี่ยนแปลงเราจะติดต่อทางเบอร์โทรของคุณ',
     'Pay {a} by bank transfer to the account below, then enter the reference.': 'โอน {a} เข้าบัญชีด้านล่าง แล้วใส่เลขอ้างอิง',
+    'Menu': 'เมนู',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -329,5 +329,6 @@
     'Enter the payment reference from your banking app (at least 4 characters).': 'ব্যাংক অ্যাপের পেমেন্ট রেফারেন্স দিন (অন্তত ৪ অক্ষর)।',
     'We will contact you on your phone number if anything changes.': 'কিছু বদলালে আমরা আপনার ফোন নম্বরে যোগাযোগ করব।',
     'Pay {a} by bank transfer to the account below, then enter the reference.': 'নিচের অ্যাকাউন্টে ব্যাংক ট্রান্সফারে {a} পরিশোধ করুন, তারপর রেফারেন্স দিন।',
+    'Menu': 'মেনু',
   });
 })(typeof window !== 'undefined' ? window : globalThis);
