@@ -107,6 +107,24 @@ function BannerCarousel() {
 /** Categories match whatever their case or surrounding spaces ("Beef", "BEEF "). */
 const catKey = (c: string | undefined) => (c || '').trim().toLowerCase();
 const emojiFor = (c: string) => CAT_EMOJIS[c.trim().toUpperCase()] || '📦';
+/** Each category tile has its own colour, the same every time (from its name). */
+const TILE_COLORS = [
+  'bg-gradient-to-br from-teal-600 to-teal-800',
+  'bg-gradient-to-br from-rose-500 to-rose-700',
+  'bg-gradient-to-br from-sky-500 to-sky-700',
+  'bg-gradient-to-br from-amber-500 to-amber-700',
+  'bg-gradient-to-br from-emerald-500 to-emerald-700',
+  'bg-gradient-to-br from-indigo-500 to-indigo-700',
+  'bg-gradient-to-br from-orange-500 to-orange-700',
+  'bg-gradient-to-br from-fuchsia-500 to-fuchsia-700',
+  'bg-gradient-to-br from-cyan-600 to-cyan-800',
+  'bg-gradient-to-br from-lime-600 to-lime-800',
+];
+const tileColor = (c: string) =>
+  TILE_COLORS[
+    [...c.trim().toUpperCase()].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) %
+      TILE_COLORS.length
+  ];
 
 /** Products on one page of a category or search. */
 const PAGE_SIZE = 24;
@@ -491,26 +509,19 @@ export default function Home() {
               <button
                 key={c.name}
                 onClick={() => goCategory(c.name)}
-                className="group overflow-hidden rounded-xl border border-line bg-white text-left transition-shadow hover:shadow-lg"
+                className={
+                  'group relative flex min-h-[104px] flex-col justify-between gap-2 overflow-hidden rounded-xl p-3 text-left sm:aspect-[4/3] sm:min-h-0 text-white shadow-sm transition-transform hover:-translate-y-0.5 hover:shadow-lg sm:p-4 ' +
+                  tileColor(c.name)
+                }
               >
-                <div className="relative flex aspect-[4/3] items-center justify-center overflow-hidden bg-frost">
-                  <span className="text-4xl">{emojiFor(c.name)}</span>
-                  {c.image && (
-                    <img
-                      src={c.image}
-                      alt=""
-                      loading="lazy"
-                      className="absolute inset-0 h-full w-full bg-white object-contain p-2 transition-transform duration-300 group-hover:scale-105"
-                      onError={(e) => {
-                        (e.target as HTMLElement).style.display = 'none';
-                      }}
-                    />
-                  )}
-                </div>
-                <div className="p-2 sm:p-2.5">
-                  <p className="truncate text-xs font-bold sm:text-sm">{c.name}</p>
-                  <p className="text-[11px] text-ink/55">{`${c.count} products`}</p>
-                </div>
+                <span className="text-xl opacity-90 sm:text-3xl">{emojiFor(c.name)}</span>
+                <span>
+                  <span className="block break-words text-[13px] font-extrabold uppercase leading-tight tracking-tight sm:text-lg">
+                    {c.name}
+                  </span>
+                  <span className="text-[11px] text-white/75 sm:text-xs">{`${c.count} products`}</span>
+                </span>
+                <span className="absolute -right-6 -top-6 h-20 w-20 rounded-full bg-white/10" />
               </button>
             ))}
           </div>

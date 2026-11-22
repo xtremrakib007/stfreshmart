@@ -51,6 +51,10 @@ export interface Settings {
   logoUrl?: string;
   supportEmail?: string;
   supportPhone?: string;
+  /** Shop / warehouse address, shown in the footer. */
+  address?: string;
+  /** Google Maps link for "Get directions" (https only). */
+  mapUrl?: string;
   /** Languages customers may choose (besides English), once a native speaker checked them. */
   languages?: string[];
 }

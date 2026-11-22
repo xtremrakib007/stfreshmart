@@ -223,5 +223,7 @@
     'Remove one': 'एउटा घटाउनुहोस्',
     'Add one': 'एउटा थप्नुहोस्',
     'Shop': 'पसल',
+    'Send it on WhatsApp instead': 'बरु WhatsApp मा पठाउनुहोस्',
+    'Get directions': 'बाटो हेर्नुहोस्',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

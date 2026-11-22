@@ -223,5 +223,7 @@
     'Remove one': 'Kurangkan satu',
     'Add one': 'Tambah satu',
     'Shop': 'Kedai',
+    'Send it on WhatsApp instead': 'Hantar melalui WhatsApp',
+    'Get directions': 'Dapatkan arah',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

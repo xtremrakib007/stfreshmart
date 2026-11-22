@@ -66,6 +66,7 @@ export function ChatButton() {
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [failedText, setFailedText] = useState('');
   const end = useRef<HTMLDivElement>(null);
 
   // The chat this browser started before (read after the first render).
@@ -117,7 +118,7 @@ export function ChatButton() {
     try {
       let id = chatId;
       if (!id) {
-        if (!name.trim() || !phone.trim()) {
+        if (!name.trim() || phone.replace(/\D/g, '').length < 8) {
           setErr('Enter your name and phone number so we can reply.');
           return;
         }
@@ -138,9 +139,12 @@ export function ChatButton() {
         at: serverTimestamp(),
       });
       setDraft('');
+      setFailedText('');
     } catch (e) {
       reportError('chat:send', e);
       setErr('Could not send your message. Check your connection and try again.');
+      // Still reachable: the same message on WhatsApp.
+      setFailedText(text);
     } finally {
       setBusy(false);
     }
@@ -221,6 +225,16 @@ export function ChatButton() {
               </div>
             )}
             {err && <p className="text-xs text-red-700">{err}</p>}
+            {failedText && wa && (
+              <a
+                className="block rounded-lg bg-green-600 px-3 py-2 text-center text-sm font-semibold text-white"
+                href={`https://wa.me/${wa}?text=${encodeURIComponent(failedText)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Send it on WhatsApp instead
+              </a>
+            )}
             <div className="flex gap-2">
               <textarea
                 className="inp min-h-0 flex-1 resize-none text-sm"
