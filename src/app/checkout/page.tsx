@@ -5,6 +5,8 @@ import {fns} from '@/lib/firebase';
 import Link from 'next/link';
 import {useStore} from '@/lib/store';
 import {CTN} from '@/lib/pricing';
+import {checkOrder, deliveryDates} from '@/lib/delivery';
+import {DeliveryNote, niceDate, useDelivery} from '../delivery-note';
 const M = {
   standard: 'STANDARD DELIVERY',
   urgent: 'URGENT DELIVERY',
@@ -78,6 +80,8 @@ export default function Checkout() {
     price: l.price,
   }));
   const total = lines.reduce((sum, line) => sum + line.qty * line.price, 0);
+  const dl = useDelivery();
+  const dates = dl.cfg.days.length ? deliveryDates(dl.cfg, dl.today, dl.hour, 12) : [];
   const F = (k: string, l: string, type = 'text', req = false) => (
     <div key={k}>
       <label className="lbl">
@@ -105,6 +109,19 @@ export default function Checkout() {
     const miss = need.filter((k) => !f[k]?.trim());
     if (miss.length || !lines.length) {
       setErr('Fill in all fields marked *.');
+      return;
+    }
+    // The same delivery rules checkout checks (minimum order, delivery days).
+    const rule = checkOrder(dl.cfg, {
+      method: m,
+      total,
+      date: f.date,
+      today: dl.today,
+      hour: dl.hour,
+      currency: settings.currency,
+    });
+    if (rule) {
+      setErr(rule);
       return;
     }
     setBusy(true);
@@ -191,6 +208,13 @@ export default function Checkout() {
       } catch {}
       // Same number the ERP gives this order (stfm-sales shop-sync.js).
       const ref = 'WEB-' + String(verified.orderId).slice(0, 10).toUpperCase();
+      // "Buy again" on the home page, also for guests (this browser only).
+      try {
+        localStorage.setItem(
+          'fh-last-order',
+          JSON.stringify(cartLines.map((l) => ({sku: l.product.id, unit: l.unit, qty: l.qty}))),
+        );
+      } catch {}
       clear();
       setDone({
         ref,
@@ -337,7 +361,23 @@ export default function Checkout() {
           {F('postcode', 'Postcode', 'text', true)}
         </>
       )}
-      {m === 'standard' && F('date', 'Delivery date', 'date', true)}
+      {m === 'standard' &&
+        (dates.length ? (
+          <div>
+            <label className="lbl">Delivery date *</label>
+            <select className="inp" value={f.date || ''} onChange={set('date')}>
+              <option value="">Choose…</option>
+              {dates.map((d) => (
+                <option key={d} value={d}>
+                  {niceDate(d)}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : (
+          F('date', 'Delivery date', 'date', true)
+        ))}
+      {m !== 'pickup' && <DeliveryNote total={total} />}
       {m === 'urgent' && (
         <>
           {F('date', 'Required date', 'date', true)}

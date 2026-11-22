@@ -237,7 +237,7 @@ test('checkout pings the ERP after the order is saved, without failing on errors
   );
   assert.match(
     checkout,
-    /tx\.create\(requestRef[\s\S]*?\}\);\s*await pingErp\(\);\s*return result;?\}/,
+    /tx\.create\(requestRef[\s\S]*?\}\);\s*await pingErp\(\);\s*(if\(memberUid\)await rememberPurchase\(memberUid,result\.lines\);)?\s*return result;?\}/,
   );
   const ping = source.slice(source.indexOf('async function pingErp'));
   assert.match(ping, /AbortSignal\.timeout\(3000\)/);
@@ -290,4 +290,51 @@ test('a photo the shop gives an ERP product is sent to the ERP; the ERP sync is 
   const same = {...base, imageUrl: 'https://img/x.jpg'};
   assert.equal(photoForErp(same, {...same, photoForErp: true}), false, 'its own flag write');
   assert.match(source, /exports\.productPhotoChanged=onDocumentUpdated/);
+});
+
+test('delivery rules: minimum order, delivery days and cut-off; nothing until set', () => {
+  const D = require('./delivery.js');
+  const none = D.deliveryConfig({});
+  assert.deepEqual(none, {minOrder: 0, days: [], cutoffHour: 16});
+  assert.equal(
+    D.checkOrder(none, {
+      method: 'STANDARD DELIVERY',
+      total: 1,
+      date: '2000-01-01',
+      today: '2026-11-22',
+      hour: 9,
+    }),
+    '',
+  );
+  const c = D.deliveryConfig({minOrder: '300', deliveryDays: [5, 1, 3, 3, 9], cutoffHour: 16});
+  assert.deepEqual(c.days, [1, 3, 5]);
+  // Sunday 22 Nov 2026: before the cut-off Monday, after it Wednesday
+  assert.equal(D.earliestDelivery(c, '2026-11-22', 15), '2026-11-23');
+  assert.equal(D.earliestDelivery(c, '2026-11-22', 16), '2026-11-25');
+  assert.deepEqual(D.deliveryDates(c, '2026-11-22', 9, 3), [
+    '2026-11-23',
+    '2026-11-25',
+    '2026-11-27',
+  ]);
+  const o = {today: '2026-11-22', hour: 9, currency: 'RM'};
+  assert.match(
+    D.checkOrder(c, {...o, method: 'standard', total: 250, date: '2026-11-23'}),
+    /Add RM50\.00 more/,
+  );
+  assert.equal(D.checkOrder(c, {...o, method: 'SELF PICKUP', total: 1}), '', 'pickup');
+  assert.match(
+    D.checkOrder(c, {...o, method: 'standard', total: 300, date: '2026-11-24'}),
+    /We deliver on Mon, Wed, Fri/,
+  );
+  assert.equal(
+    D.checkOrder(c, {...o, method: 'URGENT DELIVERY', total: 300, date: '2026-11-24'}),
+    '',
+    'urgent: any day',
+  );
+  assert.match(
+    D.checkOrder(c, {...o, hour: 17, method: 'standard', total: 300, date: '2026-11-23'}),
+    /earliest delivery date is 2026-11-25/,
+  );
+  assert.match(source, /deliveryRules\.checkOrder\(/, 'checkout enforces them');
+  assert.match(source, /if\(memberUid\)await rememberPurchase\(memberUid,result\.lines\);/);
 });

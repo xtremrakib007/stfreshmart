@@ -557,6 +557,47 @@ export function Products() {
             onChange={k(n)}
           />
         ))}
+        <div className="grid grid-cols-2 gap-2 rounded border border-line p-2">
+          <p className="col-span-2 text-xs font-semibold text-ink/70">
+            Details shown to shoppers (kept when the ERP syncs)
+          </p>
+          <input
+            className="inp"
+            placeholder="Brand"
+            value={f.brand || ''}
+            onChange={(e) => setF({...f, brand: e.target.value.slice(0, 60)})}
+          />
+          <input
+            className="inp"
+            placeholder="Pack size (e.g. 24 × 325ml)"
+            value={f.packSize || ''}
+            onChange={(e) => setF({...f, packSize: e.target.value.slice(0, 60)})}
+          />
+          <input
+            className="inp"
+            placeholder="Origin (e.g. Malaysia)"
+            value={f.origin || ''}
+            onChange={(e) => setF({...f, origin: e.target.value.slice(0, 60)})}
+          />
+          <select
+            className="inp"
+            value={f.storage || ''}
+            onChange={(e) => setF({...f, storage: e.target.value as Product['storage']})}
+          >
+            <option value="">Storage: not set</option>
+            <option value="frozen">❄️ Frozen</option>
+            <option value="chilled">🧊 Chilled</option>
+            <option value="ambient">📦 Room temperature</option>
+          </select>
+          <label className="col-span-2 inline-flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={!!f.halal}
+              onChange={(e) => setF({...f, halal: e.target.checked})}
+            />
+            Halal certified
+          </label>
+        </div>
         <div className="space-y-1">
           <label className="lbl">Product photo</label>
           <input

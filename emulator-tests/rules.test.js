@@ -653,3 +653,15 @@ describe('banners and logo uploads', () => {
     }
   });
 });
+
+describe('buy again', () => {
+  test('a customer reads only their own history; nobody writes it', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'buyAgain/cust1'), {last: []});
+    });
+    await assertSucceeds(getDoc(doc(as('cust1'), 'buyAgain/cust1')));
+    await assertFails(getDoc(doc(as('cust2'), 'buyAgain/cust1')));
+    await assertFails(getDoc(doc(guest(), 'buyAgain/cust1')));
+    await assertFails(setDoc(doc(as('cust1'), 'buyAgain/cust1'), {last: []}));
+  });
+});
