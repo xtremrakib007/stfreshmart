@@ -71,7 +71,12 @@ export function Nav() {
               Set password
             </Link>
           )}
-          {((member && portalUrl) || (pendingApproval && !mustChangePassword)) && (
+          {member && portalUrl && (
+            <Link href="/account" className="font-semibold text-ink/80 hover:text-ink">
+              My account
+            </Link>
+          )}
+          {pendingApproval && !mustChangePassword && (
             <Link href="/account" className="font-semibold text-ink/80 hover:text-ink">
               My account
             </Link>

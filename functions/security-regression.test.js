@@ -249,7 +249,11 @@ test('checkout prices come from the shared rule, re-checked inside the transacti
   assert.match(source, /const pricing=require\('\.\/pricing\.js'\)/);
   // Customer type is decided on the server: wholesale only from the account record
   // that trusted functions write (users rules deny client writes).
-  assert.match(source, /tier=u\.priceTier==='wholesale'\?'wholesale':'member'/);
+  // A business that signed up on the shop pays visitor prices until staff approve it.
+  assert.match(
+    source,
+    /tier=u\.signupPending===true\?'visitor':u\.priceTier==='wholesale'\?'wholesale':'member'/,
+  );
   assert.match(source, /tier==='wholesale'\?get\(db\.doc\(`wholesalePrices\/\$\{sku\}`\)\):null/);
   assert.match(
     source,
