@@ -28,6 +28,14 @@ export type Chat = {
   lastText?: string;
   lastFrom?: 'customer' | 'staff';
   staffUnread?: boolean;
+  createdAt?: TimestampLike | null;
+};
+const millis = (t?: TimestampLike | null) => {
+  try {
+    return t?.toDate ? t.toDate().getTime() : 0;
+  } catch {
+    return 0;
+  }
 };
 type Msg = {
   id: string;
@@ -51,10 +59,17 @@ export function useChats(enabled: boolean) {
   useEffect(() => {
     if (!enabled) return;
     return onSnapshot(
-      query(collection(db, 'chats'), orderBy('lastAt', 'desc'), limit(100)),
+      // By when the chat started (set by the customer's browser): "lastAt" is
+      // filled in by a function, and a chat without it would never be listed.
+      // Newest activity first, sorted here.
+      query(collection(db, 'chats'), orderBy('createdAt', 'desc'), limit(100)),
       (s) => {
         setError('');
-        setChats(s.docs.map((d) => ({id: d.id, ...d.data()}) as Chat));
+        setChats(
+          s.docs
+            .map((d) => ({id: d.id, ...d.data()}) as Chat)
+            .sort((a, b) => millis(b.lastAt || b.createdAt) - millis(a.lastAt || a.createdAt)),
+        );
       },
       (e) => {
         reportError('admin:chats', e);
@@ -143,10 +158,10 @@ export function Chats({chats, error}: {chats: Chat[]; error: string}) {
             </span>
             <span className="block truncate text-xs text-ink/60" translate="no">
               {c.lastFrom === 'staff' ? '↩ ' : ''}
-              {c.lastText || ''}
+              {c.lastText || 'New chat: open to read'}
             </span>
             <span className="block text-[10px] text-ink/50">
-              {when(c.lastAt)}
+              {when(c.lastAt || c.createdAt)}
               {c.status === 'closed' ? ' · closed' : ''}
             </span>
           </button>

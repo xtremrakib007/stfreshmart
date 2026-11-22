@@ -118,7 +118,13 @@ export default function Reviews() {
         <button className="btn" disabled={busy}>
           {busy ? 'Sending…' : 'Send review'}
         </button>
-        <p className="text-xs text-ink/50">Reviews appear after we have checked them.</p>
+        <p className="text-xs text-ink/50">
+          Reviews appear after we have checked them. By sending, you agree to our{' '}
+          <a href="/terms" target="_blank" className="underline">
+            Terms & Privacy
+          </a>
+          .
+        </p>
       </form>
     </div>
   );

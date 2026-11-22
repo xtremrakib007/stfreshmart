@@ -1122,7 +1122,14 @@ describe('registerBusiness (new business sign-up)', () => {
     city: 'Ipoh',
     state: 'Perak',
     postcode: '30000',
+    acceptTerms: true,
   };
+  test('needs the Terms & Conditions and Privacy Notice agreed', async () => {
+    const r = await call('registerBusiness', {...form, acceptTerms: false});
+    assert.equal(errorStatus(r), 'INVALID_ARGUMENT');
+    assert.match(r.error.message, /Terms & Conditions/);
+    assert.equal((await db.doc('users/m60125550101').get()).exists, false);
+  });
   test('makes an account at visitor prices and the sign-up for the ERP', async () => {
     const r = await call('registerBusiness', form);
     assert.equal(r.result.phone, '60125550101');

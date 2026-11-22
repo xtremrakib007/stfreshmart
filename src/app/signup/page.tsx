@@ -3,6 +3,7 @@
 // until staff approve it (it becomes an outlet in the Sales App / ERP).
 import {useState} from 'react';
 import Link from 'next/link';
+import {TermsCheck} from '../terms-check';
 import {httpsCallable} from 'firebase/functions';
 import {fns} from '@/lib/firebase';
 import {useStore} from '@/lib/store';
@@ -57,6 +58,7 @@ export default function Signup() {
   const [f, setF] = useState<Form>(EMPTY);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [agree, setAgree] = useState(false);
   const set = (k: keyof Form) => (e: {target: {value: string}}) =>
     setF({...f, [k]: e.target.value});
 
@@ -76,6 +78,10 @@ export default function Signup() {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setErr('');
+    if (!agree) {
+      setErr('Tick the box to agree to our Terms & Conditions and Privacy Notice.');
+      return;
+    }
     if (!normalizePhone(f.phone)) {
       setErr(
         `Enter a mobile number, e.g. ${LOC.mobileHint}. We send a login code to it on WhatsApp.`,
@@ -84,7 +90,7 @@ export default function Signup() {
     }
     setBusy(true);
     try {
-      const r = await httpsCallable(fns, 'registerBusiness')(f);
+      const r = await httpsCallable(fns, 'registerBusiness')({...f, acceptTerms: true});
       const phone = (r.data as {phone: string}).phone;
       // The login code to choose a password (and prove the number is theirs).
       await fetch(CODE_URL, {
@@ -169,6 +175,7 @@ export default function Signup() {
           placeholder="Delivery times, products you buy often…"
         />
       </div>
+      <TermsCheck checked={agree} onChange={setAgree} />
       {err && (
         <p role="alert" className="text-sm text-red-700">
           {err}
