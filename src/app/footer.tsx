@@ -1,10 +1,14 @@
 'use client';
 import Link from 'next/link';
 import {useStore} from '@/lib/store';
+import {ADDRESS, MAP_URL} from '@/lib/company';
 
 export function Footer() {
   const {settings, user} = useStore();
   const wa = String(settings.whatsappNumber || '').replace(/\D/g, '');
+  // Settings first; the built-in address when Settings has none.
+  const address = settings.address || ADDRESS;
+  const mapUrl = settings.mapUrl || MAP_URL;
   return (
     <footer className="mt-8 border-t border-line bg-white">
       <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 text-sm sm:grid-cols-3">
@@ -66,15 +70,15 @@ export function Footer() {
                 </a>
               </li>
             )}
-            {settings.address && (
+            {address && (
               <li className="whitespace-pre-line">
-                📍 <span translate="no">{settings.address}</span>
+                📍 <span translate="no">{address}</span>
               </li>
             )}
-            {/^https:\/\//.test(String(settings.mapUrl || '')) && (
+            {/^https:\/\//.test(mapUrl) && (
               <li>
                 <a
-                  href={settings.mapUrl}
+                  href={mapUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-block rounded-lg border border-line px-3 py-1.5 font-semibold text-brine hover:bg-frost"
