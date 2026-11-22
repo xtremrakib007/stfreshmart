@@ -1,42 +1,119 @@
 'use client';
 // One product in the catalogue: photo, name, this shopper's price, stock and
 // add-to-cart (a − / + stepper once it is in the cart).
+import {useState} from 'react';
 import Link from 'next/link';
 import {useStore} from '@/lib/store';
 import {CTN, cartonSize, sellsCartons, sellsPieces} from '@/lib/pricing';
 import type {Product} from '@/lib/types';
 
-function Stepper({
+/**
+ * One unit (pieces or cartons): type a quantity and Add, then − / + or type
+ * to change it. "max" is how many the stock allows (0 = none).
+ */
+function UnitQty({
   qty,
-  onChange,
-  canAdd,
+  max,
   label,
+  addLabel,
+  primary,
+  onChange,
 }: {
   qty: number;
-  onChange: (q: number) => void;
-  canAdd: boolean;
+  max: number;
   label: string;
+  addLabel: string;
+  primary: boolean;
+  onChange: (q: number) => void;
 }) {
+  const [draft, setDraft] = useState('');
+  const [typing, setTyping] = useState(false);
+  const clamp = (n: number) => Math.max(0, Math.min(max, Math.floor(n) || 0));
+  const shown = typing ? draft : qty > 0 ? String(qty) : draft;
+  const commit = () => {
+    setTyping(false);
+    if (qty > 0) {
+      const n = clamp(+draft);
+      if (draft !== '' && n !== qty) onChange(n);
+      setDraft('');
+    }
+  };
+  const box = 'h-8 sm:h-9';
   return (
-    <div className="flex h-8 items-center overflow-hidden rounded-lg border border-brine sm:h-9">
-      <button
-        className="h-full w-8 shrink-0 text-lg font-bold text-brine hover:bg-brine/10"
-        onClick={() => onChange(qty - 1)}
-        aria-label="Remove one"
+    <div className="flex items-center gap-1.5">
+      <div
+        className={box + ' flex flex-1 items-center overflow-hidden rounded-lg border border-brine'}
       >
-        −
-      </button>
-      <span className="flex-1 truncate text-center text-xs font-semibold sm:text-sm">
-        {qty} <span className="font-normal text-ink/60">{label}</span>
-      </span>
-      <button
-        className="h-full w-8 shrink-0 text-lg font-bold text-brine hover:bg-brine/10 disabled:opacity-30"
-        onClick={() => onChange(qty + 1)}
-        disabled={!canAdd}
-        aria-label="Add one"
-      >
-        +
-      </button>
+        {qty > 0 && (
+          <button
+            className="h-full w-7 shrink-0 text-lg font-bold text-brine hover:bg-brine/10"
+            onClick={() => onChange(qty - 1)}
+            aria-label={`Remove one ${label}`}
+          >
+            −
+          </button>
+        )}
+        <input
+          type="number"
+          inputMode="numeric"
+          min={0}
+          max={max || undefined}
+          placeholder="1"
+          disabled={max <= 0}
+          aria-label={`Quantity (${label})`}
+          className="h-full w-full min-w-0 flex-1 bg-transparent text-center text-sm font-semibold outline-none [appearance:textfield] disabled:opacity-40 [&::-webkit-inner-spin-button]:appearance-none"
+          value={shown}
+          onFocus={() => {
+            setTyping(true);
+            setDraft(qty > 0 ? String(qty) : draft);
+          }}
+          onChange={(e) => setDraft(e.target.value.replace(/[^0-9]/g, '').slice(0, 5))}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              if (qty > 0) (e.target as HTMLInputElement).blur();
+              else {
+                onChange(clamp(+draft || 1));
+                setDraft('');
+                (e.target as HTMLInputElement).blur();
+              }
+            }
+          }}
+        />
+        {qty > 0 && (
+          <button
+            className="h-full w-7 shrink-0 text-lg font-bold text-brine hover:bg-brine/10 disabled:opacity-30"
+            onClick={() => onChange(qty + 1)}
+            disabled={qty >= max}
+            aria-label={`Add one ${label}`}
+          >
+            +
+          </button>
+        )}
+      </div>
+      {qty > 0 ? (
+        <span className="w-12 shrink-0 truncate text-center text-[11px] font-semibold text-ink/60">
+          {label}
+        </span>
+      ) : (
+        <button
+          className={
+            (primary ? 'btn' : 'btn-alt') +
+            ' ' +
+            box +
+            ' w-auto shrink-0 whitespace-nowrap rounded-lg px-2 text-xs sm:text-sm'
+          }
+          disabled={max <= 0}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            onChange(clamp(+draft || 1));
+            setDraft('');
+            setTyping(false);
+          }}
+        >
+          {addLabel}
+        </button>
+      )}
     </div>
   );
 }
@@ -170,42 +247,26 @@ export function ProductCard({p, from = ''}: {p: Product; from?: string}) {
           )}
         </div>
         <div className="mt-auto space-y-1.5 pt-1">
-          {pieces &&
-            (inCart > 0 ? (
-              <Stepper
-                qty={inCart}
-                label={p.unit}
-                canAdd={!out}
-                onChange={(q) => setQty(p.id, q)}
-              />
-            ) : (
-              <button
-                className="btn h-8 w-full rounded-lg text-xs sm:h-9 sm:text-sm"
-                disabled={out}
-                onClick={() => setQty(p.id, 1)}
-              >
-                Add to cart
-              </button>
-            ))}
-          {cartons &&
-            (inCartCtn > 0 ? (
-              <Stepper
-                qty={inCartCtn}
-                label="CTN"
-                canAdd={p.stock >= (inCartCtn + 1) * size}
-                onChange={(q) => setQty(p.id, q, CTN)}
-              />
-            ) : (
-              <button
-                className={
-                  (pieces ? 'btn-alt' : 'btn') + ' h-8 w-full rounded-lg text-xs sm:h-9 sm:text-sm'
-                }
-                disabled={p.stock < size}
-                onClick={() => setQty(p.id, 1, CTN)}
-              >
-                {pieces ? '+ Carton' : 'Add carton to cart'}
-              </button>
-            ))}
+          {pieces && (
+            <UnitQty
+              qty={inCart}
+              max={out ? 0 : Math.max(0, p.stock)}
+              label={p.unit || 'PCS'}
+              addLabel={`+ ${p.unit || 'PCS'}`}
+              primary
+              onChange={(q) => setQty(p.id, q)}
+            />
+          )}
+          {cartons && (
+            <UnitQty
+              qty={inCartCtn}
+              max={size > 0 ? Math.floor(Math.max(0, p.stock) / size) : 0}
+              label="CTN"
+              addLabel="+ CTN"
+              primary={!pieces}
+              onChange={(q) => setQty(p.id, q, CTN)}
+            />
+          )}
         </div>
       </div>
     </article>
