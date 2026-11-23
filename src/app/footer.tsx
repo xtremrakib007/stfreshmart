@@ -103,6 +103,7 @@ export function Footer() {
   const mapUrl = settings.mapUrl || MAP_URL;
   const shop: [string, string][] = [
     ['/', 'Browse products'],
+    ['/quick-order', 'Quick order'],
     ['/promotions', 'Promotions'],
     ['/cart', 'Cart'],
     ...(user ? [] : ([['/signup', 'Sign up your business']] as [string, string][])),

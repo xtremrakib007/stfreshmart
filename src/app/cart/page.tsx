@@ -29,7 +29,10 @@ export default function CartPage() {
       <div className="mt-4">
         <DeliveryNote total={total} />
       </div>
-      <div className="mt-4 text-right">
+      <div className="mt-4 flex flex-wrap items-center justify-end gap-3">
+        <Link href="/quick-order" className="text-sm font-semibold text-brine underline">
+          ⚡ Save as a usual list
+        </Link>
         <Link href="/checkout" className="btn">
           Checkout
         </Link>

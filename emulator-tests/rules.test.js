@@ -774,3 +774,26 @@ describe('staff job roles and chats', () => {
     await assertSucceeds(getDoc(doc(as('storeman'), 'orders/order1')));
   });
 });
+
+describe('my usual lists', () => {
+  test('a customer saves and reads only their own lists', async () => {
+    const lists = [{id: 'a1', name: 'Weekly', items: [{sku: 'ACTIVE1', unit: 'PCS', qty: 3}]}];
+    await assertSucceeds(
+      setDoc(doc(as('cust1'), 'savedLists/cust1'), {lists, updatedAt: serverTimestamp()}),
+    );
+    await assertSucceeds(getDoc(doc(as('cust1'), 'savedLists/cust1')));
+    await assertFails(getDoc(doc(as('cust2'), 'savedLists/cust1')));
+    await assertFails(
+      setDoc(doc(as('cust2'), 'savedLists/cust1'), {lists, updatedAt: serverTimestamp()}),
+    );
+    await assertFails(
+      setDoc(doc(guest(), 'savedLists/cust1'), {lists, updatedAt: serverTimestamp()}),
+    );
+    await assertFails(
+      setDoc(doc(as('cust1'), 'savedLists/cust1'), {
+        lists: Array.from({length: 11}, (_, i) => ({...lists[0], id: `l${i}`})),
+        updatedAt: serverTimestamp(),
+      }),
+    );
+  });
+});
