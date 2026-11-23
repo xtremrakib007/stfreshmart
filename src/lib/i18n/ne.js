@@ -360,5 +360,12 @@
     'Security': 'सुरक्षा',
     'Contact page': 'सम्पर्क पेज',
     'Terms & Conditions and Privacy Notice · Last updated {a}': 'नियम र सर्त तथा गोपनीयता सूचना · अन्तिम अद्यावधिक {a}',
+    'Sales representative (SR)': 'बिक्री प्रतिनिधि (SR)',
+    'Office admin': 'अफिस एडमिन',
+    'Regional manager (RM)': 'क्षेत्रीय प्रबन्धक (RM)',
+    'Storeman': 'स्टोरम्यान',
+    'Delivery man': 'डेलिभरी म्यान',
+    'Job role': 'कामको भूमिका',
+    'View only. Only an admin can add or change products and stock.': 'हेर्न मात्र। एडमिनले मात्र उत्पादन र स्टक थप्न वा बदल्न सक्छ।',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

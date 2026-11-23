@@ -360,5 +360,12 @@
     'Security': 'ความปลอดภัย',
     'Contact page': 'หน้าติดต่อ',
     'Terms & Conditions and Privacy Notice · Last updated {a}': 'ข้อกำหนดและเงื่อนไขและประกาศความเป็นส่วนตัว · ปรับปรุงล่าสุด {a}',
+    'Sales representative (SR)': 'พนักงานขาย (SR)',
+    'Office admin': 'ผู้ดูแลสำนักงาน',
+    'Regional manager (RM)': 'ผู้จัดการภูมิภาค (RM)',
+    'Storeman': 'พนักงานคลัง',
+    'Delivery man': 'พนักงานส่งของ',
+    'Job role': 'ตำแหน่งงาน',
+    'View only. Only an admin can add or change products and stock.': 'ดูได้อย่างเดียว เฉพาะผู้ดูแลระบบเพิ่มหรือแก้ไขสินค้าและสต็อกได้',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

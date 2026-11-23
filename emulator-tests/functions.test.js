@@ -459,6 +459,33 @@ describe('updateOrderStatus', () => {
     assert.equal((await db.doc(`orders/${id}`).get()).data().stockDeducted, false);
   });
 
+  test('each job role makes only its own order steps', async () => {
+    const delivery = await createUser('driver1', {
+      role: 'staff',
+      staffRole: 'delivery',
+      active: true,
+    });
+    const storeman = await createUser('store1', {
+      role: 'staff',
+      staffRole: 'storeman',
+      active: true,
+    });
+    const sr = await createUser('sr1', {role: 'staff', staffRole: 'sr', active: true});
+    const id = await placeOrder([{sku: 'RICE5', qty: 1}]);
+    const move = (to, token) => call('updateOrderStatus', {orderId: id, to}, token);
+    for (const t of [delivery, storeman, sr])
+      assert.equal(errorStatus(await move('Accepted', t)), 'PERMISSION_DENIED');
+    assert.ok((await move('Accepted', adminToken)).result);
+    assert.equal(errorStatus(await move('Preparing', delivery)), 'PERMISSION_DENIED');
+    assert.ok((await move('Preparing', storeman)).result);
+    assert.ok((await move('Ready', storeman)).result);
+    assert.equal(errorStatus(await move('Out For Delivery', storeman)), 'PERMISSION_DENIED');
+    assert.equal(errorStatus(await move('Cancelled', delivery)), 'PERMISSION_DENIED');
+    assert.ok((await move('Out For Delivery', delivery)).result);
+    assert.ok((await move('Delivered', delivery)).result);
+    assert.equal((await db.doc(`orders/${id}`).get()).data().status, 'Delivered');
+  });
+
   test('combines duplicate SKU lines before deducting stock', async () => {
     const id = await placeOrder([
       {sku: 'RICE5', qty: 2},
@@ -1274,5 +1301,35 @@ describe('payment and best sellers', () => {
       d = (await db.doc('products/NEW1').get()).data();
     }
     assert.ok(d.arrivedAt, 'arrivedAt set');
+  });
+});
+
+describe('staff job roles', () => {
+  test('admins add staff with a job role and change it; staff cannot', async () => {
+    const r = await call(
+      'createStaff',
+      {name: 'Rahim', email: 'rahim@example.test', role: 'staff', staffRole: 'storeman'},
+      adminToken,
+    );
+    assert.ok(r.result.uid);
+    assert.equal((await db.doc(`users/${r.result.uid}`).get()).data().staffRole, 'storeman');
+    assert.equal(
+      errorStatus(
+        await call(
+          'createStaff',
+          {name: 'X', email: 'x@example.test', role: 'staff', staffRole: 'boss'},
+          adminToken,
+        ),
+      ),
+      'INVALID_ARGUMENT',
+    );
+    assert.equal(
+      errorStatus(await call('setStaffRole', {uid: r.result.uid, staffRole: 'rm'}, staffToken)),
+      'PERMISSION_DENIED',
+    );
+    assert.ok(
+      (await call('setStaffRole', {uid: r.result.uid, staffRole: 'rm'}, adminToken)).result,
+    );
+    assert.equal((await db.doc(`users/${r.result.uid}`).get()).data().staffRole, 'rm');
   });
 });

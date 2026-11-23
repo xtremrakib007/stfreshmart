@@ -360,5 +360,12 @@
     'Security': 'Keselamatan',
     'Contact page': 'Halaman hubungi',
     'Terms & Conditions and Privacy Notice · Last updated {a}': 'Terma & Syarat dan Notis Privasi · Dikemas kini {a}',
+    'Sales representative (SR)': 'Wakil jualan (SR)',
+    'Office admin': 'Pentadbir pejabat',
+    'Regional manager (RM)': 'Pengurus wilayah (RM)',
+    'Storeman': 'Penjaga stor',
+    'Delivery man': 'Penghantar',
+    'Job role': 'Peranan kerja',
+    'View only. Only an admin can add or change products and stock.': 'Lihat sahaja. Hanya admin boleh menambah atau mengubah produk dan stok.',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1,4 +1,5 @@
 'use client';
+import {staffRoleOf} from './staff-roles';
 import {createContext, useContext, useEffect, useMemo, useState, ReactNode} from 'react';
 import {onAuthStateChanged, User} from 'firebase/auth';
 import {collection, doc, getDoc, onSnapshot, query, where} from 'firebase/firestore';
@@ -73,6 +74,8 @@ function listMap<T>(docs: {id: string; data: () => unknown}[]): ListMap<T> {
 interface Ctx {
   user: User | null;
   role: Role;
+  /** Staff job role (sr, office, rm, storeman, delivery); '' for admins and customers. */
+  staffRole: string;
   /** Which prices this visitor gets (see functions/pricing.js). */
   tier: Tier;
   member: boolean;
@@ -109,6 +112,7 @@ export const useStore = () => useContext(C);
 export function Providers({children}: {children: ReactNode}) {
   const [user, setUser] = useState<User | null>(null);
   const [role, setRole] = useState<Role>('customer');
+  const [staffRole, setStaffRole] = useState('');
   // Snapshot data is tagged with the role or account it was loaded for, so after
   // a log in or out nothing from the previous account is shown or priced with.
   const [productData, setProductData] = useState<{role: Role; items: Product[]} | null>(null);
@@ -168,6 +172,7 @@ export function Providers({children}: {children: ReactNode}) {
       onAuthStateChanged(auth, async (u) => {
         setUser(u);
         setRole('customer');
+        setStaffRole('');
         setMember(false);
         setWholesale(false);
         setMustChange(false);
@@ -191,6 +196,7 @@ export function Providers({children}: {children: ReactNode}) {
           const d = s.data();
           if (s.exists() && d?.active) {
             setRole(d.role);
+            setStaffRole(staffRoleOf(d));
             // A business that signed up on the shop sees visitor prices until approved.
             const approved = d.role === 'customer' && d.signupPending !== true;
             setPendingApproval(d.role === 'customer' && d.signupPending === true);
@@ -385,6 +391,7 @@ export function Providers({children}: {children: ReactNode}) {
     return {
       user,
       role,
+      staffRole,
       tier,
       member,
       mustChangePassword,
@@ -419,6 +426,7 @@ export function Providers({children}: {children: ReactNode}) {
   }, [
     user,
     role,
+    staffRole,
     tier,
     member,
     mustChangePassword,
