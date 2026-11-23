@@ -433,5 +433,11 @@
     'You have already used this voucher.': 'तपाईंले यो भाउचर पहिले नै प्रयोग गर्नुभयो।',
     'Spend at least {a} to use this voucher.': 'यो भाउचर प्रयोग गर्न कम्तीमा {a} खर्च गर्नुहोस्।',
     'This voucher does not apply to this order.': 'यो भाउचर यो अर्डरमा लागू हुँदैन।',
+    'Notify me': 'मलाई सूचित गर्नुहोस्',
+    'Notify me when it is back': 'फेरि आउँदा मलाई सूचित गर्नुहोस्',
+    'Done! We will send you a WhatsApp message when it is back in stock.': 'भयो! स्टक आएपछि हामी WhatsApp सन्देश पठाउनेछौँ।',
+    'WhatsApp number, e.g. {a}': 'WhatsApp नम्बर, जस्तै {a}',
+    'Enter your WhatsApp number and try again.': 'WhatsApp नम्बर राखेर फेरि प्रयास गर्नुहोस्।',
+    'Saving…': 'राख्दै…',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

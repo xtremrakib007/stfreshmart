@@ -433,5 +433,11 @@
     'You have already used this voucher.': 'Anda telah menggunakan baucar ini.',
     'Spend at least {a} to use this voucher.': 'Belanja sekurang-kurangnya {a} untuk menggunakan baucar ini.',
     'This voucher does not apply to this order.': 'Baucar ini tidak boleh digunakan untuk pesanan ini.',
+    'Notify me': 'Beritahu saya',
+    'Notify me when it is back': 'Beritahu saya apabila ada semula',
+    'Done! We will send you a WhatsApp message when it is back in stock.': 'Siap! Kami akan menghantar mesej WhatsApp apabila stok ada semula.',
+    'WhatsApp number, e.g. {a}': 'Nombor WhatsApp, cth. {a}',
+    'Enter your WhatsApp number and try again.': 'Masukkan nombor WhatsApp anda dan cuba lagi.',
+    'Saving…': 'Menyimpan…',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

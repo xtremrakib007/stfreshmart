@@ -1,4 +1,5 @@
 'use client';
+import {NotifyButton} from '../notify';
 import {useEffect, useState} from 'react';
 import Link from 'next/link';
 import {useStore} from '@/lib/store';
@@ -283,6 +284,11 @@ export default function ProductPage() {
             >
               {inCartCtn + inCartPcs ? 'Add more to cart' : 'Add to cart'}
             </button>
+            {s === 'Out Of Stock' && (
+              <div className="w-full sm:w-auto">
+                <NotifyButton p={p} />
+              </div>
+            )}
             {inCartCtn + inCartPcs > 0 && (
               <Link href="/cart" className="btn-alt px-4 py-2.5 text-sm">
                 {`In cart: ${[inCartCtn ? `${inCartCtn} CTN` : '', inCartPcs ? `${inCartPcs} ${p.unit}` : ''].filter(Boolean).join(' + ')} →`}

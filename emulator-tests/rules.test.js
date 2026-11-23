@@ -813,3 +813,22 @@ describe('vouchers', () => {
     await assertFails(setDoc(doc(as('admin'), 'voucherUses/x'), {code: 'X'}));
   });
 });
+
+describe('notify me when back in stock', () => {
+  test('anyone leaves their number for a product; only admins read the list', async () => {
+    const alert = (extra = {}) => ({
+      sku: 'ACTIVE1',
+      name: 'Ali',
+      phone: '0123456789',
+      status: 'waiting',
+      createdAt: serverTimestamp(),
+      ...extra,
+    });
+    await assertSucceeds(addDoc(collection(guest(), 'stockAlerts'), alert()));
+    await assertFails(addDoc(collection(guest(), 'stockAlerts'), alert({status: 'sent'})));
+    await assertFails(addDoc(collection(guest(), 'stockAlerts'), alert({sku: 'NOPE'})));
+    await assertFails(addDoc(collection(guest(), 'stockAlerts'), alert({phone: '123'})));
+    await assertFails(getDocs(collection(guest(), 'stockAlerts')));
+    await assertSucceeds(getDocs(collection(as('admin'), 'stockAlerts')));
+  });
+});

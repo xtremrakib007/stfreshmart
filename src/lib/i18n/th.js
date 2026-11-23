@@ -433,5 +433,11 @@
     'You have already used this voucher.': 'คุณใช้คูปองนี้แล้ว',
     'Spend at least {a} to use this voucher.': 'ซื้ออย่างน้อย {a} เพื่อใช้คูปองนี้',
     'This voucher does not apply to this order.': 'คูปองนี้ใช้กับคำสั่งซื้อนี้ไม่ได้',
+    'Notify me': 'แจ้งเตือนฉัน',
+    'Notify me when it is back': 'แจ้งเมื่อมีสินค้า',
+    'Done! We will send you a WhatsApp message when it is back in stock.': 'เรียบร้อย! เราจะส่ง WhatsApp เมื่อสินค้ากลับมา',
+    'WhatsApp number, e.g. {a}': 'เบอร์ WhatsApp เช่น {a}',
+    'Enter your WhatsApp number and try again.': 'ใส่เบอร์ WhatsApp แล้วลองใหม่',
+    'Saving…': 'กำลังบันทึก…',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

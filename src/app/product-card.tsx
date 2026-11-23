@@ -4,6 +4,7 @@
 import {useState} from 'react';
 import Link from 'next/link';
 import {useStore} from '@/lib/store';
+import {NotifyButton} from './notify';
 import {CTN, cartonSize, sellsCartons, sellsPieces} from '@/lib/pricing';
 import type {Product} from '@/lib/types';
 
@@ -253,7 +254,8 @@ export function ProductCard({p, from = ''}: {p: Product; from?: string}) {
           )}
         </div>
         <div className="mt-auto space-y-1.5 pt-1">
-          {pieces && (
+          {out && <NotifyButton p={p} small />}
+          {!out && pieces && (
             <UnitQty
               qty={inCart}
               max={out ? 0 : Math.max(0, p.stock)}
@@ -264,7 +266,7 @@ export function ProductCard({p, from = ''}: {p: Product; from?: string}) {
               onChange={(q) => setQty(p.id, q)}
             />
           )}
-          {cartons && (
+          {!out && cartons && (
             <UnitQty
               qty={inCartCtn}
               max={size > 0 ? Math.floor(Math.max(0, p.stock) / size) : 0}

@@ -220,6 +220,20 @@ service cloud.firestore {
       allow read: if isAdmin() || (request.auth != null && request.auth.uid == uid);
       allow write: if false;
     }
+    // "Notify me when back in stock": anyone leaves a WhatsApp number on a
+    // product; the ERP's shop link sends the message and marks it sent.
+    match /stockAlerts/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['sku', 'name', 'phone', 'status', 'createdAt'])
+        && request.resource.data.sku is string && request.resource.data.sku.size() > 0
+        && request.resource.data.sku.size() <= 100
+        && exists(/databases/$(db)/documents/products/$(request.resource.data.sku))
+        && request.resource.data.name is string && request.resource.data.name.size() <= 80
+        && request.resource.data.phone is string && request.resource.data.phone.size() >= 8
+        && request.resource.data.phone.size() <= 20
+        && request.resource.data.status == 'waiting'
+        && request.resource.data.createdAt == request.time;
+      allow read, update, delete: if isAdmin();
+    }
     // Voucher codes (Admin → Vouchers): admins only; checkout checks them
     // through the server (checkVoucher, createOrder), which also counts uses.
     match /vouchers/{code} {

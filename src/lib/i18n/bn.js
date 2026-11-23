@@ -433,5 +433,11 @@
     'You have already used this voucher.': 'আপনি এই ভাউচার আগে ব্যবহার করেছেন।',
     'Spend at least {a} to use this voucher.': 'এই ভাউচার ব্যবহারে অন্তত {a} কিনুন।',
     'This voucher does not apply to this order.': 'এই ভাউচার এই অর্ডারে প্রযোজ্য নয়।',
+    'Notify me': 'আমাকে জানান',
+    'Notify me when it is back': 'আবার এলে আমাকে জানান',
+    'Done! We will send you a WhatsApp message when it is back in stock.': 'হয়ে গেছে! স্টক এলে আমরা আপনাকে WhatsApp বার্তা পাঠাব।',
+    'WhatsApp number, e.g. {a}': 'WhatsApp নম্বর, যেমন {a}',
+    'Enter your WhatsApp number and try again.': 'WhatsApp নম্বর দিয়ে আবার চেষ্টা করুন।',
+    'Saving…': 'সংরক্ষণ হচ্ছে…',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

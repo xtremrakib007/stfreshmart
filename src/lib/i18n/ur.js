@@ -433,5 +433,11 @@
     'You have already used this voucher.': 'آپ یہ واؤچر پہلے استعمال کر چکے ہیں۔',
     'Spend at least {a} to use this voucher.': 'یہ واؤچر استعمال کرنے کے لیے کم از کم {a} خرچ کریں۔',
     'This voucher does not apply to this order.': 'یہ واؤچر اس آرڈر پر لاگو نہیں۔',
+    'Notify me': 'مجھے بتائیں',
+    'Notify me when it is back': 'واپس آنے پر مجھے بتائیں',
+    'Done! We will send you a WhatsApp message when it is back in stock.': 'ہو گیا! اسٹاک آنے پر ہم آپ کو WhatsApp پیغام بھیجیں گے۔',
+    'WhatsApp number, e.g. {a}': 'WhatsApp نمبر، جیسے {a}',
+    'Enter your WhatsApp number and try again.': 'اپنا WhatsApp نمبر درج کریں اور دوبارہ کوشش کریں۔',
+    'Saving…': 'محفوظ ہو رہا ہے…',
   });
 })(typeof window !== 'undefined' ? window : globalThis);
