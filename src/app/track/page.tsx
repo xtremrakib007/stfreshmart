@@ -1,0 +1,210 @@
+'use client';
+// Track an order without logging in: the order number (WEB-…) and the
+// mobile number it was placed with (functions/index.js trackOrder).
+import {useEffect, useState} from 'react';
+import Link from 'next/link';
+import {httpsCallable} from 'firebase/functions';
+import {fns} from '@/lib/firebase';
+import {useStore} from '@/lib/store';
+import {errorMessage, reportError} from '@/lib/errors';
+import {PageHead} from '../info';
+
+type Tracked = {
+  ref: string;
+  status: string;
+  step: number;
+  pickup: boolean;
+  method: string;
+  date: string;
+  placedAt: string;
+  total: number;
+  currency: string;
+  note: string;
+  payment: {method: string; status: string} | null;
+  items: {name: string; qty: number; unit: string}[];
+};
+
+const LAST = 'fh-track';
+
+export default function Track() {
+  const {user, portalUrl} = useStore();
+  const [ref, setRef] = useState('');
+  const [phone, setPhone] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [o, setO] = useState<Tracked | null>(null);
+
+  async function look(r = ref, p = phone) {
+    setErr('');
+    setBusy(true);
+    try {
+      const res = await httpsCallable<unknown, Tracked>(fns, 'trackOrder')({ref: r, phone: p});
+      setO(res.data);
+      try {
+        localStorage.setItem(LAST, JSON.stringify({ref: r, phone: p}));
+      } catch {}
+    } catch (e) {
+      reportError('track', e);
+      setO(null);
+      setErr(errorMessage(e, 'Could not find the order. Check your connection and try again.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // From a WhatsApp link (?ref=WEB-…), or the last order tracked on this device.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    let saved: {ref?: string; phone?: string} = {};
+    try {
+      saved = JSON.parse(localStorage.getItem(LAST) || '{}');
+    } catch {}
+    const r = q.get('ref') || saved.ref || '';
+    const p = saved.ref === r || !q.get('ref') ? saved.phone || '' : '';
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read the link once
+    setRef(r);
+    setPhone(p);
+    if (r && p) look(r, p);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const steps = o?.pickup
+    ? ['Received', 'Confirmed', 'Preparing', 'Ready to collect', 'Collected']
+    : ['Received', 'Confirmed', 'Preparing', 'On the way', 'Delivered'];
+  // Shop statuses (Pending … Delivered) onto these five steps.
+  const at = o ? ([0, 1, 2, 3, 3, 4][o.step] ?? 0) : 0;
+
+  return (
+    <div className="mx-auto max-w-2xl space-y-5">
+      <PageHead title="Track your order" sub="Enter your order number and mobile number." />
+      <form
+        className="grid gap-3 rounded-2xl border border-line bg-white p-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end"
+        onSubmit={(e) => {
+          e.preventDefault();
+          look();
+        }}
+      >
+        <label className="block text-sm">
+          <span className="text-xs text-ink/60">Order number</span>
+          <input
+            className="inp font-mono uppercase"
+            placeholder="WEB-…"
+            value={ref}
+            onChange={(e) => setRef(e.target.value)}
+          />
+        </label>
+        <label className="block text-sm">
+          <span className="text-xs text-ink/60">Mobile number</span>
+          <input
+            className="inp"
+            inputMode="tel"
+            placeholder="e.g. 012-345 6789"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+          />
+        </label>
+        <button className="btn" disabled={busy || !ref.trim() || !phone.trim()}>
+          {busy ? 'Looking…' : 'Track'}
+        </button>
+      </form>
+      {err && (
+        <p
+          role="alert"
+          className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+        >
+          {err}
+        </p>
+      )}
+
+      {o && (
+        <div className="space-y-4 rounded-2xl border border-line bg-white p-4 sm:p-5">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <p className="font-mono text-lg font-bold">{o.ref}</p>
+            <p className="text-sm text-ink/60">
+              {o.method}
+              {o.date ? ` · ${o.date}` : ''}
+            </p>
+          </div>
+
+          {o.status === 'Cancelled' ? (
+            <p className="rounded-lg bg-red-50 p-3 font-semibold text-red-800">
+              This order was cancelled.{o.note ? ` ${o.note}` : ''}
+            </p>
+          ) : (
+            <ol className="grid grid-cols-5 gap-1">
+              {steps.map((s, i) => (
+                <li key={s} className="text-center">
+                  <div
+                    className={
+                      'mx-auto mb-1 flex h-8 w-8 items-center justify-center rounded-full text-sm font-bold ' +
+                      (i <= at ? 'bg-brine text-white' : 'bg-frost text-ink/40')
+                    }
+                  >
+                    {i < at || (i === at && at === 4) ? '✓' : i + 1}
+                  </div>
+                  <p
+                    className={
+                      'text-[11px] leading-tight ' + (i <= at ? 'font-semibold' : 'text-ink/50')
+                    }
+                  >
+                    {s}
+                  </p>
+                </li>
+              ))}
+            </ol>
+          )}
+          {o.note && o.status !== 'Cancelled' && (
+            <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{o.note}</p>
+          )}
+
+          <ul className="divide-y divide-line text-sm">
+            {o.items.map((i, k) => (
+              <li key={k} className="flex justify-between gap-3 py-2">
+                <span translate="no">{i.name}</span>
+                <span className="shrink-0 text-ink/60">{`${i.qty} ${i.unit}`}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="flex justify-between border-t border-line pt-3 font-bold">
+            <span>Total</span>
+            <span>
+              {o.currency}
+              {o.total.toFixed(2)}
+            </span>
+          </p>
+          {o.payment && (
+            <p className="text-sm text-ink/60">
+              {o.payment.method === 'qr'
+                ? `Paid by DuitNow QR${o.payment.status === 'to check' ? ' (we are checking it)' : ''}`
+                : o.payment.method === 'online'
+                  ? o.payment.status === 'paid'
+                    ? 'Paid online'
+                    : 'Waiting for online payment'
+                  : 'Cash on delivery'}
+            </p>
+          )}
+        </div>
+      )}
+
+      <p className="text-center text-sm text-ink/60">
+        {user && portalUrl ? (
+          <>
+            All your orders, invoices and balance are in{' '}
+            <Link href="/account" className="font-semibold text-brine underline">
+              My account
+            </Link>
+            .
+          </>
+        ) : (
+          <>
+            Business customers:{' '}
+            <Link href="/login" className="font-semibold text-brine underline">
+              log in
+            </Link>{' '}
+            to see all your orders, invoices and balance.
+          </>
+        )}
+      </p>
+    </div>
+  );
+}

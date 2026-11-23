@@ -183,6 +183,11 @@ export function Orders({orders}: {orders: Order[]}) {
                       <strong>Cash on delivery</strong>
                     )}
                   </p>
+                  {o.discount && (
+                    <p className="text-green-700">
+                      {`Voucher ${o.discount.code} (${o.discount.label}): −${settings.currency}${o.discount.amount.toFixed(2)} · goods ${settings.currency}${(o.subtotal ?? o.total).toFixed(2)}`}
+                    </p>
+                  )}
                   <ul className="list-disc pl-5 pt-1 space-y-0.5">
                     {o.items.map((i) => (
                       <li key={i.sku}>

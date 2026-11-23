@@ -123,7 +123,8 @@ export default function Terms() {
               <li>Messages you send in chat or on WhatsApp, and reviews you write.</li>
               <li>
                 Technical data such as your device and browser type, and settings saved on your
-                device (cart, language, saved details).
+                device (cart, language, saved details). If we switch on Google Analytics or the Meta
+                Pixel, they record visits and purchases with cookies to measure our advertising.
               </li>
             </ul>
           </Section>

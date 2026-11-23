@@ -774,3 +774,61 @@ describe('staff job roles and chats', () => {
     await assertSucceeds(getDoc(doc(as('storeman'), 'orders/order1')));
   });
 });
+
+describe('my usual lists', () => {
+  test('a customer saves and reads only their own lists', async () => {
+    const lists = [{id: 'a1', name: 'Weekly', items: [{sku: 'ACTIVE1', unit: 'PCS', qty: 3}]}];
+    await assertSucceeds(
+      setDoc(doc(as('cust1'), 'savedLists/cust1'), {lists, updatedAt: serverTimestamp()}),
+    );
+    await assertSucceeds(getDoc(doc(as('cust1'), 'savedLists/cust1')));
+    await assertFails(getDoc(doc(as('cust2'), 'savedLists/cust1')));
+    await assertFails(
+      setDoc(doc(as('cust2'), 'savedLists/cust1'), {lists, updatedAt: serverTimestamp()}),
+    );
+    await assertFails(
+      setDoc(doc(guest(), 'savedLists/cust1'), {lists, updatedAt: serverTimestamp()}),
+    );
+    await assertFails(
+      setDoc(doc(as('cust1'), 'savedLists/cust1'), {
+        lists: Array.from({length: 11}, (_, i) => ({...lists[0], id: `l${i}`})),
+        updatedAt: serverTimestamp(),
+      }),
+    );
+  });
+});
+
+describe('vouchers', () => {
+  test('only admins read and change voucher codes; nobody writes their uses', async () => {
+    await assertSucceeds(
+      setDoc(doc(as('admin'), 'vouchers/SAVE10'), {type: 'percent', value: 10, active: true}),
+    );
+    await assertSucceeds(getDoc(doc(as('admin'), 'vouchers/SAVE10')));
+    for (const db of [guest(), customer(), as('staff')]) {
+      await assertFails(getDoc(doc(db, 'vouchers/SAVE10')));
+      await assertFails(
+        setDoc(doc(db, 'vouchers/FREE'), {type: 'amount', value: 999, active: true}),
+      );
+    }
+    await assertFails(setDoc(doc(as('admin'), 'voucherUses/x'), {code: 'X'}));
+  });
+});
+
+describe('notify me when back in stock', () => {
+  test('anyone leaves their number for a product; only admins read the list', async () => {
+    const alert = (extra = {}) => ({
+      sku: 'ACTIVE1',
+      name: 'Ali',
+      phone: '0123456789',
+      status: 'waiting',
+      createdAt: serverTimestamp(),
+      ...extra,
+    });
+    await assertSucceeds(addDoc(collection(guest(), 'stockAlerts'), alert()));
+    await assertFails(addDoc(collection(guest(), 'stockAlerts'), alert({status: 'sent'})));
+    await assertFails(addDoc(collection(guest(), 'stockAlerts'), alert({sku: 'NOPE'})));
+    await assertFails(addDoc(collection(guest(), 'stockAlerts'), alert({phone: '123'})));
+    await assertFails(getDocs(collection(guest(), 'stockAlerts')));
+    await assertSucceeds(getDocs(collection(as('admin'), 'stockAlerts')));
+  });
+});

@@ -1,4 +1,4 @@
-const {onCall, HttpsError} = require('firebase-functions/v2/https');
+const {onCall, onRequest, HttpsError} = require('firebase-functions/v2/https');
 const {onSchedule} = require('firebase-functions/v2/scheduler');
 const {onDocumentCreated, onDocumentUpdated} = require('firebase-functions/v2/firestore');
 const admin = require('firebase-admin');
@@ -353,7 +353,19 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
   // How the customer pays: cash on delivery / pickup, or DuitNow QR (with the
   // reference from their banking app and, if they added one, the receipt photo).
   const pay = data.payment && typeof data.payment === 'object' ? data.payment : {};
-  const payment = {method: pay.method === 'qr' ? 'qr' : 'cod'};
+  const payment = {method: pay.method === 'qr' ? 'qr' : pay.method === 'online' ? 'online' : 'cod'};
+  // Online banking (Billplz): only when Admin → Settings → Online payment is set up.
+  let billCfg = null;
+  if (payment.method === 'online') {
+    const snap = await db.doc('private/billplz').get();
+    billCfg = snap.exists ? snap.data() : null;
+    if (!billplz.ready(billCfg))
+      throw new HttpsError(
+        'failed-precondition',
+        'Online payment is not available right now. Choose cash on delivery or DuitNow QR.',
+      );
+    payment.status = 'awaiting';
+  }
   if (payment.method === 'qr') {
     const ref = typeof pay.ref === 'string' ? pay.ref.trim().slice(0, 60) : '';
     if (ref.length < 4)
@@ -369,10 +381,15 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
     )
       payment.receiptPath = pay.receiptPath;
   }
+  // A voucher code (Admin → Vouchers), checked and applied in the transaction.
+  const voucherCode = vouchers.cleanCode(data.voucher);
+  if (data.voucher && !voucherCode)
+    throw new HttpsError('invalid-argument', 'This voucher code is not valid.');
   const fingerprint = crypto
     .createHash('sha256')
     .update(
       JSON.stringify({
+        ...(voucherCode ? {voucher: voucherCode} : {}),
         customer: normalizedCustomer,
         method,
         delivery: cleanDelivery,
@@ -486,6 +503,19 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
       ...(byCarton ? {byCarton: true, ctnSize: pricing.cartonSize(p), pieces} : {}),
     });
   }
+  // Each product's minimum order (Admin → Products), in pieces; cartons count
+  // as the pieces they hold. Staff and the Sales App catalogue are not limited.
+  if (role === 'customer' || role === 'catalogue') {
+    for (const [sku, pieces] of piecesBySku) {
+      const p = (await db.doc(`products/${sku}`).get()).data() || {};
+      const min = Math.floor(Number(p.minQty) || 0);
+      if (min > 1 && pieces < min)
+        throw new HttpsError(
+          'failed-precondition',
+          `The minimum order for ${p.name || sku} is ${min} ${String(p.unit || 'PCS')}.`,
+        );
+    }
+  }
   const total = lines.reduce((sum, line) => sum + line.qty * line.price, 0);
   if (!Number.isFinite(total) || total > 10000000)
     throw new HttpsError('failed-precondition', 'Order total is outside the allowed range.');
@@ -522,7 +552,9 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
     `When: ${[cleanDelivery.date, cleanDelivery.time].filter(Boolean).join(' ')}`,
     payment.method === 'qr'
       ? `Payment: DuitNow QR, ref ${payment.ref}`
-      : 'Payment: cash on delivery',
+      : payment.method === 'online'
+        ? 'Payment: online banking (Billplz), waiting for payment'
+        : 'Payment: cash on delivery',
     'Items:',
     ...lines.map((l) => `${l.name} x ${l.qty} ${l.unit} @ ${currency}${l.price.toFixed(2)}`),
     `Verified total: ${currency}${total.toFixed(2)}`,
@@ -545,12 +577,29 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
     message,
     stockReserved: true,
     stockDeducted: false,
-    reservationExpiresAt: Timestamp.fromMillis(Date.now() + 60 * 60 * 1000),
+    // Stock is held 1 hour for the ERP to take the order; 3 hours when paying
+    // online, as the ERP waits up to 2 hours for the payment.
+    reservationExpiresAt: Timestamp.fromMillis(
+      Date.now() + (payment.method === 'online' ? 3 : 1) * 60 * 60 * 1000,
+    ),
     createdAt: FieldValue.serverTimestamp(),
   };
   // A stable request ID makes client retries safe. Scope keys to the authenticated user
   // (or the guest namespace) and bind each key to the validated request payload.
   const ref = db.collection('orders').doc();
+  const voucherWho =
+    memberUid ||
+    'p' +
+      String(normalizedCustomer.phone || '')
+        .replace(/\D/g, '')
+        .slice(-7);
+  const firstOrder = voucherCode ? await isFirstOrder(memberUid, normalizedCustomer.phone) : true;
+  // The order number the customer sees (WEB-…) and their phone's last
+  // digits, so they can track it without logging in (trackOrder).
+  order.ref = orderRef(ref.id);
+  order.phoneTail = String(normalizedCustomer.phone || '')
+    .replace(/\D/g, '')
+    .slice(-7);
   const result = await db.runTransaction(async (tx) => {
     const prior = await tx.get(requestRef);
     if (prior.exists) {
@@ -573,6 +622,9 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
         total: existing.total,
         currency: existing.currency || currency,
         message: existing.message,
+        ...(existing.payment && existing.payment.url && existing.payment.status !== 'paid'
+          ? {paymentUrl: existing.payment.url}
+          : {}),
       };
     }
     // Re-read every product inside the idempotency transaction, then reserve stock
@@ -638,6 +690,37 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
         qty: pieces,
       });
     }
+    // The voucher: read before any write, then counted with the order.
+    let voucherWrite = null;
+    if (voucherCode) {
+      const vRef = db.doc(`vouchers/${voucherCode}`);
+      const useRef = db.doc(`voucherUses/${voucherCode}_${voucherWho}`);
+      const [vSnap, useSnap] = await Promise.all([tx.get(vRef), tx.get(useRef)]);
+      const d = vouchers.voucherDiscount(vSnap.exists ? vSnap.data() : null, {
+        subtotal: total,
+        now: Date.now(),
+        firstOrder,
+        usedBefore: useSnap.exists,
+        currency,
+      });
+      if (d.error) throw new HttpsError('failed-precondition', d.error);
+      order.subtotal = total;
+      order.discount = {code: voucherCode, amount: d.amount, label: d.label};
+      order.total = Math.round((total - d.amount) * 100) / 100;
+      order.message += `\nVoucher ${voucherCode} (${d.label}): -${currency}${d.amount.toFixed(2)}\nTotal to pay: ${currency}${order.total.toFixed(2)}`;
+      voucherWrite = {vRef, useRef};
+    }
+    if (voucherWrite) {
+      tx.update(voucherWrite.vRef, {
+        uses: FieldValue.increment(1),
+        lastUsedAt: FieldValue.serverTimestamp(),
+      });
+      tx.set(voucherWrite.useRef, {
+        code: voucherCode,
+        orderId: ref.id,
+        at: FieldValue.serverTimestamp(),
+      });
+    }
     for (const reservation of reservations) {
       tx.update(reservation.ref, {stock: reservation.to});
       tx.set(db.collection('inventoryHistory').doc(), {
@@ -654,12 +737,43 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
     }
     tx.create(ref, order);
     tx.create(requestRef, {fingerprint, orderId: ref.id, createdAt: FieldValue.serverTimestamp()});
-    return {orderId: ref.id, lines, total, currency, message};
+    return {
+      orderId: ref.id,
+      lines,
+      total: order.total,
+      currency,
+      message: order.message,
+      ...(order.discount ? {discount: order.discount, subtotal: order.subtotal} : {}),
+    };
   });
   await pingErp();
   // "Buy again": what this customer orders, for the home page (best effort).
   if (memberUid) await rememberPurchase(memberUid, result.lines);
   await countSales(result.lines);
+  // Online payment: the bill for this order, and where the customer pays it.
+  if (payment.method === 'online' && !result.paymentUrl && result.orderId) {
+    const orderRef = db.doc(`orders/${result.orderId}`);
+    try {
+      const bill = await billplz.createBill(billCfg, {
+        orderId: result.orderId,
+        ref: orderRef_(result.orderId),
+        amount: result.total,
+        name: normalizedCustomer.name,
+        phone: normalizedCustomer.phone,
+        siteUrl: String(billCfg.siteUrl || 'https://www.stfreshmart.my').replace(/\/$/, ''),
+      });
+      await orderRef.update({'payment.billId': bill.id, 'payment.url': bill.url});
+      result.paymentUrl = bill.url;
+    } catch (e) {
+      console.error('[billplz] create bill', result.orderId, e.message);
+      // The order stands; it is paid on delivery instead.
+      await orderRef
+        .update({payment: {method: 'cod', note: 'online payment could not start'}})
+        .catch(() => {});
+      result.paymentError =
+        'Online payment could not open, so your order is set to cash on delivery. You can call us to pay another way.';
+    }
+  }
   return result;
 });
 
@@ -1495,6 +1609,8 @@ const SIGNUPS_PER_DAY = 100;
 const {cleanSignup} = require('./signup.js');
 const {photoForErp} = require('./photo.js');
 const deliveryRules = require('./delivery.js');
+const vouchers = require('./vouchers.js');
+const billplz = require('./billplz.js');
 exports.registerBusiness = onCall(
   {...opt, enforceAppCheck: checkoutAppCheckEnforced},
   async (req) => {
@@ -1565,6 +1681,159 @@ exports.registerBusiness = onCall(
     return {ok: true, phone: signup.phone};
   },
 );
+
+/** True when this customer (account, else phone) has no earlier order. */
+async function isFirstOrder(uid, phone) {
+  const tail = String(phone || '')
+    .replace(/\D/g, '')
+    .slice(-7);
+  const checks = [
+    uid ? db.collection('orders').where('customerUid', '==', uid).limit(1).get() : null,
+    tail.length === 7
+      ? db.collection('orders').where('phoneTail', '==', tail).limit(1).get()
+      : null,
+  ].filter(Boolean);
+  const res = await Promise.all(checks);
+  return res.every((q) => q.empty);
+}
+
+// Checkout's "Apply" for a voucher code: the discount on this cart's value,
+// or why it does not apply. createOrder checks it again when ordering.
+exports.checkVoucher = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}, async (req) => {
+  const d = req.data || {};
+  const code = vouchers.cleanCode(d.code);
+  if (!code) throw new HttpsError('invalid-argument', 'This voucher code is not valid.');
+  const subtotal = Number(d.subtotal);
+  if (!Number.isFinite(subtotal) || subtotal < 0 || subtotal > 10000000)
+    throw new HttpsError('invalid-argument', 'Invalid order value.');
+  let uid = null;
+  if (req.auth) {
+    const u = await db.doc(`users/${req.auth.uid}`).get();
+    if (u.exists && u.data().role === 'customer' && u.data().active === true) uid = req.auth.uid;
+  }
+  const who =
+    uid ||
+    'p' +
+      String(d.phone || '')
+        .replace(/\D/g, '')
+        .slice(-7);
+  const [v, used, settings, first] = await Promise.all([
+    db.doc(`vouchers/${code}`).get(),
+    db.doc(`voucherUses/${code}_${who}`).get(),
+    db.doc('settings/main').get(),
+    isFirstOrder(uid, d.phone),
+  ]);
+  const currency = (settings.exists && settings.data().currency) || LOC.symbol;
+  const r = vouchers.voucherDiscount(v.exists ? v.data() : null, {
+    subtotal,
+    now: Date.now(),
+    firstOrder: first,
+    usedBefore: used.exists,
+    currency,
+  });
+  if (r.error) throw new HttpsError('failed-precondition', r.error);
+  return {code, amount: r.amount, label: r.label};
+});
+
+/** The order number customers see (the same as the ERP's WEB- number). */
+const orderRef_ = (id) => orderRef(id);
+function orderRef(id) {
+  return 'WEB-' + String(id).slice(0, 10).toUpperCase();
+}
+
+// Billplz tells us a bill was paid (server to server, signed with the
+// X Signature key). The order is marked paid only when the signature, the
+// bill and the amount all match. Hosting rewrite /api/billplz-callback.
+exports.billplzCallback = onRequest({...opt, invoker: 'public'}, async (req, res) => {
+  if (req.method !== 'POST') {
+    res.status(405).send('Method not allowed');
+    return;
+  }
+  try {
+    const fields = Object.fromEntries(
+      Object.entries(req.body || {}).map(([k, v]) => [k, String(v == null ? '' : v)]),
+    );
+    const snap = await db.doc('private/billplz').get();
+    const cfg = snap.exists ? snap.data() : null;
+    if (!cfg || !billplz.verify(fields, cfg.xSignatureKey)) {
+      res.status(403).send('Bad signature');
+      return;
+    }
+    const q = await db.collection('orders').where('payment.billId', '==', fields.id).limit(1).get();
+    if (q.empty) {
+      res.status(200).send('OK');
+      return;
+    }
+    const doc = q.docs[0];
+    const o = doc.data();
+    const paid = fields.paid === 'true';
+    const amountOk =
+      Number(fields.paid_amount || fields.amount) === Math.round(Number(o.total) * 100);
+    if (paid && amountOk && o.payment && o.payment.status !== 'paid')
+      await doc.ref.update({
+        'payment.status': 'paid',
+        'payment.paidAt': String(fields.paid_at || new Date().toISOString()),
+        'payment.transactionId': String(fields.transaction_id || '').slice(0, 80),
+      });
+    else if (paid && !amountOk)
+      console.error(
+        '[billplz] amount does not match order',
+        doc.id,
+        fields.paid_amount || fields.amount,
+      );
+    res.status(200).send('OK');
+  } catch (e) {
+    console.error('[billplz] callback', e);
+    res.status(500).send('Error');
+  }
+});
+
+// Track an order without logging in: the order number from checkout (or
+// the WhatsApp update) and the phone it was placed with. Only that order's
+// progress and contents come back, never another customer's.
+const TRACK_STEPS = ['Pending', 'Accepted', 'Preparing', 'Ready', 'Out For Delivery', 'Delivered'];
+exports.trackOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}, async (req) => {
+  const d = req.data || {};
+  const ref = String(d.ref || '')
+    .trim()
+    .toUpperCase()
+    .replace(/^(WEB)?-?/, 'WEB-');
+  const tail = String(d.phone || '')
+    .replace(/\D/g, '')
+    .slice(-7);
+  if (!/^WEB-[A-Z0-9]{10}$/.test(ref) || tail.length < 7)
+    throw new HttpsError(
+      'invalid-argument',
+      'Enter your order number (WEB-…) and the mobile number you ordered with.',
+    );
+  const q = await db.collection('orders').where('ref', '==', ref).limit(3).get();
+  const doc = q.docs.find((x) => x.data().phoneTail === tail);
+  if (!doc)
+    throw new HttpsError(
+      'not-found',
+      'No order with this number and mobile number. Check both and try again.',
+    );
+  const o = doc.data();
+  const iso = (t) => (t && typeof t.toDate === 'function' ? t.toDate().toISOString() : '');
+  return {
+    ref,
+    status: String(o.status || 'Pending'),
+    step: o.status === 'Cancelled' ? -1 : Math.max(0, TRACK_STEPS.indexOf(o.status)),
+    pickup: o.method === 'SELF PICKUP',
+    method: String(o.method || ''),
+    date: String((o.delivery && o.delivery.date) || ''),
+    placedAt: iso(o.createdAt),
+    total: Number(o.deliveredTotal ?? o.total) || 0,
+    currency: String(o.currency || ''),
+    note: String(o.erpNote || o.cancellationReason || ''),
+    payment: o.payment ? {method: o.payment.method, status: o.payment.status || ''} : null,
+    items: (Array.isArray(o.items) ? o.items : []).slice(0, 60).map((i) => ({
+      name: String(i.name || i.sku || ''),
+      qty: Number(i.qty) || 0,
+      unit: String(i.unit || ''),
+    })),
+  };
+});
 
 // A photo added in the shop to an ERP product: the ERP fetches it and uses
 // it when its own product has no photo (then the Sales App, RsPOS and the

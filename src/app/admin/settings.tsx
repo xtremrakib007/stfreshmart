@@ -21,6 +21,7 @@ import type {Banner, Settings} from '@/lib/types';
 import {loadLanguages, type Language, type Languages} from '@/lib/lang';
 import {WEEKDAYS} from '@/lib/delivery';
 import {BannerMaker} from './banner-maker';
+import {OnlinePay} from './online-pay';
 export function SettingsTab() {
   const {settings} = useStore();
   const [f, setF] = useState<Settings>(settings);
@@ -114,6 +115,26 @@ export function SettingsTab() {
             type="file"
             accept="image/*"
             onChange={(e) => e.target.files && logo(e.target.files[0])}
+          />
+        </div>
+        <OnlinePay />
+        <div className="space-y-2 rounded-lg border border-line p-3">
+          <p className="font-semibold">Marketing: Google Analytics and Meta Pixel</p>
+          <p className="text-xs text-ink/60">
+            Paste the IDs to see visits, add to cart and purchases in Google Analytics and Meta
+            (Facebook/Instagram) Ads. Leave blank to switch off.
+          </p>
+          <input
+            className="inp font-mono"
+            placeholder="Google Analytics 4 ID, e.g. G-ABC123XYZ"
+            value={String(f.gaId ?? '')}
+            onChange={(e) => setF({...f, gaId: e.target.value.trim().toUpperCase()})}
+          />
+          <input
+            className="inp font-mono"
+            placeholder="Meta Pixel ID, e.g. 123456789012345"
+            value={String(f.metaPixelId ?? '')}
+            onChange={(e) => setF({...f, metaPixelId: e.target.value.replace(/\D/g, '')})}
           />
         </div>
         <div className="space-y-2 rounded-lg border border-line p-3">

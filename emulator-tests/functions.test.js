@@ -1333,3 +1333,159 @@ describe('staff job roles', () => {
     assert.equal((await db.doc(`users/${r.result.uid}`).get()).data().staffRole, 'rm');
   });
 });
+
+describe('minimum order per product', () => {
+  test('a customer orders at least the minimum; staff are not limited', async () => {
+    await db.doc('products/RICE5').update({minQty: 5});
+    const low = await call('createOrder', orderData({RICE5: 3}));
+    assert.equal(errorStatus(low), 'FAILED_PRECONDITION');
+    assert.match(low.error.message, /minimum order for Rice 5kg is 5/);
+    assert.ok((await call('createOrder', orderData({RICE5: 5}))).result.orderId);
+    assert.ok((await call('createOrder', orderData({RICE5: 2}), staffToken)).result.orderId);
+  });
+});
+
+describe('trackOrder', () => {
+  test('the order number and phone show that order; a wrong phone shows nothing', async () => {
+    const data = orderData({RICE5: 2});
+    const r = await call('createOrder', data);
+    const ref = 'WEB-' + r.result.orderId.slice(0, 10).toUpperCase();
+    const order = (await db.doc(`orders/${r.result.orderId}`).get()).data();
+    assert.equal(order.ref, ref);
+    const t = await call('trackOrder', {ref: ref.toLowerCase(), phone: data.customer.phone});
+    assert.equal(t.result.ref, ref);
+    assert.equal(t.result.status, 'Pending');
+    assert.equal(t.result.step, 0);
+    assert.deepEqual(
+      t.result.items.map((i) => [i.name, i.qty]),
+      [['Rice 5kg', 2]],
+    );
+    assert.ok(!('customer' in t.result) && !('delivery' in t.result), 'no personal details back');
+    const wrong = await call('trackOrder', {ref, phone: '0199999999'});
+    assert.equal(errorStatus(wrong), 'NOT_FOUND');
+    assert.equal(errorStatus(await call('trackOrder', {ref: 'x', phone: '1'})), 'INVALID_ARGUMENT');
+  });
+});
+
+describe('vouchers', () => {
+  const voucher = (code, extra = {}) =>
+    db.doc(`vouchers/${code}`).set({type: 'percent', value: 10, active: true, uses: 0, ...extra});
+  test('a voucher takes its discount off and is counted; checkVoucher shows the same', async () => {
+    await voucher('SAVE10', {minSpend: 30, maxDiscount: 3, oncePerCustomer: true});
+    const data = orderData({RICE5: 2}, {voucher: 'save10'});
+    const chk = await call('checkVoucher', {
+      code: 'save10',
+      subtotal: 40,
+      phone: data.customer.phone,
+    });
+    assert.deepEqual([chk.result.code, chk.result.amount], ['SAVE10', 3]);
+    const r = await call('createOrder', data);
+    assert.equal(r.result.total, 37);
+    const o = (await db.doc(`orders/${r.result.orderId}`).get()).data();
+    assert.deepEqual(
+      [o.subtotal, o.total, o.discount.code, o.discount.amount],
+      [40, 37, 'SAVE10', 3],
+    );
+    assert.equal((await db.doc('vouchers/SAVE10').get()).data().uses, 1);
+    // Once per customer (the same phone), and the minimum spend.
+    const again = await call('createOrder', {
+      ...orderData({RICE5: 2}, {voucher: 'SAVE10'}),
+      customer: data.customer,
+    });
+    assert.match(again.error.message, /already used/);
+    const small = await call('createOrder', orderData({OIL1: 1}, {voucher: 'SAVE10'}));
+    assert.match(small.error.message, /Spend at least/);
+  });
+  test('first order only, use limit, switched off and unknown codes', async () => {
+    await voucher('NEW5', {type: 'amount', value: 5, firstOrderOnly: true, oncePerCustomer: false});
+    const first = orderData({RICE5: 1}, {voucher: 'NEW5'});
+    assert.equal((await call('createOrder', first)).result.total, 15);
+    const second = await call('createOrder', {
+      ...orderData({RICE5: 1}, {voucher: 'NEW5'}),
+      customer: first.customer,
+    });
+    assert.match(second.error.message, /first order only/);
+    await voucher('ONE', {maxUses: 1, oncePerCustomer: false});
+    assert.ok((await call('createOrder', orderData({RICE5: 1}, {voucher: 'ONE'}))).result);
+    assert.match(
+      (await call('createOrder', orderData({RICE5: 1}, {voucher: 'ONE'}))).error.message,
+      /fully used/,
+    );
+    await voucher('OFF', {active: false});
+    assert.match(
+      (await call('createOrder', orderData({RICE5: 1}, {voucher: 'OFF'}))).error.message,
+      /not valid/,
+    );
+    assert.match(
+      (await call('checkVoucher', {code: 'NOPE', subtotal: 50, phone: '0123456789'})).error.message,
+      /not valid/,
+    );
+  });
+});
+
+describe('online payment (Billplz)', () => {
+  const B = require('../functions/billplz.js');
+  const cfg = {
+    enabled: true,
+    apiKey: 'test-api-key-123',
+    collectionId: 'testcoll',
+    xSignatureKey: 'S-test-signature-key',
+    sandbox: true,
+    siteUrl: 'https://shop.example.test',
+  };
+  const callback = async (fields) => {
+    const body = new URLSearchParams({
+      ...fields,
+      x_signature: B.signature(fields, cfg.xSignatureKey),
+    });
+    const res = await fetch(
+      `http://127.0.0.1:5001/demo-stfreshmart/asia-southeast1/billplzCallback`,
+      {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body},
+    );
+    return res.status;
+  };
+  test('not offered until set up; a bill that cannot open falls back to cash on delivery', async () => {
+    const off = await call('createOrder', orderData({RICE5: 1}, {payment: {method: 'online'}}));
+    assert.match(off.error.message, /Online payment is not available/);
+    await db.doc('private/billplz').set({...cfg, apiKey: 'x'.repeat(12)});
+    // No internet to Billplz from the emulator: the order stays, paid on delivery.
+    const r = await call('createOrder', orderData({RICE5: 1}, {payment: {method: 'online'}}));
+    assert.ok(r.result.orderId);
+    assert.match(r.result.paymentError, /cash on delivery/);
+    const o = (await db.doc(`orders/${r.result.orderId}`).get()).data();
+    assert.equal(o.payment.method, 'cod');
+  });
+  test('a signed callback for the right amount marks the order paid; fakes are ignored', async () => {
+    await db.doc('private/billplz').set(cfg);
+    const ref = await db.collection('orders').add({
+      status: 'Pending',
+      total: 42.5,
+      items: [],
+      payment: {method: 'online', status: 'awaiting', billId: 'BILL123'},
+    });
+    const base = {
+      id: 'BILL123',
+      paid: 'true',
+      paid_amount: '4250',
+      paid_at: '2026-11-24 10:00:00 +0800',
+    };
+    // Wrong signature
+    const forged = new URLSearchParams({...base, x_signature: 'f'.repeat(64)});
+    const bad = await fetch(
+      `http://127.0.0.1:5001/demo-stfreshmart/asia-southeast1/billplzCallback`,
+      {
+        method: 'POST',
+        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+        body: forged,
+      },
+    );
+    assert.equal(bad.status, 403);
+    // Right signature, wrong amount
+    assert.equal(await callback({...base, paid_amount: '100'}), 200);
+    assert.equal((await ref.get()).data().payment.status, 'awaiting');
+    // The real one
+    assert.equal(await callback(base), 200);
+    const p = (await ref.get()).data().payment;
+    assert.deepEqual([p.status, p.paidAt], ['paid', '2026-11-24 10:00:00 +0800']);
+  });
+});

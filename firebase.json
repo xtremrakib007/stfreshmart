@@ -60,6 +60,15 @@
           }
         ]
       }
+    ],
+    "rewrites": [
+      {
+        "source": "/api/billplz-callback",
+        "function": {
+          "functionId": "billplzCallback",
+          "region": "asia-southeast1"
+        }
+      }
     ]
   },
   "firestore": {

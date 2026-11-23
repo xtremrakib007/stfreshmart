@@ -6,10 +6,11 @@ import {ref as storageRef, uploadBytes} from 'firebase/storage';
 import Link from 'next/link';
 import {useStore} from '@/lib/store';
 import {CTN} from '@/lib/pricing';
-import {reportError} from '@/lib/errors';
+import {errorMessage, reportError} from '@/lib/errors';
 import {checkOrder, deliveryDates} from '@/lib/delivery';
 import {DeliveryNote, niceDate, useDelivery} from '../delivery-note';
 import {TermsCheck} from '../terms-check';
+import {track} from '@/lib/analytics';
 const M = {
   standard: 'STANDARD DELIVERY',
   urgent: 'URGENT DELIVERY',
@@ -36,6 +37,16 @@ export default function Checkout() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [agree, setAgree] = useState(false);
+  // Voucher code: checked with checkVoucher, applied again by createOrder.
+  const [vCode, setVCode] = useState('');
+  const [voucher, setVoucher] = useState<null | {
+    code: string;
+    amount: number;
+    label: string;
+    forTotal: number;
+  }>(null);
+  const [vMsg, setVMsg] = useState('');
+  const [vBusy, setVBusy] = useState(false);
   const [hasSaved, setHasSaved] = useState(false);
   const [remember, setRemember] = useState(true);
   // Placed order, shown on the confirmation screen (no WhatsApp step: the
@@ -45,6 +56,8 @@ export default function Checkout() {
     /** One per product: its cartons and pieces together, as the server priced them. */
     lines: {name: string; qtyText: string; amount: number}[];
     total: number;
+    discount?: {code: string; amount: number; label: string} | null;
+    note?: string;
     currency: string;
     method: string;
     when: string;
@@ -84,9 +97,28 @@ export default function Checkout() {
     price: l.price,
   }));
   const total = lines.reduce((sum, line) => sum + line.qty * line.price, 0);
+  // A voucher counts only for the cart value it was checked on.
+  const applied = voucher && Math.abs(voucher.forTotal - total) < 0.005 ? voucher : null;
+  const toPay = Math.max(0, total - (applied?.amount || 0));
+  async function applyVoucher() {
+    setVMsg('');
+    setVBusy(true);
+    try {
+      const r = await httpsCallable<unknown, {code: string; amount: number; label: string}>(
+        fns,
+        'checkVoucher',
+      )({code: vCode, subtotal: total, phone: f.phone || ''});
+      setVoucher({...r.data, forTotal: total});
+    } catch (e) {
+      setVoucher(null);
+      setVMsg(errorMessage(e, 'Could not check the voucher. Try again.'));
+    } finally {
+      setVBusy(false);
+    }
+  }
   const dl = useDelivery();
   // Payment: cash on delivery, or DuitNow QR with the reference and an optional receipt photo.
-  const [pay, setPay] = useState<'cod' | 'qr'>('cod');
+  const [pay, setPay] = useState<'cod' | 'qr' | 'online'>('cod');
   const [payRef, setPayRef] = useState('');
   const [receipt, setReceipt] = useState<File | null>(null);
   const dates = dl.cfg.days.length ? deliveryDates(dl.cfg, dl.today, dl.hour, 12) : [];
@@ -169,10 +201,13 @@ export default function Checkout() {
       method: M[m],
       delivery: f,
       acceptTerms: true,
+      ...(applied ? {voucher: applied.code} : {}),
       payment:
         pay === 'qr'
           ? {method: 'qr', ref: payRef.trim(), ...(receiptPath ? {receiptPath} : {})}
-          : {method: 'cod'},
+          : pay === 'online'
+            ? {method: 'online'}
+            : {method: 'cod'},
       // Pieces and cartons by product, as createOrder expects.
       items: Object.fromEntries(
         cartLines.filter((l) => l.unit !== CTN).map((l) => [l.product.id, l.qty]),
@@ -217,6 +252,9 @@ export default function Checkout() {
         lines: {sku: string; name: string; unit: string; qty: number; price: number}[];
         total: number;
         currency: string;
+        discount?: {code: string; amount: number; label: string};
+        paymentUrl?: string;
+        paymentError?: string;
       };
       // The server prices cartons and pieces as separate lines; show one per product.
       const bySku = new Map<string, {name: string; parts: string[]; amount: number}>();
@@ -242,21 +280,35 @@ export default function Checkout() {
       const ref = 'WEB-' + String(verified.orderId).slice(0, 10).toUpperCase();
       // "Buy again" on the home page, also for guests (this browser only).
       try {
+        // Track your order opens straight on this order on this device.
+        localStorage.setItem('fh-track', JSON.stringify({ref, phone: f.phone || ''}));
         localStorage.setItem(
           'fh-last-order',
           JSON.stringify(cartLines.map((l) => ({sku: l.product.id, unit: l.unit, qty: l.qty}))),
         );
       } catch {}
+      track('purchase', {
+        transaction_id: ref,
+        value: verified.total,
+        currency: verified.currency || settings.currency,
+      });
       clear();
       setDone({
         ref,
         lines: verifiedLines,
         total: verified.total,
+        discount: verified.discount || null,
         currency: verified.currency || settings.currency,
         method: M[m],
         when,
         address,
+        note: verified.paymentError || '',
       });
+      // Online payment: on to Billplz to pay (they come back to /pay).
+      if (verified.paymentUrl) {
+        window.location.href = verified.paymentUrl;
+        return;
+      }
       window.scrollTo(0, 0);
     } catch (caught) {
       const e = caught as {code?: unknown; message?: string} | null;
@@ -297,6 +349,12 @@ export default function Checkout() {
             {done.ref}
           </p>
           <p className="mt-1 text-xs text-ink/60">Your order number — quote it if you call us.</p>
+          <a
+            href={`/track?ref=${encodeURIComponent(done.ref)}`}
+            className="btn-alt mt-3 inline-block"
+          >
+            📦 Track this order
+          </a>
         </div>
         <div className="rounded-xl border border-line bg-white p-4 text-sm shadow-sm">
           <p className="font-semibold">
@@ -317,6 +375,15 @@ export default function Checkout() {
               </li>
             ))}
           </ul>
+          {done.discount && (
+            <p className="mt-3 flex justify-between border-t border-line pt-3 text-green-700">
+              <span>{`Voucher ${done.discount.code} (${done.discount.label})`}</span>
+              <span>
+                −{done.currency}
+                {done.discount.amount.toFixed(2)}
+              </span>
+            </p>
+          )}
           <p className="mt-3 flex justify-between border-t border-line pt-3 text-base font-bold">
             <span>Total</span>
             <span>
@@ -325,6 +392,11 @@ export default function Checkout() {
             </span>
           </p>
         </div>
+        {done.note && (
+          <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+            {done.note}
+          </p>
+        )}
         <p className="text-sm text-ink/70">
           We will contact you on your phone number if anything changes. Payment on delivery or
           pickup.
@@ -446,11 +518,12 @@ export default function Checkout() {
       )}
       <div className="space-y-2">
         <span className="lbl">Payment *</span>
-        <div className="grid grid-cols-2 gap-2">
+        <div className={'grid gap-2 ' + (settings.onlinePay ? 'grid-cols-3' : 'grid-cols-2')}>
           {(
             [
               ['cod', m === 'pickup' ? '💵 Pay when you collect' : '💵 Cash on delivery'],
               ['qr', '📱 DuitNow QR'],
+              ...(settings.onlinePay ? ([['online', '🏦 Online banking (FPX)']] as const) : []),
             ] as const
           ).map(([k, l]) => (
             <button
@@ -466,6 +539,12 @@ export default function Checkout() {
             </button>
           ))}
         </div>
+        {pay === 'online' && (
+          <p className="rounded-xl border border-line bg-white p-3 text-sm text-ink/70">
+            After you place the order you go to Billplz to pay with your bank (FPX), card or
+            e-wallet. We confirm the payment automatically.
+          </p>
+        )}
         {pay === 'qr' && (
           <div className="space-y-3 rounded-xl border border-line bg-white p-4 text-sm">
             {settings.qrImageUrl ? (
@@ -516,9 +595,35 @@ export default function Checkout() {
           </div>
         )}
       </div>
+      <div className="space-y-2 rounded-xl border border-line bg-white p-3">
+        <div className="flex gap-2">
+          <input
+            className="inp flex-1 font-mono uppercase"
+            placeholder="Voucher code"
+            value={vCode}
+            onChange={(e) => setVCode(e.target.value)}
+          />
+          <button className="btn-alt" disabled={vBusy || !vCode.trim()} onClick={applyVoucher}>
+            {vBusy ? 'Checking…' : 'Apply'}
+          </button>
+        </div>
+        {vMsg && <p className="text-sm text-red-700">{vMsg}</p>}
+        {voucher && !applied && (
+          <p className="text-sm text-amber-800">Your cart changed: press Apply again.</p>
+        )}
+        {applied && (
+          <p className="flex justify-between text-sm text-green-700">
+            <span>{`Voucher ${applied.code} (${applied.label})`}</span>
+            <span>
+              −{settings.currency}
+              {applied.amount.toFixed(2)}
+            </span>
+          </p>
+        )}
+      </div>
       <p className="text-lg font-bold">
         Estimated total {settings.currency}
-        {total.toFixed(2)}
+        {toPay.toFixed(2)}
       </p>
       <TermsCheck checked={agree} onChange={setAgree} />
       <button className="btn w-full" disabled={busy || !agree} onClick={submit}>

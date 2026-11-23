@@ -3,6 +3,7 @@ import {Bricolage_Grotesque} from 'next/font/google';
 import {Providers} from '@/lib/store';
 import {Nav} from './nav';
 import {ChatButton} from './chat';
+import {Analytics} from './analytics';
 import {Footer} from './footer';
 import {ADDRESS, MAP_URL} from '@/lib/company';
 const f = Bricolage_Grotesque({subsets: ['latin'], variable: '--font'});
@@ -54,6 +55,7 @@ export default function Root({children}: {children: React.ReactNode}) {
           <main className="mx-auto max-w-7xl px-4 pb-16 pt-5">{children}</main>
           <Footer />
           <ChatButton />
+          <Analytics />
         </Providers>
       </body>
     </html>

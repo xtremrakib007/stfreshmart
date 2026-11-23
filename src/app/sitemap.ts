@@ -4,9 +4,11 @@ export const dynamic = 'force-static';
 const SITE = 'https://www.stfreshmart.my';
 const PAGES = [
   '',
+  '/quick-order',
   '/promotions',
   '/new',
   '/best-sellers',
+  '/track',
   '/reviews',
   '/delivery',
   '/about',

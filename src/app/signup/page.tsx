@@ -4,6 +4,7 @@
 import {useState} from 'react';
 import Link from 'next/link';
 import {TermsCheck} from '../terms-check';
+import {track} from '@/lib/analytics';
 import {httpsCallable} from 'firebase/functions';
 import {fns} from '@/lib/firebase';
 import {useStore} from '@/lib/store';
@@ -92,6 +93,7 @@ export default function Signup() {
     try {
       const r = await httpsCallable(fns, 'registerBusiness')({...f, acceptTerms: true});
       const phone = (r.data as {phone: string}).phone;
+      track('sign_up', {method: 'shop'});
       // The login code to choose a password (and prove the number is theirs).
       await fetch(CODE_URL, {
         method: 'POST',
