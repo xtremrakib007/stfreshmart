@@ -52,6 +52,8 @@ beforeEach(async () => {
     await setDoc(doc(d, 'users/admin'), {role: 'admin', active: true});
     await setDoc(doc(d, 'users/inactiveAdmin'), {role: 'admin', active: false});
     await setDoc(doc(d, 'users/staff'), {role: 'staff', active: true});
+    await setDoc(doc(d, 'users/storeman'), {role: 'staff', staffRole: 'storeman', active: true});
+    await setDoc(doc(d, 'users/salesRep'), {role: 'staff', staffRole: 'sr', active: true});
     await setDoc(doc(d, 'users/inactiveStaff'), {role: 'staff', active: false});
     await setDoc(doc(d, 'products/ACTIVE1'), {
       name: 'Active',
@@ -738,5 +740,37 @@ describe('payment receipts and QR', () => {
       await assertFails(
         uploadBytes(ref(ctx.storage(), 'payment/qr.png'), image, {contentType: 'image/png'}),
       );
+  });
+});
+
+describe('staff job roles and chats', () => {
+  const ID = 'k3j9x8w7v6u5t4s3r2q1p0bb';
+  test('SRs and office staff read and answer chats; storemen cannot', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), `chats/${ID}`), {
+        name: 'Ali',
+        phone: '0123',
+        // A logged-in customer's chat: only they and chat staff open it.
+        uid: 'cust1',
+        status: 'open',
+        createdAt: new Date(),
+      });
+    });
+    const reply = (db) =>
+      addDoc(collection(db, `chats/${ID}/messages`), {
+        from: 'staff',
+        text: 'Yes we have it',
+        by: 'Staff',
+        at: serverTimestamp(),
+      });
+    for (const uid of ['salesRep', 'staff', 'admin']) {
+      await assertSucceeds(getDocs(collection(as(uid), 'chats')));
+      await assertSucceeds(reply(as(uid)));
+    }
+    await assertFails(getDocs(collection(as('storeman'), 'chats')));
+    await assertFails(getDoc(doc(as('storeman'), `chats/${ID}`)));
+    await assertFails(reply(as('storeman')));
+    // Storemen still see orders.
+    await assertSucceeds(getDoc(doc(as('storeman'), 'orders/order1')));
   });
 });

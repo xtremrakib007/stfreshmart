@@ -8,6 +8,7 @@ const pricing = require('./pricing.js');
 const {LOC} = require('./countries.js'); // exact copy of src/lib/countries.js
 admin.initializeApp();
 const opt = {region: 'asia-southeast1'};
+const staffRoles = require('./staff-roles.js');
 // The Terms & Conditions and Privacy Notice in force (src/app/terms/page.tsx, TERMS_VERSION).
 const TERMS_VERSION = '2026-11-23';
 const db = admin.firestore();
@@ -20,7 +21,7 @@ async function guard(req) {
 }
 exports.createStaff = onCall(opt, async (req) => {
   await guard(req);
-  const {name, email, phone = '', role} = req.data || {};
+  const {name, email, phone = '', role, staffRole = staffRoles.DEFAULT_STAFF_ROLE} = req.data || {};
   if (typeof name !== 'string' || !name.trim() || name.trim().length > 100)
     throw new HttpsError('invalid-argument', 'Name must be 1–100 characters.');
   if (
@@ -33,6 +34,8 @@ exports.createStaff = onCall(opt, async (req) => {
     throw new HttpsError('invalid-argument', 'Phone must be a text value up to 30 characters.');
   if (!['staff', 'admin'].includes(role))
     throw new HttpsError('invalid-argument', 'A valid staff role is required.');
+  if (role === 'staff' && !Object.keys(staffRoles.STAFF_ROLES).includes(staffRole))
+    throw new HttpsError('invalid-argument', 'Choose a job role for this staff member.');
   const cleanName = name.trim();
   const cleanEmail = email.trim().toLowerCase();
   const cleanPhone = phone.trim();
@@ -48,6 +51,7 @@ exports.createStaff = onCall(opt, async (req) => {
       email: cleanEmail,
       phone: cleanPhone,
       role,
+      ...(role === 'staff' ? {staffRole} : {}),
       active: true,
       createdAt: FieldValue.serverTimestamp(),
     });
@@ -73,6 +77,23 @@ exports.createStaff = onCall(opt, async (req) => {
     throw new HttpsError('internal', 'Could not create the staff account. Please retry.');
   }
 });
+// An admin sets a staff member's job role (what they see and may do in the
+// shop's admin; functions/staff-roles.js).
+exports.setStaffRole = onCall(opt, async (req) => {
+  await guard(req);
+  const {uid, staffRole} = req.data || {};
+  if (typeof uid !== 'string' || !uid.trim() || uid.length > 128)
+    throw new HttpsError('invalid-argument', 'A valid staff user ID is required.');
+  if (!Object.keys(staffRoles.STAFF_ROLES).includes(staffRole))
+    throw new HttpsError('invalid-argument', 'Choose a job role.');
+  const ref = db.doc(`users/${uid.trim()}`);
+  const snap = await ref.get();
+  if (!snap.exists || snap.data().role !== 'staff')
+    throw new HttpsError('not-found', 'Staff account not found (admins have every role).');
+  await ref.update({staffRole});
+  return {ok: true};
+});
+
 exports.setStaffActive = onCall(opt, async (req) => {
   await guard(req);
   const {uid, active} = req.data || {};
@@ -1010,6 +1031,12 @@ exports.updateOrderStatus = onCall(opt, async (req) => {
     typeof to !== 'string'
   )
     throw new HttpsError('invalid-argument', 'A valid order ID and target status are required.');
+  // What this person's job role may do (functions/staff-roles.js).
+  if (!staffRoles.canMoveOrder(userSnap.data(), to))
+    throw new HttpsError(
+      'permission-denied',
+      `Your job role cannot mark orders as ${to}. Ask an office admin or the admin.`,
+    );
   const allowed = {
     Pending: ['Accepted', 'Cancelled'],
     Accepted: ['Preparing', 'Cancelled'],

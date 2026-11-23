@@ -1,4 +1,6 @@
 'use client';
+import {canChat, tabsFor} from '@/lib/staff-roles';
+import {ProductsView} from './products-view';
 import {useEffect, useRef, useState} from 'react';
 import {collection, onSnapshot, orderBy, query, limit} from 'firebase/firestore';
 import {db} from '@/lib/firebase';
@@ -26,12 +28,13 @@ function beep() {
   } catch {}
 }
 export default function Admin() {
-  const {role, products, settings} = useStore();
+  const {role, staffRole, products, settings} = useStore();
+  const me = {role, staffRole};
   const [tab, setTab] = useState('Orders');
   const [orders, setOrders] = useState<Order[]>([]);
   const [ordersError, setOrdersError] = useState('');
   const prev = useRef<number | null>(null);
-  const {chats, error: chatsError} = useChats(role === 'admin' || role === 'staff');
+  const {chats, error: chatsError} = useChats(canChat(me));
   const unreadChats = chats.filter((c) => c.staffUnread).length;
   const prevChats = useRef<number | null>(null);
   useEffect(() => {
@@ -70,21 +73,25 @@ export default function Admin() {
       <p className="py-16 text-center">Staff and admins only. Log in with your staff account.</p>
     );
 
-  const TABS =
-    role === 'admin'
-      ? [
-          'Dashboard',
-          'Products',
-          'Orders',
-          'Chats',
-          'Reviews',
-          'Inventory',
-          'Suppliers',
-          'Staff',
-          'Import',
-          'Settings',
-        ]
-      : ['Orders', 'Chats', 'Dashboard', 'Products', 'Inventory'];
+  // Admins see everything; staff the tabs of their job role (functions/staff-roles.js).
+  const ALL = [
+    'Dashboard',
+    'Products',
+    'Orders',
+    'Chats',
+    'Reviews',
+    'Inventory',
+    'Suppliers',
+    'Staff',
+    'Import',
+    'Settings',
+  ];
+  const TABS = tabsFor(me) ?? ALL;
+  const shown = TABS.includes(tab) ? tab : TABS[0];
+  if (!TABS.length)
+    return (
+      <p className="py-16 text-center">Staff and admins only. Log in with your staff account.</p>
+    );
   const today = new Date().toDateString();
   const stat = [
     ['New orders', pending],
@@ -108,14 +115,14 @@ export default function Admin() {
       )}
       <div className="mb-4 flex gap-2 overflow-x-auto">
         {TABS.map((t) => (
-          <button key={t} onClick={() => setTab(t)} className={tab === t ? 'btn' : 'btn-alt'}>
+          <button key={t} onClick={() => setTab(t)} className={shown === t ? 'btn' : 'btn-alt'}>
             {t}
             {t === 'Orders' && pending > 0 && ` (${pending})`}
             {t === 'Chats' && unreadChats > 0 && ` (${unreadChats})`}
           </button>
         ))}
       </div>
-      {tab === 'Dashboard' && (
+      {shown === 'Dashboard' && (
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           {stat.map(([l, n]) => (
             <div key={l as string} className="rounded-lg border border-line bg-white p-4">
@@ -125,15 +132,15 @@ export default function Admin() {
           ))}
         </div>
       )}
-      {tab === 'Products' && <Products />}
-      {tab === 'Suppliers' && role === 'admin' && <Suppliers />}
-      {tab === 'Orders' && <Orders orders={orders} />}
-      {tab === 'Chats' && <Chats chats={chats} error={chatsError} />}
-      {tab === 'Reviews' && role === 'admin' && <ReviewsAdmin />}
-      {tab === 'Inventory' && <InventoryHistory />}
-      {tab === 'Staff' && role === 'admin' && <Staff />}
-      {tab === 'Import' && role === 'admin' && <ImportTab />}
-      {tab === 'Settings' && role === 'admin' && <SettingsTab />}
+      {shown === 'Products' && (role === 'admin' ? <Products /> : <ProductsView />)}
+      {shown === 'Suppliers' && role === 'admin' && <Suppliers />}
+      {shown === 'Orders' && <Orders orders={orders} />}
+      {shown === 'Chats' && <Chats chats={chats} error={chatsError} />}
+      {shown === 'Reviews' && role === 'admin' && <ReviewsAdmin />}
+      {shown === 'Inventory' && <InventoryHistory />}
+      {shown === 'Staff' && role === 'admin' && <Staff />}
+      {shown === 'Import' && role === 'admin' && <ImportTab />}
+      {shown === 'Settings' && role === 'admin' && <SettingsTab />}
     </div>
   );
 }

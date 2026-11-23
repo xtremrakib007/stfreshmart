@@ -1,4 +1,5 @@
 'use client';
+import {canMoveOrder} from '@/lib/staff-roles';
 import {useState} from 'react';
 import {httpsCallable} from 'firebase/functions';
 import {fns, storage} from '@/lib/firebase';
@@ -31,7 +32,9 @@ const NEXT: Record<string, [string, string]> = {
 };
 
 export function Orders({orders}: {orders: Order[]}) {
-  const {settings} = useStore();
+  const {settings, role, staffRole, user} = useStore();
+  // Which status changes this person's job role may make (functions/staff-roles.js).
+  const can = (to: string) => !!user && canMoveOrder({role, staffRole, active: true}, to);
   const [err, setErr] = useState('');
   const [flt, setFlt] = useState('Active');
   const [invOrder, setInvOrder] = useState<Order | null>(null);
@@ -192,12 +195,12 @@ export function Orders({orders}: {orders: Order[]}) {
               </details>
 
               <div className="mt-3 flex flex-wrap items-center gap-2 pt-2 border-t border-line/60">
-                {n && (
+                {n && can(n[0]) && (
                   <button className="btn" onClick={() => move(o, n[0])}>
                     {n[1]}
                   </button>
                 )}
-                {n && (
+                {n && can('Cancelled') && (
                   <button
                     className="btn-alt text-label"
                     onClick={() => confirm('Cancel this order?') && move(o, 'Cancelled')}

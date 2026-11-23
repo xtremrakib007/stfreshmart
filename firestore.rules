@@ -15,6 +15,12 @@ service cloud.firestore {
     function isAdmin() {
       return signed() && me().role == 'admin';
     }
+    // Staff whose job role answers customer chats (functions/staff-roles.js:
+    // SR, office admin, RM; staff without a job role count as office admin).
+    function canChat() {
+      return isAdmin()
+        || (isStaff() && me().get('staffRole', 'office') in ['sr', 'office', 'rm']);
+    }
     // Sales App reps (auto-login from the STSB Catalogue): browse and order at
     // staff prices; no access to other customers' orders or the back office.
     function isCatalogue() {
@@ -149,8 +155,8 @@ service cloud.firestore {
       return chat.uid == '' || (request.auth != null && request.auth.uid == chat.uid);
     }
     match /chats/{chatId} {
-      allow get: if isStaff() || (chatId.size() >= 20 && chatOpen(resource.data));
-      allow list: if isStaff();
+      allow get: if canChat() || (chatId.size() >= 20 && chatOpen(resource.data));
+      allow list: if canChat();
       allow create: if chatId.size() >= 20 && chatId.size() <= 40
         && request.resource.data.keys().hasOnly(['name', 'phone', 'uid', 'createdAt', 'status'])
         && request.resource.data.name is string
@@ -161,7 +167,7 @@ service cloud.firestore {
         && request.resource.data.status == 'open'
         && request.resource.data.createdAt == request.time;
       // Staff: mark read or closed. Customer: mark their replies read.
-      allow update: if (isStaff()
+      allow update: if (canChat()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['staffUnread', 'status'])
           && request.resource.data.status in ['open', 'closed'])
         || (chatOpen(resource.data)
@@ -172,11 +178,11 @@ service cloud.firestore {
         function chat() {
           return get(/databases/$(db)/documents/chats/$(chatId)).data;
         }
-        allow read: if isStaff() || (chatId.size() >= 20 && chatOpen(chat()));
+        allow read: if canChat() || (chatId.size() >= 20 && chatOpen(chat()));
         allow create: if request.resource.data.text is string
           && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 1000
           && request.resource.data.at == request.time
-          && ((isStaff()
+          && ((canChat()
               && request.resource.data.keys().hasOnly(['from', 'text', 'at', 'by'])
               && request.resource.data.from == 'staff'
               && request.resource.data.by is string && request.resource.data.by.size() <= 80)

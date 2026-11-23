@@ -360,5 +360,12 @@
     'Security': 'سیکیورٹی',
     'Contact page': 'رابطہ صفحہ',
     'Terms & Conditions and Privacy Notice · Last updated {a}': 'شرائط و ضوابط اور رازداری نوٹس · آخری تازہ کاری {a}',
+    'Sales representative (SR)': 'سیلز نمائندہ (SR)',
+    'Office admin': 'آفس ایڈمن',
+    'Regional manager (RM)': 'علاقائی منیجر (RM)',
+    'Storeman': 'اسٹور مین',
+    'Delivery man': 'ڈیلیوری مین',
+    'Job role': 'ملازمت کا کردار',
+    'View only. Only an admin can add or change products and stock.': 'صرف دیکھنے کے لیے۔ صرف ایڈمن مصنوعات اور اسٹاک شامل یا تبدیل کر سکتا ہے۔',
   });
 })(typeof window !== 'undefined' ? window : globalThis);
