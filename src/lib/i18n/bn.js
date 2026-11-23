@@ -439,5 +439,6 @@
     'WhatsApp number, e.g. {a}': 'WhatsApp নম্বর, যেমন {a}',
     'Enter your WhatsApp number and try again.': 'WhatsApp নম্বর দিয়ে আবার চেষ্টা করুন।',
     'Saving…': 'সংরক্ষণ হচ্ছে…',
+    'Technical data such as your device and browser type, and settings saved on your device (cart, language, saved details). If we switch on Google Analytics or the Meta Pixel, they record visits and purchases with cookies to measure our advertising.': 'ডিভাইস ও ব্রাউজারের ধরনের মতো প্রযুক্তিগত তথ্য, এবং আপনার ডিভাইসে সংরক্ষিত সেটিং (কার্ট, ভাষা, সংরক্ষিত তথ্য)। Google Analytics বা Meta Pixel চালু করলে সেগুলো বিজ্ঞাপন মাপতে কুকি দিয়ে ভিজিট ও কেনাকাটা রেকর্ড করে।',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

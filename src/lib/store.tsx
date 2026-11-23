@@ -6,6 +6,7 @@ import {collection, doc, getDoc, onSnapshot, query, where} from 'firebase/firest
 import {auth, db} from './firebase';
 import {takeSsoTicket, redeemSso} from './sso';
 import {reportError} from './errors';
+import {track} from './analytics';
 import {LOC} from './country';
 import {
   CTN,
@@ -415,6 +416,17 @@ export function Providers({children}: {children: ReactNode}) {
         setCart((c) => {
           const n = {...c};
           const key = cartKey(id, unit);
+          if (q > (c[key] || 0)) {
+            const p = products.find((x) => x.id === id);
+            const added = q - (c[key] || 0);
+            if (p)
+              track('add_to_cart', {
+                item_id: id,
+                quantity: added,
+                value: Math.round(unitPrice({...args(p), unit, qty: q}) * added * 100) / 100,
+                currency: settings.currency,
+              });
+          }
           if (q <= 0) delete n[key];
           else n[key] = q;
           return n;

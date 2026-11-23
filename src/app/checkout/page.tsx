@@ -10,6 +10,7 @@ import {errorMessage, reportError} from '@/lib/errors';
 import {checkOrder, deliveryDates} from '@/lib/delivery';
 import {DeliveryNote, niceDate, useDelivery} from '../delivery-note';
 import {TermsCheck} from '../terms-check';
+import {track} from '@/lib/analytics';
 const M = {
   standard: 'STANDARD DELIVERY',
   urgent: 'URGENT DELIVERY',
@@ -281,6 +282,11 @@ export default function Checkout() {
           JSON.stringify(cartLines.map((l) => ({sku: l.product.id, unit: l.unit, qty: l.qty}))),
         );
       } catch {}
+      track('purchase', {
+        transaction_id: ref,
+        value: verified.total,
+        currency: verified.currency || settings.currency,
+      });
       clear();
       setDone({
         ref,

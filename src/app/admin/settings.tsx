@@ -117,6 +117,25 @@ export function SettingsTab() {
           />
         </div>
         <div className="space-y-2 rounded-lg border border-line p-3">
+          <p className="font-semibold">Marketing: Google Analytics and Meta Pixel</p>
+          <p className="text-xs text-ink/60">
+            Paste the IDs to see visits, add to cart and purchases in Google Analytics and Meta
+            (Facebook/Instagram) Ads. Leave blank to switch off.
+          </p>
+          <input
+            className="inp font-mono"
+            placeholder="Google Analytics 4 ID, e.g. G-ABC123XYZ"
+            value={String(f.gaId ?? '')}
+            onChange={(e) => setF({...f, gaId: e.target.value.trim().toUpperCase()})}
+          />
+          <input
+            className="inp font-mono"
+            placeholder="Meta Pixel ID, e.g. 123456789012345"
+            value={String(f.metaPixelId ?? '')}
+            onChange={(e) => setF({...f, metaPixelId: e.target.value.replace(/\D/g, '')})}
+          />
+        </div>
+        <div className="space-y-2 rounded-lg border border-line p-3">
           <p className="font-semibold">DuitNow QR payment</p>
           <p className="text-xs text-ink/60">
             Shown at checkout when a customer chooses QR payment. They enter the reference from

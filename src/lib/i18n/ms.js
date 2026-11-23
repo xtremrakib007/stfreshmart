@@ -439,5 +439,6 @@
     'WhatsApp number, e.g. {a}': 'Nombor WhatsApp, cth. {a}',
     'Enter your WhatsApp number and try again.': 'Masukkan nombor WhatsApp anda dan cuba lagi.',
     'Saving…': 'Menyimpan…',
+    'Technical data such as your device and browser type, and settings saved on your device (cart, language, saved details). If we switch on Google Analytics or the Meta Pixel, they record visits and purchases with cookies to measure our advertising.': 'Data teknikal seperti jenis peranti dan pelayar, dan tetapan yang disimpan pada peranti anda (troli, bahasa, butiran tersimpan). Jika kami menghidupkan Google Analytics atau Meta Pixel, ia merekod lawatan dan pembelian dengan kuki untuk mengukur pengiklanan kami.',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

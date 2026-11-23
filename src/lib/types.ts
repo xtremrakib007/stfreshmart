@@ -70,6 +70,9 @@ export interface Settings {
   mapUrl?: string;
   /** DuitNow QR payment at checkout: the QR image and the bank details shown with it. */
   qrImageUrl?: string;
+  /** Google Analytics 4 measurement ID (G-…) and Meta Pixel ID: Admin → Settings → Marketing. */
+  gaId?: string;
+  metaPixelId?: string;
   bankName?: string;
   bankAccount?: string;
   accountName?: string;
