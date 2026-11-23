@@ -242,6 +242,8 @@ export default function Checkout() {
       const ref = 'WEB-' + String(verified.orderId).slice(0, 10).toUpperCase();
       // "Buy again" on the home page, also for guests (this browser only).
       try {
+        // Track your order opens straight on this order on this device.
+        localStorage.setItem('fh-track', JSON.stringify({ref, phone: f.phone || ''}));
         localStorage.setItem(
           'fh-last-order',
           JSON.stringify(cartLines.map((l) => ({sku: l.product.id, unit: l.unit, qty: l.qty}))),
@@ -297,6 +299,12 @@ export default function Checkout() {
             {done.ref}
           </p>
           <p className="mt-1 text-xs text-ink/60">Your order number — quote it if you call us.</p>
+          <a
+            href={`/track?ref=${encodeURIComponent(done.ref)}`}
+            className="btn-alt mt-3 inline-block"
+          >
+            📦 Track this order
+          </a>
         </div>
         <div className="rounded-xl border border-line bg-white p-4 text-sm shadow-sm">
           <p className="font-semibold">

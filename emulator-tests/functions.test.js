@@ -1344,3 +1344,25 @@ describe('minimum order per product', () => {
     assert.ok((await call('createOrder', orderData({RICE5: 2}), staffToken)).result.orderId);
   });
 });
+
+describe('trackOrder', () => {
+  test('the order number and phone show that order; a wrong phone shows nothing', async () => {
+    const data = orderData({RICE5: 2});
+    const r = await call('createOrder', data);
+    const ref = 'WEB-' + r.result.orderId.slice(0, 10).toUpperCase();
+    const order = (await db.doc(`orders/${r.result.orderId}`).get()).data();
+    assert.equal(order.ref, ref);
+    const t = await call('trackOrder', {ref: ref.toLowerCase(), phone: data.customer.phone});
+    assert.equal(t.result.ref, ref);
+    assert.equal(t.result.status, 'Pending');
+    assert.equal(t.result.step, 0);
+    assert.deepEqual(
+      t.result.items.map((i) => [i.name, i.qty]),
+      [['Rice 5kg', 2]],
+    );
+    assert.ok(!('customer' in t.result) && !('delivery' in t.result), 'no personal details back');
+    const wrong = await call('trackOrder', {ref, phone: '0199999999'});
+    assert.equal(errorStatus(wrong), 'NOT_FOUND');
+    assert.equal(errorStatus(await call('trackOrder', {ref: 'x', phone: '1'})), 'INVALID_ARGUMENT');
+  });
+});

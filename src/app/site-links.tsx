@@ -12,6 +12,7 @@ export const PAGES: [string, string, string][] = [
   ['/promotions', '🏷️', 'Promotions'],
   ['/new', '✨', 'New arrivals'],
   ['/best-sellers', '🔥', 'Best sellers'],
+  ['/track', '📦', 'Track your order'],
   ['/reviews', '⭐', 'Reviews'],
   ['/delivery', '🚚', 'Delivery & FAQ'],
   ['/about', '🏢', 'About us'],

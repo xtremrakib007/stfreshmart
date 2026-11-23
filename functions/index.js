@@ -564,6 +564,12 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
   // A stable request ID makes client retries safe. Scope keys to the authenticated user
   // (or the guest namespace) and bind each key to the validated request payload.
   const ref = db.collection('orders').doc();
+  // The order number the customer sees (WEB-…) and their phone's last
+  // digits, so they can track it without logging in (trackOrder).
+  order.ref = orderRef(ref.id);
+  order.phoneTail = String(normalizedCustomer.phone || '')
+    .replace(/\D/g, '')
+    .slice(-7);
   const result = await db.runTransaction(async (tx) => {
     const prior = await tx.get(requestRef);
     if (prior.exists) {
@@ -1578,6 +1584,58 @@ exports.registerBusiness = onCall(
     return {ok: true, phone: signup.phone};
   },
 );
+
+/** The order number customers see (the same as the ERP's WEB- number). */
+function orderRef(id) {
+  return 'WEB-' + String(id).slice(0, 10).toUpperCase();
+}
+
+// Track an order without logging in: the order number from checkout (or
+// the WhatsApp update) and the phone it was placed with. Only that order's
+// progress and contents come back, never another customer's.
+const TRACK_STEPS = ['Pending', 'Accepted', 'Preparing', 'Ready', 'Out For Delivery', 'Delivered'];
+exports.trackOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}, async (req) => {
+  const d = req.data || {};
+  const ref = String(d.ref || '')
+    .trim()
+    .toUpperCase()
+    .replace(/^(WEB)?-?/, 'WEB-');
+  const tail = String(d.phone || '')
+    .replace(/\D/g, '')
+    .slice(-7);
+  if (!/^WEB-[A-Z0-9]{10}$/.test(ref) || tail.length < 7)
+    throw new HttpsError(
+      'invalid-argument',
+      'Enter your order number (WEB-…) and the mobile number you ordered with.',
+    );
+  const q = await db.collection('orders').where('ref', '==', ref).limit(3).get();
+  const doc = q.docs.find((x) => x.data().phoneTail === tail);
+  if (!doc)
+    throw new HttpsError(
+      'not-found',
+      'No order with this number and mobile number. Check both and try again.',
+    );
+  const o = doc.data();
+  const iso = (t) => (t && typeof t.toDate === 'function' ? t.toDate().toISOString() : '');
+  return {
+    ref,
+    status: String(o.status || 'Pending'),
+    step: o.status === 'Cancelled' ? -1 : Math.max(0, TRACK_STEPS.indexOf(o.status)),
+    pickup: o.method === 'SELF PICKUP',
+    method: String(o.method || ''),
+    date: String((o.delivery && o.delivery.date) || ''),
+    placedAt: iso(o.createdAt),
+    total: Number(o.deliveredTotal ?? o.total) || 0,
+    currency: String(o.currency || ''),
+    note: String(o.erpNote || o.cancellationReason || ''),
+    payment: o.payment ? {method: o.payment.method, status: o.payment.status || ''} : null,
+    items: (Array.isArray(o.items) ? o.items : []).slice(0, 60).map((i) => ({
+      name: String(i.name || i.sku || ''),
+      qty: Number(i.qty) || 0,
+      unit: String(i.unit || ''),
+    })),
+  };
+});
 
 // A photo added in the shop to an ERP product: the ERP fetches it and uses
 // it when its own product has no photo (then the Sales App, RsPOS and the

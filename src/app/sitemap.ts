@@ -8,6 +8,7 @@ const PAGES = [
   '/promotions',
   '/new',
   '/best-sellers',
+  '/track',
   '/reviews',
   '/delivery',
   '/about',

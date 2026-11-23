@@ -106,6 +106,7 @@ export function Footer() {
     ['/quick-order', 'Quick order'],
     ['/promotions', 'Promotions'],
     ['/cart', 'Cart'],
+    ['/track', 'Track your order'],
     ...(user ? [] : ([['/signup', 'Sign up your business']] as [string, string][])),
     [user ? '/account' : '/login', user ? 'My account' : 'Log in'],
   ];
