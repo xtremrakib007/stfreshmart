@@ -589,6 +589,18 @@ export function Products() {
             <option value="chilled">🧊 Chilled</option>
             <option value="ambient">📦 Room temperature</option>
           </select>
+          <label className="col-span-2 block text-sm">
+            <span className="text-xs text-ink/60">
+              Minimum order (pieces; cartons count as their pieces; blank = none)
+            </span>
+            <input
+              type="number"
+              min={0}
+              className="inp"
+              value={f.minQty || ''}
+              onChange={(e) => setF({...f, minQty: Math.max(0, Math.floor(+e.target.value || 0))})}
+            />
+          </label>
           <label className="col-span-2 inline-flex items-center gap-2 text-sm">
             <input
               type="checkbox"

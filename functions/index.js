@@ -486,6 +486,19 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
       ...(byCarton ? {byCarton: true, ctnSize: pricing.cartonSize(p), pieces} : {}),
     });
   }
+  // Each product's minimum order (Admin → Products), in pieces; cartons count
+  // as the pieces they hold. Staff and the Sales App catalogue are not limited.
+  if (role === 'customer' || role === 'catalogue') {
+    for (const [sku, pieces] of piecesBySku) {
+      const p = (await db.doc(`products/${sku}`).get()).data() || {};
+      const min = Math.floor(Number(p.minQty) || 0);
+      if (min > 1 && pieces < min)
+        throw new HttpsError(
+          'failed-precondition',
+          `The minimum order for ${p.name || sku} is ${min} ${String(p.unit || 'PCS')}.`,
+        );
+    }
+  }
   const total = lines.reduce((sum, line) => sum + line.qty * line.price, 0);
   if (!Number.isFinite(total) || total > 10000000)
     throw new HttpsError('failed-precondition', 'Order total is outside the allowed range.');

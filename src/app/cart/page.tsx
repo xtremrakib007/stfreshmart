@@ -7,6 +7,10 @@ import {DeliveryNote} from '../delivery-note';
 export default function CartPage() {
   const {items, settings} = useStore();
   const total = items.reduce((s, it) => s + it.total, 0);
+  // Products below their minimum order (Admin → Products), counted in pieces.
+  const short = items.filter(
+    (it) => (it.product.minQty || 0) > 1 && it.pieces < (it.product.minQty || 0),
+  );
   if (!items.length)
     return (
       <p className="py-16 text-center">
@@ -29,13 +33,33 @@ export default function CartPage() {
       <div className="mt-4">
         <DeliveryNote total={total} />
       </div>
+      {short.length > 0 && (
+        <div
+          role="alert"
+          className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+        >
+          <p className="font-semibold">Below the minimum order:</p>
+          <ul className="list-disc pl-5">
+            {short.map((it) => (
+              <li key={it.product.id}>
+                <span translate="no">{it.product.name}</span>
+                {`: at least ${it.product.minQty} ${it.product.unit || 'PCS'} (you have ${it.pieces})`}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <div className="mt-4 flex flex-wrap items-center justify-end gap-3">
         <Link href="/quick-order" className="text-sm font-semibold text-brine underline">
           ⚡ Save as a usual list
         </Link>
-        <Link href="/checkout" className="btn">
-          Checkout
-        </Link>
+        {short.length ? (
+          <span className="btn pointer-events-none opacity-40">Checkout</span>
+        ) : (
+          <Link href="/checkout" className="btn">
+            Checkout
+          </Link>
+        )}
       </div>
     </div>
   );

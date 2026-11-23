@@ -387,5 +387,15 @@
     'Save as a list': 'তালিকা হিসেবে সংরক্ষণ',
     'Go to cart': 'কার্টে যান',
     'Save as a usual list': 'নিয়মিত তালিকা হিসেবে সংরক্ষণ',
+    'Search by name, code or barcode': 'নাম, কোড বা বারকোড দিয়ে খুঁজুন',
+    'Scan a barcode': 'বারকোড স্ক্যান করুন',
+    'Starting the camera…': 'ক্যামেরা চালু হচ্ছে…',
+    'Point the camera at the barcode.': 'ক্যামেরা বারকোডের দিকে ধরুন।',
+    'This browser cannot scan barcodes. Type the numbers under the barcode instead.': 'এই ব্রাউজার বারকোড স্ক্যান করতে পারে না। বারকোডের নিচের নম্বর লিখুন।',
+    'Could not open the camera. Allow camera access, or type the barcode below.': 'ক্যামেরা খোলা যায়নি। ক্যামেরার অনুমতি দিন, বা নিচে বারকোড লিখুন।',
+    'Or type the barcode': 'অথবা বারকোড লিখুন',
+    'Min. {n} {a}': 'ন্যূনতম {n} {a}',
+    'Below the minimum order:': 'ন্যূনতম অর্ডারের কম:',
+    ': at least {n} {a} (you have {count})': ': অন্তত {n} {a} (আপনার আছে {count})',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

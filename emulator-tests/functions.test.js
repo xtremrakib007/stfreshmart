@@ -1333,3 +1333,14 @@ describe('staff job roles', () => {
     assert.equal((await db.doc(`users/${r.result.uid}`).get()).data().staffRole, 'rm');
   });
 });
+
+describe('minimum order per product', () => {
+  test('a customer orders at least the minimum; staff are not limited', async () => {
+    await db.doc('products/RICE5').update({minQty: 5});
+    const low = await call('createOrder', orderData({RICE5: 3}));
+    assert.equal(errorStatus(low), 'FAILED_PRECONDITION');
+    assert.match(low.error.message, /minimum order for Rice 5kg is 5/);
+    assert.ok((await call('createOrder', orderData({RICE5: 5}))).result.orderId);
+    assert.ok((await call('createOrder', orderData({RICE5: 2}), staffToken)).result.orderId);
+  });
+});

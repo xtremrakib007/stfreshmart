@@ -51,6 +51,10 @@ export interface Product {
   newArrival?: boolean;
   arrivedAt?: TimestampLike | null;
   storage?: '' | 'frozen' | 'chilled' | 'ambient';
+  /** Barcodes (EAN/UPC digits) from the ERP, for search and the camera scan. */
+  barcodes?: string[];
+  /** Fewest pieces a customer may order (cartons count as their pieces); 0 = no minimum. */
+  minQty?: number;
 }
 export interface Settings {
   companyName: string;

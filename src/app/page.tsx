@@ -1,4 +1,6 @@
 'use client';
+import {matcher} from '@/lib/search';
+import {ScanButton} from './scan';
 import {useState, useMemo, useEffect} from 'react';
 import {doc, onSnapshot} from 'firebase/firestore';
 import {db} from '@/lib/firebase';
@@ -85,24 +87,27 @@ function SearchBox({
       </span>
       <input
         className={
-          'w-full rounded-xl border border-line bg-white pl-10 pr-10 shadow-sm outline-none focus:border-brine ' +
+          'w-full rounded-xl border border-line bg-white pl-10 pr-16 shadow-sm outline-none focus:border-brine ' +
           (big ? 'py-3.5 text-base' : 'py-2.5 text-sm')
         }
-        placeholder="Search by name or SKU"
+        placeholder="Search by name, code or barcode"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         aria-label="Search products"
         type="search"
       />
-      {value && (
-        <button
-          className="absolute right-3 top-1/2 -translate-y-1/2 text-ink/40 hover:text-ink"
-          onClick={() => onChange('')}
-          aria-label="Clear search"
-        >
-          ✕
-        </button>
-      )}
+      <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1">
+        {value && (
+          <button
+            className="px-1 text-ink/40 hover:text-ink"
+            onClick={() => onChange('')}
+            aria-label="Clear search"
+          >
+            ✕
+          </button>
+        )}
+        <ScanButton onCode={onChange} />
+      </div>
     </div>
   );
 }
@@ -233,11 +238,12 @@ export default function Home() {
   const list = useMemo(() => {
     if (!listing) return [];
     const term = q.trim().toLowerCase();
+    const find = matcher(term);
     const wanted = catKey(cat);
     const out = visible.filter(
       (p) =>
         (!wanted || catKey(p.category) === wanted) &&
-        (!term || (p.name + ' ' + p.sku).toLowerCase().includes(term)) &&
+        (!term || find(p)) &&
         (!inStockOnly || p.stock > 0),
     );
     const byPrice = (p: Product) => price(p, 1);

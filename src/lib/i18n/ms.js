@@ -387,5 +387,15 @@
     'Save as a list': 'Simpan sebagai senarai',
     'Go to cart': 'Pergi ke troli',
     'Save as a usual list': 'Simpan sebagai senarai biasa',
+    'Search by name, code or barcode': 'Cari mengikut nama, kod atau kod bar',
+    'Scan a barcode': 'Imbas kod bar',
+    'Starting the camera…': 'Memulakan kamera…',
+    'Point the camera at the barcode.': 'Halakan kamera ke kod bar.',
+    'This browser cannot scan barcodes. Type the numbers under the barcode instead.': 'Pelayar ini tidak boleh mengimbas kod bar. Taip nombor di bawah kod bar.',
+    'Could not open the camera. Allow camera access, or type the barcode below.': 'Kamera tidak dapat dibuka. Benarkan akses kamera, atau taip kod bar di bawah.',
+    'Or type the barcode': 'Atau taip kod bar',
+    'Min. {n} {a}': 'Min. {n} {a}',
+    'Below the minimum order:': 'Di bawah pesanan minimum:',
+    ': at least {n} {a} (you have {count})': ': sekurang-kurangnya {n} {a} (anda ada {count})',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -387,5 +387,15 @@
     'Save as a list': 'सूची के रूप में सहेजें',
     'Go to cart': 'कार्ट पर जाएँ',
     'Save as a usual list': 'नियमित सूची के रूप में सहेजें',
+    'Search by name, code or barcode': 'नाम, कोड या बारकोड से खोजें',
+    'Scan a barcode': 'बारकोड स्कैन करें',
+    'Starting the camera…': 'कैमरा शुरू हो रहा है…',
+    'Point the camera at the barcode.': 'कैमरा बारकोड की ओर करें।',
+    'This browser cannot scan barcodes. Type the numbers under the barcode instead.': 'यह ब्राउज़र बारकोड स्कैन नहीं कर सकता। बारकोड के नीचे के अंक लिखें।',
+    'Could not open the camera. Allow camera access, or type the barcode below.': 'कैमरा नहीं खुल सका। कैमरा की अनुमति दें, या नीचे बारकोड लिखें।',
+    'Or type the barcode': 'या बारकोड लिखें',
+    'Min. {n} {a}': 'न्यूनतम {n} {a}',
+    'Below the minimum order:': 'न्यूनतम ऑर्डर से कम:',
+    ': at least {n} {a} (you have {count})': ': कम से कम {n} {a} (आपके पास {count})',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

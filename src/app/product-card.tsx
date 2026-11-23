@@ -17,6 +17,7 @@ function UnitQty({
   label,
   addLabel,
   primary,
+  start = 1,
   onChange,
 }: {
   qty: number;
@@ -24,6 +25,8 @@ function UnitQty({
   label: string;
   addLabel: string;
   primary: boolean;
+  /** What Add puts in when the box is empty (the product's minimum). */
+  start?: number;
   onChange: (q: number) => void;
 }) {
   const [draft, setDraft] = useState('');
@@ -58,7 +61,7 @@ function UnitQty({
           inputMode="numeric"
           min={0}
           max={max || undefined}
-          placeholder="1"
+          placeholder={String(start)}
           disabled={max <= 0}
           aria-label={`Quantity (${label})`}
           className="h-full w-full min-w-0 flex-1 bg-transparent text-center text-sm font-semibold outline-none [appearance:textfield] disabled:opacity-40 [&::-webkit-inner-spin-button]:appearance-none"
@@ -73,7 +76,7 @@ function UnitQty({
             if (e.key === 'Enter') {
               if (qty > 0) (e.target as HTMLInputElement).blur();
               else {
-                onChange(clamp(+draft || 1));
+                onChange(clamp(+draft || start));
                 setDraft('');
                 (e.target as HTMLInputElement).blur();
               }
@@ -106,7 +109,7 @@ function UnitQty({
           disabled={max <= 0}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => {
-            onChange(clamp(+draft || 1));
+            onChange(clamp(+draft || start));
             setDraft('');
             setTyping(false);
           }}
@@ -220,6 +223,9 @@ export function ProductCard({p, from = ''}: {p: Product; from?: string}) {
           </h3>
         </Link>
         <ProductBadges p={p} small />
+        {(p.minQty || 0) > 1 && (
+          <p className="text-[11px] font-semibold text-amber-700">{`Min. ${p.minQty} ${p.unit || 'PCS'}`}</p>
+        )}
         <div>
           <p className="flex flex-wrap items-baseline gap-x-1.5">
             <span
@@ -254,6 +260,7 @@ export function ProductCard({p, from = ''}: {p: Product; from?: string}) {
               label={p.unit || 'PCS'}
               addLabel={`+ ${p.unit || 'PCS'}`}
               primary
+              start={(p.minQty || 0) > 1 && !inCartCtn ? p.minQty : 1}
               onChange={(q) => setQty(p.id, q)}
             />
           )}

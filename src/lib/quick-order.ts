@@ -2,6 +2,7 @@
 // "3 x Milo can") into products, units and quantities.
 import {CTN, PCS, sellsCartons, sellsPieces} from './pricing';
 import type {Product} from './types';
+import {matcher} from './search';
 
 export type Unit = typeof PCS | typeof CTN;
 export type ParsedLine = {
@@ -40,13 +41,10 @@ export function findProducts(query: string, products: Product[]): Product[] {
   if (!q) return [];
   const exact = products.filter((p) => p.id.toLowerCase() === q);
   if (exact.length) return exact;
-  const words = q.split(/\s+/).filter(Boolean);
+  const find = matcher(q);
   return (
     products
-      .filter((p) => {
-        const hay = `${p.name} ${p.id}`.toLowerCase();
-        return words.every((w) => hay.includes(w));
-      })
+      .filter(find)
       // In stock first, then the shortest (closest) name.
       .sort((a, b) => Number(b.stock > 0) - Number(a.stock > 0) || a.name.length - b.name.length)
       .slice(0, 6)

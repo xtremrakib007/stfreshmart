@@ -387,5 +387,15 @@
     'Save as a list': 'บันทึกเป็นรายการ',
     'Go to cart': 'ไปที่ตะกร้า',
     'Save as a usual list': 'บันทึกเป็นรายการประจำ',
+    'Search by name, code or barcode': 'ค้นหาด้วยชื่อ รหัส หรือบาร์โค้ด',
+    'Scan a barcode': 'สแกนบาร์โค้ด',
+    'Starting the camera…': 'กำลังเปิดกล้อง…',
+    'Point the camera at the barcode.': 'หันกล้องไปที่บาร์โค้ด',
+    'This browser cannot scan barcodes. Type the numbers under the barcode instead.': 'เบราว์เซอร์นี้สแกนบาร์โค้ดไม่ได้ พิมพ์ตัวเลขใต้บาร์โค้ดแทน',
+    'Could not open the camera. Allow camera access, or type the barcode below.': 'เปิดกล้องไม่ได้ อนุญาตการใช้กล้อง หรือพิมพ์บาร์โค้ดด้านล่าง',
+    'Or type the barcode': 'หรือพิมพ์บาร์โค้ด',
+    'Min. {n} {a}': 'ขั้นต่ำ {n} {a}',
+    'Below the minimum order:': 'ต่ำกว่าขั้นต่ำ:',
+    ': at least {n} {a} (you have {count})': ': อย่างน้อย {n} {a} (คุณมี {count})',
   });
 })(typeof window !== 'undefined' ? window : globalThis);
