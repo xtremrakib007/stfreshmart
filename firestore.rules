@@ -234,6 +234,11 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time;
       allow read, update, delete: if isAdmin();
     }
+    // Payment gateway keys (Admin → Settings → Online payment): admins and
+    // the server only.
+    match /private/{id} {
+      allow read, write: if isAdmin();
+    }
     // Voucher codes (Admin → Vouchers): admins only; checkout checks them
     // through the server (checkVoucher, createOrder), which also counts uses.
     match /vouchers/{code} {

@@ -237,7 +237,7 @@ test('checkout pings the ERP after the order is saved, without failing on errors
   );
   assert.match(
     checkout,
-    /tx\.create\(requestRef[\s\S]*?\}\);\s*await pingErp\(\);\s*(if\(memberUid\)await rememberPurchase\(memberUid,result\.lines\);)?\s*(await countSales\(result\.lines\);)?\s*return result;?\}/,
+    /tx\.create\(requestRef[\s\S]*?\}\);\s*await pingErp\(\);\s*(if\(memberUid\)await rememberPurchase\(memberUid,result\.lines\);)?\s*(await countSales\(result\.lines\);)?\s*(if\(payment\.method==='online'[\s\S]*?)?return result;?\}/,
   );
   const ping = source.slice(source.indexOf('async function pingErp'));
   assert.match(ping, /AbortSignal\.timeout\(3000\)/);

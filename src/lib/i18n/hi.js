@@ -440,5 +440,15 @@
     'Enter your WhatsApp number and try again.': 'अपना WhatsApp नंबर डालें और फिर कोशिश करें।',
     'Saving…': 'सहेज रहे हैं…',
     'Technical data such as your device and browser type, and settings saved on your device (cart, language, saved details). If we switch on Google Analytics or the Meta Pixel, they record visits and purchases with cookies to measure our advertising.': 'डिवाइस और ब्राउज़र का प्रकार जैसा तकनीकी डेटा, और आपके डिवाइस पर सहेजी सेटिंग (कार्ट, भाषा, सहेजे विवरण)। Google Analytics या Meta Pixel चालू करने पर वे विज्ञापन मापने के लिए कुकीज़ से विज़िट और खरीद दर्ज करते हैं।',
+    'Online banking (FPX)': 'ऑनलाइन बैंकिंग (FPX)',
+    'After you place the order you go to Billplz to pay with your bank (FPX), card or e-wallet. We confirm the payment automatically.': 'ऑर्डर करने के बाद आप Billplz पर बैंक (FPX), कार्ड या ई-वॉलेट से भुगतान करेंगे। हम भुगतान अपने-आप पक्का करते हैं।',
+    'Online payment could not open, so your order is set to cash on delivery. You can call us to pay another way.': 'ऑनलाइन भुगतान नहीं खुल सका, इसलिए ऑर्डर कैश ऑन डिलीवरी पर है। दूसरे तरीके से भुगतान के लिए हमें कॉल करें।',
+    'Online payment is not available right now. Choose cash on delivery or DuitNow QR.': 'अभी ऑनलाइन भुगतान उपलब्ध नहीं। कैश ऑन डिलीवरी या DuitNow QR चुनें।',
+    'Payment received': 'भुगतान मिल गया',
+    'Payment not completed': 'भुगतान पूरा नहीं हुआ',
+    'Thank you! Your order is paid and we will prepare it.': 'धन्यवाद! आपके ऑर्डर का भुगतान हो गया, हम तैयार करेंगे।',
+    'Your order is saved, but the payment did not go through. Call or WhatsApp us to pay another way, or pay on delivery.': 'ऑर्डर सहेज लिया गया, पर भुगतान नहीं हुआ। दूसरे तरीके से भुगतान के लिए कॉल या WhatsApp करें, या डिलीवरी पर दें।',
+    'Paid online': 'ऑनलाइन भुगतान हुआ',
+    'Waiting for online payment': 'ऑनलाइन भुगतान की प्रतीक्षा',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

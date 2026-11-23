@@ -57,6 +57,7 @@ export default function Checkout() {
     lines: {name: string; qtyText: string; amount: number}[];
     total: number;
     discount?: {code: string; amount: number; label: string} | null;
+    note?: string;
     currency: string;
     method: string;
     when: string;
@@ -117,7 +118,7 @@ export default function Checkout() {
   }
   const dl = useDelivery();
   // Payment: cash on delivery, or DuitNow QR with the reference and an optional receipt photo.
-  const [pay, setPay] = useState<'cod' | 'qr'>('cod');
+  const [pay, setPay] = useState<'cod' | 'qr' | 'online'>('cod');
   const [payRef, setPayRef] = useState('');
   const [receipt, setReceipt] = useState<File | null>(null);
   const dates = dl.cfg.days.length ? deliveryDates(dl.cfg, dl.today, dl.hour, 12) : [];
@@ -204,7 +205,9 @@ export default function Checkout() {
       payment:
         pay === 'qr'
           ? {method: 'qr', ref: payRef.trim(), ...(receiptPath ? {receiptPath} : {})}
-          : {method: 'cod'},
+          : pay === 'online'
+            ? {method: 'online'}
+            : {method: 'cod'},
       // Pieces and cartons by product, as createOrder expects.
       items: Object.fromEntries(
         cartLines.filter((l) => l.unit !== CTN).map((l) => [l.product.id, l.qty]),
@@ -250,6 +253,8 @@ export default function Checkout() {
         total: number;
         currency: string;
         discount?: {code: string; amount: number; label: string};
+        paymentUrl?: string;
+        paymentError?: string;
       };
       // The server prices cartons and pieces as separate lines; show one per product.
       const bySku = new Map<string, {name: string; parts: string[]; amount: number}>();
@@ -297,7 +302,13 @@ export default function Checkout() {
         method: M[m],
         when,
         address,
+        note: verified.paymentError || '',
       });
+      // Online payment: on to Billplz to pay (they come back to /pay).
+      if (verified.paymentUrl) {
+        window.location.href = verified.paymentUrl;
+        return;
+      }
       window.scrollTo(0, 0);
     } catch (caught) {
       const e = caught as {code?: unknown; message?: string} | null;
@@ -381,6 +392,11 @@ export default function Checkout() {
             </span>
           </p>
         </div>
+        {done.note && (
+          <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+            {done.note}
+          </p>
+        )}
         <p className="text-sm text-ink/70">
           We will contact you on your phone number if anything changes. Payment on delivery or
           pickup.
@@ -502,11 +518,12 @@ export default function Checkout() {
       )}
       <div className="space-y-2">
         <span className="lbl">Payment *</span>
-        <div className="grid grid-cols-2 gap-2">
+        <div className={'grid gap-2 ' + (settings.onlinePay ? 'grid-cols-3' : 'grid-cols-2')}>
           {(
             [
               ['cod', m === 'pickup' ? '💵 Pay when you collect' : '💵 Cash on delivery'],
               ['qr', '📱 DuitNow QR'],
+              ...(settings.onlinePay ? ([['online', '🏦 Online banking (FPX)']] as const) : []),
             ] as const
           ).map(([k, l]) => (
             <button
@@ -522,6 +539,12 @@ export default function Checkout() {
             </button>
           ))}
         </div>
+        {pay === 'online' && (
+          <p className="rounded-xl border border-line bg-white p-3 text-sm text-ink/70">
+            After you place the order you go to Billplz to pay with your bank (FPX), card or
+            e-wallet. We confirm the payment automatically.
+          </p>
+        )}
         {pay === 'qr' && (
           <div className="space-y-3 rounded-xl border border-line bg-white p-4 text-sm">
             {settings.qrImageUrl ? (

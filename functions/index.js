@@ -1,4 +1,4 @@
-const {onCall, HttpsError} = require('firebase-functions/v2/https');
+const {onCall, onRequest, HttpsError} = require('firebase-functions/v2/https');
 const {onSchedule} = require('firebase-functions/v2/scheduler');
 const {onDocumentCreated, onDocumentUpdated} = require('firebase-functions/v2/firestore');
 const admin = require('firebase-admin');
@@ -353,7 +353,19 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
   // How the customer pays: cash on delivery / pickup, or DuitNow QR (with the
   // reference from their banking app and, if they added one, the receipt photo).
   const pay = data.payment && typeof data.payment === 'object' ? data.payment : {};
-  const payment = {method: pay.method === 'qr' ? 'qr' : 'cod'};
+  const payment = {method: pay.method === 'qr' ? 'qr' : pay.method === 'online' ? 'online' : 'cod'};
+  // Online banking (Billplz): only when Admin → Settings → Online payment is set up.
+  let billCfg = null;
+  if (payment.method === 'online') {
+    const snap = await db.doc('private/billplz').get();
+    billCfg = snap.exists ? snap.data() : null;
+    if (!billplz.ready(billCfg))
+      throw new HttpsError(
+        'failed-precondition',
+        'Online payment is not available right now. Choose cash on delivery or DuitNow QR.',
+      );
+    payment.status = 'awaiting';
+  }
   if (payment.method === 'qr') {
     const ref = typeof pay.ref === 'string' ? pay.ref.trim().slice(0, 60) : '';
     if (ref.length < 4)
@@ -540,7 +552,9 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
     `When: ${[cleanDelivery.date, cleanDelivery.time].filter(Boolean).join(' ')}`,
     payment.method === 'qr'
       ? `Payment: DuitNow QR, ref ${payment.ref}`
-      : 'Payment: cash on delivery',
+      : payment.method === 'online'
+        ? 'Payment: online banking (Billplz), waiting for payment'
+        : 'Payment: cash on delivery',
     'Items:',
     ...lines.map((l) => `${l.name} x ${l.qty} ${l.unit} @ ${currency}${l.price.toFixed(2)}`),
     `Verified total: ${currency}${total.toFixed(2)}`,
@@ -604,6 +618,9 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
         total: existing.total,
         currency: existing.currency || currency,
         message: existing.message,
+        ...(existing.payment && existing.payment.url && existing.payment.status !== 'paid'
+          ? {paymentUrl: existing.payment.url}
+          : {}),
       };
     }
     // Re-read every product inside the idempotency transaction, then reserve stock
@@ -729,6 +746,30 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
   // "Buy again": what this customer orders, for the home page (best effort).
   if (memberUid) await rememberPurchase(memberUid, result.lines);
   await countSales(result.lines);
+  // Online payment: the bill for this order, and where the customer pays it.
+  if (payment.method === 'online' && !result.paymentUrl && result.orderId) {
+    const orderRef = db.doc(`orders/${result.orderId}`);
+    try {
+      const bill = await billplz.createBill(billCfg, {
+        orderId: result.orderId,
+        ref: orderRef_(result.orderId),
+        amount: result.total,
+        name: normalizedCustomer.name,
+        phone: normalizedCustomer.phone,
+        siteUrl: String(billCfg.siteUrl || 'https://www.stfreshmart.my').replace(/\/$/, ''),
+      });
+      await orderRef.update({'payment.billId': bill.id, 'payment.url': bill.url});
+      result.paymentUrl = bill.url;
+    } catch (e) {
+      console.error('[billplz] create bill', result.orderId, e.message);
+      // The order stands; it is paid on delivery instead.
+      await orderRef
+        .update({payment: {method: 'cod', note: 'online payment could not start'}})
+        .catch(() => {});
+      result.paymentError =
+        'Online payment could not open, so your order is set to cash on delivery. You can call us to pay another way.';
+    }
+  }
   return result;
 });
 
@@ -1565,6 +1606,7 @@ const {cleanSignup} = require('./signup.js');
 const {photoForErp} = require('./photo.js');
 const deliveryRules = require('./delivery.js');
 const vouchers = require('./vouchers.js');
+const billplz = require('./billplz.js');
 exports.registerBusiness = onCall(
   {...opt, enforceAppCheck: checkoutAppCheckEnforced},
   async (req) => {
@@ -1690,9 +1732,57 @@ exports.checkVoucher = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced
 });
 
 /** The order number customers see (the same as the ERP's WEB- number). */
+const orderRef_ = (id) => orderRef(id);
 function orderRef(id) {
   return 'WEB-' + String(id).slice(0, 10).toUpperCase();
 }
+
+// Billplz tells us a bill was paid (server to server, signed with the
+// X Signature key). The order is marked paid only when the signature, the
+// bill and the amount all match. Hosting rewrite /api/billplz-callback.
+exports.billplzCallback = onRequest({...opt, invoker: 'public'}, async (req, res) => {
+  if (req.method !== 'POST') {
+    res.status(405).send('Method not allowed');
+    return;
+  }
+  try {
+    const fields = Object.fromEntries(
+      Object.entries(req.body || {}).map(([k, v]) => [k, String(v == null ? '' : v)]),
+    );
+    const snap = await db.doc('private/billplz').get();
+    const cfg = snap.exists ? snap.data() : null;
+    if (!cfg || !billplz.verify(fields, cfg.xSignatureKey)) {
+      res.status(403).send('Bad signature');
+      return;
+    }
+    const q = await db.collection('orders').where('payment.billId', '==', fields.id).limit(1).get();
+    if (q.empty) {
+      res.status(200).send('OK');
+      return;
+    }
+    const doc = q.docs[0];
+    const o = doc.data();
+    const paid = fields.paid === 'true';
+    const amountOk =
+      Number(fields.paid_amount || fields.amount) === Math.round(Number(o.total) * 100);
+    if (paid && amountOk && o.payment && o.payment.status !== 'paid')
+      await doc.ref.update({
+        'payment.status': 'paid',
+        'payment.paidAt': String(fields.paid_at || new Date().toISOString()),
+        'payment.transactionId': String(fields.transaction_id || '').slice(0, 80),
+      });
+    else if (paid && !amountOk)
+      console.error(
+        '[billplz] amount does not match order',
+        doc.id,
+        fields.paid_amount || fields.amount,
+      );
+    res.status(200).send('OK');
+  } catch (e) {
+    console.error('[billplz] callback', e);
+    res.status(500).send('Error');
+  }
+});
 
 // Track an order without logging in: the order number from checkout (or
 // the WhatsApp update) and the phone it was placed with. Only that order's

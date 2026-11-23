@@ -1422,3 +1422,70 @@ describe('vouchers', () => {
     );
   });
 });
+
+describe('online payment (Billplz)', () => {
+  const B = require('../functions/billplz.js');
+  const cfg = {
+    enabled: true,
+    apiKey: 'test-api-key-123',
+    collectionId: 'testcoll',
+    xSignatureKey: 'S-test-signature-key',
+    sandbox: true,
+    siteUrl: 'https://shop.example.test',
+  };
+  const callback = async (fields) => {
+    const body = new URLSearchParams({
+      ...fields,
+      x_signature: B.signature(fields, cfg.xSignatureKey),
+    });
+    const res = await fetch(
+      `http://127.0.0.1:5001/demo-stfreshmart/asia-southeast1/billplzCallback`,
+      {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body},
+    );
+    return res.status;
+  };
+  test('not offered until set up; a bill that cannot open falls back to cash on delivery', async () => {
+    const off = await call('createOrder', orderData({RICE5: 1}, {payment: {method: 'online'}}));
+    assert.match(off.error.message, /Online payment is not available/);
+    await db.doc('private/billplz').set({...cfg, apiKey: 'x'.repeat(12)});
+    // No internet to Billplz from the emulator: the order stays, paid on delivery.
+    const r = await call('createOrder', orderData({RICE5: 1}, {payment: {method: 'online'}}));
+    assert.ok(r.result.orderId);
+    assert.match(r.result.paymentError, /cash on delivery/);
+    const o = (await db.doc(`orders/${r.result.orderId}`).get()).data();
+    assert.equal(o.payment.method, 'cod');
+  });
+  test('a signed callback for the right amount marks the order paid; fakes are ignored', async () => {
+    await db.doc('private/billplz').set(cfg);
+    const ref = await db.collection('orders').add({
+      status: 'Pending',
+      total: 42.5,
+      items: [],
+      payment: {method: 'online', status: 'awaiting', billId: 'BILL123'},
+    });
+    const base = {
+      id: 'BILL123',
+      paid: 'true',
+      paid_amount: '4250',
+      paid_at: '2026-11-24 10:00:00 +0800',
+    };
+    // Wrong signature
+    const forged = new URLSearchParams({...base, x_signature: 'f'.repeat(64)});
+    const bad = await fetch(
+      `http://127.0.0.1:5001/demo-stfreshmart/asia-southeast1/billplzCallback`,
+      {
+        method: 'POST',
+        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+        body: forged,
+      },
+    );
+    assert.equal(bad.status, 403);
+    // Right signature, wrong amount
+    assert.equal(await callback({...base, paid_amount: '100'}), 200);
+    assert.equal((await ref.get()).data().payment.status, 'awaiting');
+    // The real one
+    assert.equal(await callback(base), 200);
+    const p = (await ref.get()).data().payment;
+    assert.deepEqual([p.status, p.paidAt], ['paid', '2026-11-24 10:00:00 +0800']);
+  });
+});

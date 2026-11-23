@@ -440,5 +440,15 @@
     'Enter your WhatsApp number and try again.': 'WhatsApp नम्बर राखेर फेरि प्रयास गर्नुहोस्।',
     'Saving…': 'राख्दै…',
     'Technical data such as your device and browser type, and settings saved on your device (cart, language, saved details). If we switch on Google Analytics or the Meta Pixel, they record visits and purchases with cookies to measure our advertising.': 'उपकरण र ब्राउजरको प्रकार जस्ता प्राविधिक डेटा, र तपाईंको उपकरणमा राखिएका सेटिङ (कार्ट, भाषा, राखिएको विवरण)। Google Analytics वा Meta Pixel खोलेमा विज्ञापन मापन गर्न कुकीमार्फत भ्रमण र खरिद रेकर्ड गर्छन्।',
+    'Online banking (FPX)': 'अनलाइन बैंकिङ (FPX)',
+    'After you place the order you go to Billplz to pay with your bank (FPX), card or e-wallet. We confirm the payment automatically.': 'अर्डरपछि तपाईं Billplz मा बैंक (FPX), कार्ड वा ई-वालेटबाट तिर्नुहुन्छ। हामी स्वतः भुक्तानी पुष्टि गर्छौँ।',
+    'Online payment could not open, so your order is set to cash on delivery. You can call us to pay another way.': 'अनलाइन भुक्तानी खुलेन, त्यसैले अर्डर डेलिभरीमा नगदमा राखियो। अर्को तरिकाले तिर्न हामीलाई फोन गर्नुहोस्।',
+    'Online payment is not available right now. Choose cash on delivery or DuitNow QR.': 'अहिले अनलाइन भुक्तानी उपलब्ध छैन। डेलिभरीमा नगद वा DuitNow QR छान्नुहोस्।',
+    'Payment received': 'भुक्तानी प्राप्त',
+    'Payment not completed': 'भुक्तानी पूरा भएन',
+    'Thank you! Your order is paid and we will prepare it.': 'धन्यवाद! अर्डर तिरियो, हामी तयार गर्छौँ।',
+    'Your order is saved, but the payment did not go through. Call or WhatsApp us to pay another way, or pay on delivery.': 'अर्डर राखियो, तर भुक्तानी भएन। अर्को तरिकाले तिर्न फोन वा WhatsApp गर्नुहोस्, वा डेलिभरीमा तिर्नुहोस्।',
+    'Paid online': 'अनलाइन तिरियो',
+    'Waiting for online payment': 'अनलाइन भुक्तानी पर्खँदै',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

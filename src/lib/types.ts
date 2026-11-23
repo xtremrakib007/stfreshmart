@@ -71,6 +71,8 @@ export interface Settings {
   /** DuitNow QR payment at checkout: the QR image and the bank details shown with it. */
   qrImageUrl?: string;
   /** Google Analytics 4 measurement ID (G-…) and Meta Pixel ID: Admin → Settings → Marketing. */
+  /** Online payment (Billplz) offered at checkout; keys in private/billplz. */
+  onlinePay?: boolean;
   gaId?: string;
   metaPixelId?: string;
   bankName?: string;
@@ -130,7 +132,14 @@ export interface Order {
   method: string;
   delivery?: OrderDelivery;
   /** How the customer pays: cash on delivery, or DuitNow QR with their reference and receipt photo. */
-  payment?: {method: 'cod' | 'qr'; ref?: string; receiptPath?: string; status?: string};
+  payment?: {
+    method: 'cod' | 'qr' | 'online';
+    ref?: string;
+    receiptPath?: string;
+    status?: string;
+    billId?: string;
+    paidAt?: string;
+  };
   /** A voucher used at checkout: total is after it, subtotal the goods. */
   discount?: {code: string; amount: number; label: string};
   subtotal?: number;

@@ -440,5 +440,15 @@
     'Enter your WhatsApp number and try again.': 'Masukkan nombor WhatsApp anda dan cuba lagi.',
     'Saving…': 'Menyimpan…',
     'Technical data such as your device and browser type, and settings saved on your device (cart, language, saved details). If we switch on Google Analytics or the Meta Pixel, they record visits and purchases with cookies to measure our advertising.': 'Data teknikal seperti jenis peranti dan pelayar, dan tetapan yang disimpan pada peranti anda (troli, bahasa, butiran tersimpan). Jika kami menghidupkan Google Analytics atau Meta Pixel, ia merekod lawatan dan pembelian dengan kuki untuk mengukur pengiklanan kami.',
+    'Online banking (FPX)': 'Perbankan dalam talian (FPX)',
+    'After you place the order you go to Billplz to pay with your bank (FPX), card or e-wallet. We confirm the payment automatically.': 'Selepas membuat pesanan, anda akan ke Billplz untuk membayar melalui bank (FPX), kad atau e-dompet. Kami mengesahkan bayaran secara automatik.',
+    'Online payment could not open, so your order is set to cash on delivery. You can call us to pay another way.': 'Pembayaran dalam talian tidak dapat dibuka, jadi pesanan anda ditetapkan kepada tunai semasa terima. Anda boleh menghubungi kami untuk membayar dengan cara lain.',
+    'Online payment is not available right now. Choose cash on delivery or DuitNow QR.': 'Pembayaran dalam talian tidak tersedia sekarang. Pilih tunai semasa terima atau DuitNow QR.',
+    'Payment received': 'Bayaran diterima',
+    'Payment not completed': 'Bayaran tidak selesai',
+    'Thank you! Your order is paid and we will prepare it.': 'Terima kasih! Pesanan anda telah dibayar dan kami akan menyediakannya.',
+    'Your order is saved, but the payment did not go through. Call or WhatsApp us to pay another way, or pay on delivery.': 'Pesanan anda disimpan, tetapi bayaran tidak berjaya. Hubungi atau WhatsApp kami untuk membayar dengan cara lain, atau bayar semasa terima.',
+    'Paid online': 'Dibayar dalam talian',
+    'Waiting for online payment': 'Menunggu bayaran dalam talian',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

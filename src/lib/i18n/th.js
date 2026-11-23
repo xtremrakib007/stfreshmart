@@ -440,5 +440,15 @@
     'Enter your WhatsApp number and try again.': 'ใส่เบอร์ WhatsApp แล้วลองใหม่',
     'Saving…': 'กำลังบันทึก…',
     'Technical data such as your device and browser type, and settings saved on your device (cart, language, saved details). If we switch on Google Analytics or the Meta Pixel, they record visits and purchases with cookies to measure our advertising.': 'ข้อมูลทางเทคนิค เช่น ประเภทอุปกรณ์และเบราว์เซอร์ และการตั้งค่าที่บันทึกในอุปกรณ์ (ตะกร้า ภาษา ข้อมูลที่บันทึก) หากเราเปิด Google Analytics หรือ Meta Pixel จะบันทึกการเข้าชมและการซื้อด้วยคุกกี้เพื่อวัดผลโฆษณา',
+    'Online banking (FPX)': 'ธนาคารออนไลน์ (FPX)',
+    'After you place the order you go to Billplz to pay with your bank (FPX), card or e-wallet. We confirm the payment automatically.': 'หลังสั่งซื้อคุณจะไปที่ Billplz เพื่อจ่ายผ่านธนาคาร (FPX) บัตร หรือ e-wallet เรายืนยันการชำระอัตโนมัติ',
+    'Online payment could not open, so your order is set to cash on delivery. You can call us to pay another way.': 'เปิดการชำระออนไลน์ไม่ได้ คำสั่งซื้อจึงเป็นเก็บเงินปลายทาง โทรหาเราเพื่อจ่ายวิธีอื่น',
+    'Online payment is not available right now. Choose cash on delivery or DuitNow QR.': 'ตอนนี้ชำระออนไลน์ไม่ได้ เลือกเก็บเงินปลายทางหรือ DuitNow QR',
+    'Payment received': 'ได้รับการชำระแล้ว',
+    'Payment not completed': 'การชำระไม่สำเร็จ',
+    'Thank you! Your order is paid and we will prepare it.': 'ขอบคุณ! ชำระเงินแล้ว เราจะเตรียมสินค้าให้',
+    'Your order is saved, but the payment did not go through. Call or WhatsApp us to pay another way, or pay on delivery.': 'บันทึกคำสั่งซื้อแล้ว แต่ชำระไม่สำเร็จ โทรหรือ WhatsApp เพื่อจ่ายวิธีอื่น หรือจ่ายปลายทาง',
+    'Paid online': 'ชำระออนไลน์แล้ว',
+    'Waiting for online payment': 'รอการชำระออนไลน์',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

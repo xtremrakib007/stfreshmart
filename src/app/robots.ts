@@ -6,7 +6,7 @@ export default function robots() {
     rules: {
       userAgent: '*',
       allow: '/',
-      disallow: ['/admin', '/account', '/checkout', '/cart', '/login'],
+      disallow: ['/admin', '/account', '/checkout', '/cart', '/login', '/pay'],
     },
     sitemap: 'https://www.stfreshmart.my/sitemap.xml',
   };

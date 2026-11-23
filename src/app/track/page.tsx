@@ -176,7 +176,11 @@ export default function Track() {
             <p className="text-sm text-ink/60">
               {o.payment.method === 'qr'
                 ? `Paid by DuitNow QR${o.payment.status === 'to check' ? ' (we are checking it)' : ''}`
-                : 'Cash on delivery'}
+                : o.payment.method === 'online'
+                  ? o.payment.status === 'paid'
+                    ? 'Paid online'
+                    : 'Waiting for online payment'
+                  : 'Cash on delivery'}
             </p>
           )}
         </div>
