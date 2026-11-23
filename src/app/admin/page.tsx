@@ -1,6 +1,7 @@
 'use client';
 import {canChat, tabsFor} from '@/lib/staff-roles';
 import {ProductsView} from './products-view';
+import {Vouchers} from './vouchers';
 import {useEffect, useRef, useState} from 'react';
 import {collection, onSnapshot, orderBy, query, limit} from 'firebase/firestore';
 import {db} from '@/lib/firebase';
@@ -80,6 +81,7 @@ export default function Admin() {
     'Orders',
     'Chats',
     'Reviews',
+    'Vouchers',
     'Inventory',
     'Suppliers',
     'Staff',
@@ -137,6 +139,7 @@ export default function Admin() {
       {shown === 'Orders' && <Orders orders={orders} />}
       {shown === 'Chats' && <Chats chats={chats} error={chatsError} />}
       {shown === 'Reviews' && role === 'admin' && <ReviewsAdmin />}
+      {shown === 'Vouchers' && role === 'admin' && <Vouchers />}
       {shown === 'Inventory' && <InventoryHistory />}
       {shown === 'Staff' && role === 'admin' && <Staff />}
       {shown === 'Import' && role === 'admin' && <ImportTab />}

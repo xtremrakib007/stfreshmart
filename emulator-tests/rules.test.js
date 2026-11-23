@@ -797,3 +797,19 @@ describe('my usual lists', () => {
     );
   });
 });
+
+describe('vouchers', () => {
+  test('only admins read and change voucher codes; nobody writes their uses', async () => {
+    await assertSucceeds(
+      setDoc(doc(as('admin'), 'vouchers/SAVE10'), {type: 'percent', value: 10, active: true}),
+    );
+    await assertSucceeds(getDoc(doc(as('admin'), 'vouchers/SAVE10')));
+    for (const db of [guest(), customer(), as('staff')]) {
+      await assertFails(getDoc(doc(db, 'vouchers/SAVE10')));
+      await assertFails(
+        setDoc(doc(db, 'vouchers/FREE'), {type: 'amount', value: 999, active: true}),
+      );
+    }
+    await assertFails(setDoc(doc(as('admin'), 'voucherUses/x'), {code: 'X'}));
+  });
+});

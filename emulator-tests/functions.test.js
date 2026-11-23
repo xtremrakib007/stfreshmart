@@ -1366,3 +1366,59 @@ describe('trackOrder', () => {
     assert.equal(errorStatus(await call('trackOrder', {ref: 'x', phone: '1'})), 'INVALID_ARGUMENT');
   });
 });
+
+describe('vouchers', () => {
+  const voucher = (code, extra = {}) =>
+    db.doc(`vouchers/${code}`).set({type: 'percent', value: 10, active: true, uses: 0, ...extra});
+  test('a voucher takes its discount off and is counted; checkVoucher shows the same', async () => {
+    await voucher('SAVE10', {minSpend: 30, maxDiscount: 3, oncePerCustomer: true});
+    const data = orderData({RICE5: 2}, {voucher: 'save10'});
+    const chk = await call('checkVoucher', {
+      code: 'save10',
+      subtotal: 40,
+      phone: data.customer.phone,
+    });
+    assert.deepEqual([chk.result.code, chk.result.amount], ['SAVE10', 3]);
+    const r = await call('createOrder', data);
+    assert.equal(r.result.total, 37);
+    const o = (await db.doc(`orders/${r.result.orderId}`).get()).data();
+    assert.deepEqual(
+      [o.subtotal, o.total, o.discount.code, o.discount.amount],
+      [40, 37, 'SAVE10', 3],
+    );
+    assert.equal((await db.doc('vouchers/SAVE10').get()).data().uses, 1);
+    // Once per customer (the same phone), and the minimum spend.
+    const again = await call('createOrder', {
+      ...orderData({RICE5: 2}, {voucher: 'SAVE10'}),
+      customer: data.customer,
+    });
+    assert.match(again.error.message, /already used/);
+    const small = await call('createOrder', orderData({OIL1: 1}, {voucher: 'SAVE10'}));
+    assert.match(small.error.message, /Spend at least/);
+  });
+  test('first order only, use limit, switched off and unknown codes', async () => {
+    await voucher('NEW5', {type: 'amount', value: 5, firstOrderOnly: true, oncePerCustomer: false});
+    const first = orderData({RICE5: 1}, {voucher: 'NEW5'});
+    assert.equal((await call('createOrder', first)).result.total, 15);
+    const second = await call('createOrder', {
+      ...orderData({RICE5: 1}, {voucher: 'NEW5'}),
+      customer: first.customer,
+    });
+    assert.match(second.error.message, /first order only/);
+    await voucher('ONE', {maxUses: 1, oncePerCustomer: false});
+    assert.ok((await call('createOrder', orderData({RICE5: 1}, {voucher: 'ONE'}))).result);
+    assert.match(
+      (await call('createOrder', orderData({RICE5: 1}, {voucher: 'ONE'}))).error.message,
+      /fully used/,
+    );
+    await voucher('OFF', {active: false});
+    assert.match(
+      (await call('createOrder', orderData({RICE5: 1}, {voucher: 'OFF'}))).error.message,
+      /not valid/,
+    );
+    assert.match(
+      (await call('checkVoucher', {code: 'NOPE', subtotal: 50, phone: '0123456789'})).error.message,
+      /not valid/,
+    );
+  });
+});

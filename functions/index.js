@@ -369,10 +369,15 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
     )
       payment.receiptPath = pay.receiptPath;
   }
+  // A voucher code (Admin → Vouchers), checked and applied in the transaction.
+  const voucherCode = vouchers.cleanCode(data.voucher);
+  if (data.voucher && !voucherCode)
+    throw new HttpsError('invalid-argument', 'This voucher code is not valid.');
   const fingerprint = crypto
     .createHash('sha256')
     .update(
       JSON.stringify({
+        ...(voucherCode ? {voucher: voucherCode} : {}),
         customer: normalizedCustomer,
         method,
         delivery: cleanDelivery,
@@ -564,6 +569,13 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
   // A stable request ID makes client retries safe. Scope keys to the authenticated user
   // (or the guest namespace) and bind each key to the validated request payload.
   const ref = db.collection('orders').doc();
+  const voucherWho =
+    memberUid ||
+    'p' +
+      String(normalizedCustomer.phone || '')
+        .replace(/\D/g, '')
+        .slice(-7);
+  const firstOrder = voucherCode ? await isFirstOrder(memberUid, normalizedCustomer.phone) : true;
   // The order number the customer sees (WEB-…) and their phone's last
   // digits, so they can track it without logging in (trackOrder).
   order.ref = orderRef(ref.id);
@@ -657,6 +669,37 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
         qty: pieces,
       });
     }
+    // The voucher: read before any write, then counted with the order.
+    let voucherWrite = null;
+    if (voucherCode) {
+      const vRef = db.doc(`vouchers/${voucherCode}`);
+      const useRef = db.doc(`voucherUses/${voucherCode}_${voucherWho}`);
+      const [vSnap, useSnap] = await Promise.all([tx.get(vRef), tx.get(useRef)]);
+      const d = vouchers.voucherDiscount(vSnap.exists ? vSnap.data() : null, {
+        subtotal: total,
+        now: Date.now(),
+        firstOrder,
+        usedBefore: useSnap.exists,
+        currency,
+      });
+      if (d.error) throw new HttpsError('failed-precondition', d.error);
+      order.subtotal = total;
+      order.discount = {code: voucherCode, amount: d.amount, label: d.label};
+      order.total = Math.round((total - d.amount) * 100) / 100;
+      order.message += `\nVoucher ${voucherCode} (${d.label}): -${currency}${d.amount.toFixed(2)}\nTotal to pay: ${currency}${order.total.toFixed(2)}`;
+      voucherWrite = {vRef, useRef};
+    }
+    if (voucherWrite) {
+      tx.update(voucherWrite.vRef, {
+        uses: FieldValue.increment(1),
+        lastUsedAt: FieldValue.serverTimestamp(),
+      });
+      tx.set(voucherWrite.useRef, {
+        code: voucherCode,
+        orderId: ref.id,
+        at: FieldValue.serverTimestamp(),
+      });
+    }
     for (const reservation of reservations) {
       tx.update(reservation.ref, {stock: reservation.to});
       tx.set(db.collection('inventoryHistory').doc(), {
@@ -673,7 +716,14 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
     }
     tx.create(ref, order);
     tx.create(requestRef, {fingerprint, orderId: ref.id, createdAt: FieldValue.serverTimestamp()});
-    return {orderId: ref.id, lines, total, currency, message};
+    return {
+      orderId: ref.id,
+      lines,
+      total: order.total,
+      currency,
+      message: order.message,
+      ...(order.discount ? {discount: order.discount, subtotal: order.subtotal} : {}),
+    };
   });
   await pingErp();
   // "Buy again": what this customer orders, for the home page (best effort).
@@ -1514,6 +1564,7 @@ const SIGNUPS_PER_DAY = 100;
 const {cleanSignup} = require('./signup.js');
 const {photoForErp} = require('./photo.js');
 const deliveryRules = require('./delivery.js');
+const vouchers = require('./vouchers.js');
 exports.registerBusiness = onCall(
   {...opt, enforceAppCheck: checkoutAppCheckEnforced},
   async (req) => {
@@ -1584,6 +1635,59 @@ exports.registerBusiness = onCall(
     return {ok: true, phone: signup.phone};
   },
 );
+
+/** True when this customer (account, else phone) has no earlier order. */
+async function isFirstOrder(uid, phone) {
+  const tail = String(phone || '')
+    .replace(/\D/g, '')
+    .slice(-7);
+  const checks = [
+    uid ? db.collection('orders').where('customerUid', '==', uid).limit(1).get() : null,
+    tail.length === 7
+      ? db.collection('orders').where('phoneTail', '==', tail).limit(1).get()
+      : null,
+  ].filter(Boolean);
+  const res = await Promise.all(checks);
+  return res.every((q) => q.empty);
+}
+
+// Checkout's "Apply" for a voucher code: the discount on this cart's value,
+// or why it does not apply. createOrder checks it again when ordering.
+exports.checkVoucher = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}, async (req) => {
+  const d = req.data || {};
+  const code = vouchers.cleanCode(d.code);
+  if (!code) throw new HttpsError('invalid-argument', 'This voucher code is not valid.');
+  const subtotal = Number(d.subtotal);
+  if (!Number.isFinite(subtotal) || subtotal < 0 || subtotal > 10000000)
+    throw new HttpsError('invalid-argument', 'Invalid order value.');
+  let uid = null;
+  if (req.auth) {
+    const u = await db.doc(`users/${req.auth.uid}`).get();
+    if (u.exists && u.data().role === 'customer' && u.data().active === true) uid = req.auth.uid;
+  }
+  const who =
+    uid ||
+    'p' +
+      String(d.phone || '')
+        .replace(/\D/g, '')
+        .slice(-7);
+  const [v, used, settings, first] = await Promise.all([
+    db.doc(`vouchers/${code}`).get(),
+    db.doc(`voucherUses/${code}_${who}`).get(),
+    db.doc('settings/main').get(),
+    isFirstOrder(uid, d.phone),
+  ]);
+  const currency = (settings.exists && settings.data().currency) || LOC.symbol;
+  const r = vouchers.voucherDiscount(v.exists ? v.data() : null, {
+    subtotal,
+    now: Date.now(),
+    firstOrder: first,
+    usedBefore: used.exists,
+    currency,
+  });
+  if (r.error) throw new HttpsError('failed-precondition', r.error);
+  return {code, amount: r.amount, label: r.label};
+});
 
 /** The order number customers see (the same as the ERP's WEB- number). */
 function orderRef(id) {

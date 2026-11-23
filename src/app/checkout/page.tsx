@@ -6,7 +6,7 @@ import {ref as storageRef, uploadBytes} from 'firebase/storage';
 import Link from 'next/link';
 import {useStore} from '@/lib/store';
 import {CTN} from '@/lib/pricing';
-import {reportError} from '@/lib/errors';
+import {errorMessage, reportError} from '@/lib/errors';
 import {checkOrder, deliveryDates} from '@/lib/delivery';
 import {DeliveryNote, niceDate, useDelivery} from '../delivery-note';
 import {TermsCheck} from '../terms-check';
@@ -36,6 +36,16 @@ export default function Checkout() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [agree, setAgree] = useState(false);
+  // Voucher code: checked with checkVoucher, applied again by createOrder.
+  const [vCode, setVCode] = useState('');
+  const [voucher, setVoucher] = useState<null | {
+    code: string;
+    amount: number;
+    label: string;
+    forTotal: number;
+  }>(null);
+  const [vMsg, setVMsg] = useState('');
+  const [vBusy, setVBusy] = useState(false);
   const [hasSaved, setHasSaved] = useState(false);
   const [remember, setRemember] = useState(true);
   // Placed order, shown on the confirmation screen (no WhatsApp step: the
@@ -45,6 +55,7 @@ export default function Checkout() {
     /** One per product: its cartons and pieces together, as the server priced them. */
     lines: {name: string; qtyText: string; amount: number}[];
     total: number;
+    discount?: {code: string; amount: number; label: string} | null;
     currency: string;
     method: string;
     when: string;
@@ -84,6 +95,25 @@ export default function Checkout() {
     price: l.price,
   }));
   const total = lines.reduce((sum, line) => sum + line.qty * line.price, 0);
+  // A voucher counts only for the cart value it was checked on.
+  const applied = voucher && Math.abs(voucher.forTotal - total) < 0.005 ? voucher : null;
+  const toPay = Math.max(0, total - (applied?.amount || 0));
+  async function applyVoucher() {
+    setVMsg('');
+    setVBusy(true);
+    try {
+      const r = await httpsCallable<unknown, {code: string; amount: number; label: string}>(
+        fns,
+        'checkVoucher',
+      )({code: vCode, subtotal: total, phone: f.phone || ''});
+      setVoucher({...r.data, forTotal: total});
+    } catch (e) {
+      setVoucher(null);
+      setVMsg(errorMessage(e, 'Could not check the voucher. Try again.'));
+    } finally {
+      setVBusy(false);
+    }
+  }
   const dl = useDelivery();
   // Payment: cash on delivery, or DuitNow QR with the reference and an optional receipt photo.
   const [pay, setPay] = useState<'cod' | 'qr'>('cod');
@@ -169,6 +199,7 @@ export default function Checkout() {
       method: M[m],
       delivery: f,
       acceptTerms: true,
+      ...(applied ? {voucher: applied.code} : {}),
       payment:
         pay === 'qr'
           ? {method: 'qr', ref: payRef.trim(), ...(receiptPath ? {receiptPath} : {})}
@@ -217,6 +248,7 @@ export default function Checkout() {
         lines: {sku: string; name: string; unit: string; qty: number; price: number}[];
         total: number;
         currency: string;
+        discount?: {code: string; amount: number; label: string};
       };
       // The server prices cartons and pieces as separate lines; show one per product.
       const bySku = new Map<string, {name: string; parts: string[]; amount: number}>();
@@ -254,6 +286,7 @@ export default function Checkout() {
         ref,
         lines: verifiedLines,
         total: verified.total,
+        discount: verified.discount || null,
         currency: verified.currency || settings.currency,
         method: M[m],
         when,
@@ -325,6 +358,15 @@ export default function Checkout() {
               </li>
             ))}
           </ul>
+          {done.discount && (
+            <p className="mt-3 flex justify-between border-t border-line pt-3 text-green-700">
+              <span>{`Voucher ${done.discount.code} (${done.discount.label})`}</span>
+              <span>
+                −{done.currency}
+                {done.discount.amount.toFixed(2)}
+              </span>
+            </p>
+          )}
           <p className="mt-3 flex justify-between border-t border-line pt-3 text-base font-bold">
             <span>Total</span>
             <span>
@@ -524,9 +566,35 @@ export default function Checkout() {
           </div>
         )}
       </div>
+      <div className="space-y-2 rounded-xl border border-line bg-white p-3">
+        <div className="flex gap-2">
+          <input
+            className="inp flex-1 font-mono uppercase"
+            placeholder="Voucher code"
+            value={vCode}
+            onChange={(e) => setVCode(e.target.value)}
+          />
+          <button className="btn-alt" disabled={vBusy || !vCode.trim()} onClick={applyVoucher}>
+            {vBusy ? 'Checking…' : 'Apply'}
+          </button>
+        </div>
+        {vMsg && <p className="text-sm text-red-700">{vMsg}</p>}
+        {voucher && !applied && (
+          <p className="text-sm text-amber-800">Your cart changed: press Apply again.</p>
+        )}
+        {applied && (
+          <p className="flex justify-between text-sm text-green-700">
+            <span>{`Voucher ${applied.code} (${applied.label})`}</span>
+            <span>
+              −{settings.currency}
+              {applied.amount.toFixed(2)}
+            </span>
+          </p>
+        )}
+      </div>
       <p className="text-lg font-bold">
         Estimated total {settings.currency}
-        {total.toFixed(2)}
+        {toPay.toFixed(2)}
       </p>
       <TermsCheck checked={agree} onChange={setAgree} />
       <button className="btn w-full" disabled={busy || !agree} onClick={submit}>

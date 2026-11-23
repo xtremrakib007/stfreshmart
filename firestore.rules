@@ -220,6 +220,15 @@ service cloud.firestore {
       allow read: if isAdmin() || (request.auth != null && request.auth.uid == uid);
       allow write: if false;
     }
+    // Voucher codes (Admin → Vouchers): admins only; checkout checks them
+    // through the server (checkVoucher, createOrder), which also counts uses.
+    match /vouchers/{code} {
+      allow read, write: if isAdmin();
+    }
+    match /voucherUses/{id} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
     // "My usual lists": a signed-in customer's own saved shopping lists
     // (src/lib/saved-lists.ts). Only they read and write them.
     match /savedLists/{uid} {
