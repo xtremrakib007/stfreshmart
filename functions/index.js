@@ -577,7 +577,11 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
     message,
     stockReserved: true,
     stockDeducted: false,
-    reservationExpiresAt: Timestamp.fromMillis(Date.now() + 60 * 60 * 1000),
+    // Stock is held 1 hour for the ERP to take the order; 3 hours when paying
+    // online, as the ERP waits up to 2 hours for the payment.
+    reservationExpiresAt: Timestamp.fromMillis(
+      Date.now() + (payment.method === 'online' ? 3 : 1) * 60 * 60 * 1000,
+    ),
     createdAt: FieldValue.serverTimestamp(),
   };
   // A stable request ID makes client retries safe. Scope keys to the authenticated user
