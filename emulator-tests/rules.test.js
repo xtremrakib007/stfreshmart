@@ -832,3 +832,39 @@ describe('notify me when back in stock', () => {
     await assertSucceeds(getDocs(collection(as('admin'), 'stockAlerts')));
   });
 });
+
+describe('chat: the latest message is stamped on the chat', () => {
+  const ID = 'k3j9x8w7v6u5t4s3r2q1p0cc';
+  test('the customer stamps their message; nothing else; staff stamp replies', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), `chats/${ID}`), {
+        name: 'Ali',
+        phone: '0123',
+        uid: '',
+        status: 'closed',
+        createdAt: new Date(),
+      });
+    });
+    const stamp = (extra = {}) => ({
+      lastAt: serverTimestamp(),
+      lastText: 'Hello?',
+      lastFrom: 'customer',
+      staffUnread: true,
+      status: 'open',
+      ...extra,
+    });
+    await assertSucceeds(updateDoc(doc(guest(), `chats/${ID}`), stamp()));
+    await assertFails(updateDoc(doc(guest(), `chats/${ID}`), stamp({lastFrom: 'staff'})));
+    await assertFails(updateDoc(doc(guest(), `chats/${ID}`), stamp({staffUnread: false})));
+    await assertFails(updateDoc(doc(guest(), `chats/${ID}`), {...stamp(), name: 'Someone else'}));
+    await assertSucceeds(
+      updateDoc(doc(as('staff'), `chats/${ID}`), {
+        lastAt: serverTimestamp(),
+        lastText: 'Yes',
+        lastFrom: 'staff',
+        customerUnread: true,
+        staffUnread: false,
+      }),
+    );
+  });
+});

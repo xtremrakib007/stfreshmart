@@ -167,12 +167,24 @@ service cloud.firestore {
         && request.resource.data.status == 'open'
         && request.resource.data.createdAt == request.time;
       // Staff: mark read or closed. Customer: mark their replies read.
+      // The customer also stamps their latest message (lastAt …), so staff
+      // and the ERP see the chat as new even before chatMessageCreated runs.
       allow update: if (canChat()
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['staffUnread', 'status'])
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['staffUnread', 'status', 'lastAt', 'lastText', 'lastFrom', 'customerUnread'])
           && request.resource.data.status in ['open', 'closed'])
         || (chatOpen(resource.data)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['customerUnread'])
-          && request.resource.data.customerUnread == false);
+          && request.resource.data.customerUnread == false)
+        || (chatOpen(resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['lastAt', 'lastText', 'lastFrom', 'staffUnread', 'status'])
+          && request.resource.data.lastAt == request.time
+          && request.resource.data.lastFrom == 'customer'
+          && request.resource.data.staffUnread == true
+          && request.resource.data.lastText is string
+          && request.resource.data.lastText.size() <= 140
+          && request.resource.data.status == 'open');
       allow delete: if isAdmin();
       match /messages/{msgId} {
         function chat() {
