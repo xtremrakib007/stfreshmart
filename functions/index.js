@@ -444,6 +444,8 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
   // the wholesale price when lower still. See pricing.js.
   let memberUid = null;
   let tier = 'visitor';
+  // The customer's ERP outlet: its own price list (customerPrices) when it has one.
+  let outletId = '';
   if (req.auth) {
     const userSnap = await db.doc(`users/${req.auth.uid}`).get();
     const u = userSnap.exists ? userSnap.data() : null;
@@ -464,6 +466,7 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
       // approve it (the ERP then links the account to its new outlet).
       tier =
         u.signupPending === true ? 'visitor' : u.priceTier === 'wholesale' ? 'wholesale' : 'member';
+      if (tier !== 'visitor') outletId = String(u.erpOutletId || '');
     }
   }
   const lines = [];
@@ -489,7 +492,7 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
     const stock = Number(p.stock);
     if (!Number.isFinite(stock) || stock < combinedPieces)
       throw new HttpsError('failed-precondition', `Insufficient stock for ${p.name || sku}.`);
-    const lists = await priceLists((ref) => ref.get(), sku, tier);
+    const lists = await priceLists((ref) => ref.get(), sku, tier, outletId);
     const unitPrice = pricing.unitPrice({product: p, unit, qty, tier, ...lists});
     if (!Number.isFinite(unitPrice) || unitPrice < 0)
       throw new HttpsError('failed-precondition', `Price is not configured for ${p.name || sku}.`);
@@ -638,7 +641,7 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
     // causes Firestore to retry this transaction, then the price check below rejects stale quotes.
     const listsBySku = new Map(
       await Promise.all(
-        skus.map(async (sku) => [sku, await priceLists((r) => tx.get(r), sku, tier)]),
+        skus.map(async (sku) => [sku, await priceLists((r) => tx.get(r), sku, tier, outletId)]),
       ),
     );
     const productBySku = new Map(skus.map((sku, i) => [sku, reservationSnaps[i]]));
@@ -833,14 +836,29 @@ async function rememberPurchase(uid, lines) {
 
 // The price lists a customer type may use for a SKU (see pricing.js).
 // `get` is ref.get() outside a transaction and tx.get(ref) inside one.
-async function priceLists(get, sku, tier) {
-  const [staff, member, wholesale] = await Promise.all([
+// `outletId`: the customer's ERP outlet, whose own price list the ERP
+// writes to customerPrices/{outlet}__{sku}.
+async function priceLists(get, sku, tier, outletId = '') {
+  const listed = outletId && (tier === 'member' || tier === 'wholesale');
+  const [staff, member, wholesale, customer] = await Promise.all([
     tier === 'staff' ? get(db.doc(`staffPrices/${sku}`)) : null,
     tier === 'member' || tier === 'wholesale' ? get(db.doc(`memberPrices/${sku}`)) : null,
     tier === 'wholesale' ? get(db.doc(`wholesalePrices/${sku}`)) : null,
+    listed ? get(db.doc(`customerPrices/${customerPriceId(outletId, sku)}`)) : null,
   ]);
   const data = (snap) => (snap && snap.exists ? snap.data() : null);
-  return {staff: data(staff), member: data(member), wholesale: data(wholesale)};
+  const c = data(customer);
+  return {
+    staff: data(staff),
+    member: data(member),
+    wholesale: data(wholesale),
+    // Only the doc made for this outlet counts.
+    customer: c && String(c.outletId) === String(outletId) ? c : null,
+  };
+}
+/** customerPrices doc id, the same as the ERP writes it. */
+function customerPriceId(outletId, sku) {
+  return `${String(outletId).replace(/[^A-Za-z0-9_-]/g, '_')}__${sku}`.slice(0, 1400);
 }
 
 /** Pieces an order line took from stock (carton lines record them). */

@@ -257,8 +257,12 @@ test('checkout prices come from the shared rule, re-checked inside the transacti
   assert.match(source, /tier==='wholesale'\?get\(db\.doc\(`wholesalePrices\/\$\{sku\}`\)\):null/);
   assert.match(
     source,
-    /await priceLists\(\(r\)=>tx\.get\(r\),sku,tier\)|await priceLists\(r=>tx\.get\(r\),sku,tier\)/,
+    /await priceLists\(\(r\)=>tx\.get\(r\),sku,tier,outletId\)|await priceLists\(r=>tx\.get\(r\),sku,tier,outletId\)/,
   );
+  // The customer's own ERP price list: only for logged-in customers, from
+  // the outlet on their (server-written) account, and only the doc for it.
+  assert.match(source, /if\(tier!=='visitor'\)outletId=String\(u\.erpOutletId\|\|''\)/);
+  assert.match(source, /customer:c&&String\(c\.outletId\)===String\(outletId\)\?c:null/);
   assert.match(source, /currentPrice!==line\.price/);
   assert.doesNotMatch(source, /priceSlabs/, 'no second copy of the slab rule');
 });

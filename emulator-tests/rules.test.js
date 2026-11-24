@@ -242,6 +242,34 @@ describe('users', () => {
   });
 });
 
+describe('customer prices (ERP price lists)', () => {
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const d = ctx.firestore();
+      await setDoc(doc(d, 'users/listCust'), {role: 'customer', active: true, erpOutletId: 'o1'});
+      await setDoc(doc(d, 'users/otherCust'), {role: 'customer', active: true, erpOutletId: 'o2'});
+      await setDoc(doc(d, 'users/pendingCust'), {role: 'customer', active: true, erpOutletId: 'o1', signupPending: true});
+      await setDoc(doc(d, 'users/noOutlet'), {role: 'customer', active: true});
+      await setDoc(doc(d, 'customerPrices/o1__ACTIVE1'), {outletId: 'o1', sku: 'ACTIVE1', price: 7, ctnPrice: 80, listName: 'Gold'});
+    });
+  });
+  test("only that customer's account and staff read them", async () => {
+    await assertSucceeds(getDoc(doc(as('listCust'), 'customerPrices/o1__ACTIVE1')));
+    await assertSucceeds(getDocs(query(collection(as('listCust'), 'customerPrices'), where('outletId', '==', 'o1'))));
+    await assertSucceeds(getDoc(doc(as('staff'), 'customerPrices/o1__ACTIVE1')));
+    await assertFails(getDoc(doc(as('otherCust'), 'customerPrices/o1__ACTIVE1')));
+    await assertFails(getDocs(query(collection(as('otherCust'), 'customerPrices'), where('outletId', '==', 'o1'))));
+    await assertFails(getDocs(collection(as('listCust'), 'customerPrices')), 'not the whole collection');
+    await assertFails(getDoc(doc(as('pendingCust'), 'customerPrices/o1__ACTIVE1')));
+    await assertFails(getDoc(doc(as('noOutlet'), 'customerPrices/o1__ACTIVE1')));
+    await assertFails(getDoc(doc(guest(), 'customerPrices/o1__ACTIVE1')));
+  });
+  test('nobody writes them from a browser', async () => {
+    await assertFails(setDoc(doc(as('listCust'), 'customerPrices/o1__ACTIVE1'), {outletId: 'o1', sku: 'ACTIVE1', price: 1}));
+    await assertFails(setDoc(doc(as('admin'), 'customerPrices/o1__ACTIVE1'), {outletId: 'o1', sku: 'ACTIVE1', price: 1}));
+  });
+});
+
 describe('wholesale prices', () => {
   beforeEach(async () => {
     await env.withSecurityRulesDisabled(async (ctx) => {
