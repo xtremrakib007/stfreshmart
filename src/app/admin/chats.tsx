@@ -16,6 +16,7 @@ import {
 import {db} from '@/lib/firebase';
 import {useStore} from '@/lib/store';
 import {reportError} from '@/lib/errors';
+import {pingErp} from '@/lib/erp-ping';
 import type {TimestampLike} from '@/lib/types';
 
 export type Chat = {
@@ -114,6 +115,14 @@ export function Chats({chats, error}: {chats: Chat[]; error: string}) {
         by: (user?.displayName || user?.email || 'Staff').slice(0, 80),
         at: serverTimestamp(),
       });
+      await updateDoc(doc(db, 'chats', openId), {
+        lastAt: serverTimestamp(),
+        lastText: text.slice(0, 140),
+        lastFrom: 'staff',
+        customerUnread: true,
+        staffUnread: false,
+      }).catch((e) => reportError('admin:chat:last', e));
+      pingErp();
       setDraft('');
     } catch (e) {
       reportError('admin:chat:reply', e);

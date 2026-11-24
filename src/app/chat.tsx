@@ -17,6 +17,7 @@ import {
 import {db} from '@/lib/firebase';
 import {useStore} from '@/lib/store';
 import {reportError} from '@/lib/errors';
+import {pingErp} from '@/lib/erp-ping';
 import {LOC} from '@/lib/country';
 import type {TimestampLike} from '@/lib/types';
 
@@ -138,6 +139,16 @@ export function ChatButton() {
         text: text.slice(0, 1000),
         at: serverTimestamp(),
       });
+      // The chat's latest message, so staff (shop admin and the ERP) see it
+      // as new, then a ping so the ERP fetches it now.
+      await updateDoc(doc(db, 'chats', id), {
+        lastAt: serverTimestamp(),
+        lastText: text.slice(0, 140),
+        lastFrom: 'customer',
+        staffUnread: true,
+        status: 'open',
+      }).catch((e) => reportError('chat:last', e));
+      pingErp();
       setDraft('');
       setFailedText('');
     } catch (e) {
