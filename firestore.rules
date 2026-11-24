@@ -106,6 +106,16 @@ service cloud.firestore {
           || me().role in ['staff', 'admin']);
       allow write: if isAdmin() && validPriceList();
     }
+    // A customer's own price list from the ERP (customerPrices/{outlet}__{sku}):
+    // only that customer's account (its ERP outlet) and staff read it; only
+    // the ERP's server writes it.
+    match /customerPrices/{id} {
+      allow read: if signed()
+        && ((me().role == 'customer' && me().get('signupPending', false) != true
+            && me().get('erpOutletId', '') != '' && resource.data.outletId == me().get('erpOutletId', ''))
+          || me().role in ['staff', 'admin']);
+      allow write: if false;
+    }
     match /staffPrices/{id} {
       allow read: if isStaff() || isCatalogue();
       allow write: if isAdmin();

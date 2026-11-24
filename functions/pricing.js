@@ -16,6 +16,9 @@
 //   member     memberPrices/{sku}:    {price, ctnPrice?, slabs?}
 //   wholesale  wholesalePrices/{sku}: {price, ctnPrice?, slabs?}
 //   staff      staffPrices/{sku}:     {price, ctnPrice?}
+//   customer   customerPrices/{outlet}__{sku}: {price, ctnPrice} the
+//              customer's own price list in the ERP (logged-in member and
+//              wholesale customers; the lowest price wins)
 //
 // A line is bought by the piece ('PCS', the product's own unit) or by the
 // carton ('CTN'). Within a list, the highest slab for that unit that the
@@ -98,6 +101,7 @@ function listPrice(list, unit, qty) {
  * @param {object|null} [a.member] memberPrices doc
  * @param {object|null} [a.wholesale] wholesalePrices doc
  * @param {object|null} [a.staff] staffPrices doc
+ * @param {object|null} [a.customer] customerPrices doc (the customer's ERP price list)
  * @return {number} NaN when it cannot be sold this way (e.g. no cartons)
  */
 function unitPrice({
@@ -108,6 +112,7 @@ function unitPrice({
   member = null,
   wholesale = null,
   staff = null,
+  customer = null,
 }) {
   if (!product) return NaN;
   if (unit === CTN && !sellsCartons(product)) return NaN;
@@ -119,7 +124,12 @@ function unitPrice({
       : r2(num(staff.price) * cartonSize(product));
   }
   let price = visitorPrice(product, unit, qty);
-  const lists = tier === 'wholesale' ? [member, wholesale] : tier === 'member' ? [member] : [];
+  const lists =
+    tier === 'wholesale'
+      ? [member, wholesale, customer]
+      : tier === 'member'
+        ? [member, customer]
+        : [];
   for (const list of lists) {
     const lp = listPrice(list, unit, qty);
     if (positive(lp) && !(lp >= price)) price = lp;

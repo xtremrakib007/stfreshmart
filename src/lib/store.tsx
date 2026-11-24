@@ -104,7 +104,13 @@ interface Ctx {
   problems: string[];
 }
 type ProblemKey =
-  'account' | 'sso' | 'products' | 'staffPrices' | 'memberPrices' | 'wholesalePrices';
+  | 'account'
+  | 'sso'
+  | 'products'
+  | 'staffPrices'
+  | 'memberPrices'
+  | 'wholesalePrices'
+  | 'customerPrices';
 // Only the STSB customer portal may be shown (the link is written by the ERP link).
 const PORTAL_RE =
   /^https:\/\/(sales\.stfreshmart\.my|stfm-sales\.web\.app)\/customer\?t=[a-f0-9]{32}$/;
@@ -135,6 +141,11 @@ export function Providers({children}: {children: ReactNode}) {
     uid: string;
     lists: ListMap<PriceList>;
   } | null>(null);
+  // The customer's own ERP price list (customerPrices for their outlet), by SKU.
+  const [outletId, setOutletId] = useState('');
+  const [customerData, setCustomerData] = useState<{uid: string; lists: ListMap<PriceList>} | null>(
+    null,
+  );
   const [problemMap, setProblemMap] = useState<Partial<Record<ProblemKey, string>>>({});
   const fail = (key: ProblemKey, message: string, error: unknown) => {
     reportError(`store:${key}`, error);
@@ -176,6 +187,7 @@ export function Providers({children}: {children: ReactNode}) {
         setStaffRole('');
         setMember(false);
         setWholesale(false);
+        setOutletId('');
         setMustChange(false);
         setPendingApproval(false);
         setPortalUrl('');
@@ -203,6 +215,7 @@ export function Providers({children}: {children: ReactNode}) {
             setPendingApproval(d.role === 'customer' && d.signupPending === true);
             setMember(approved);
             setWholesale(approved && d.priceTier === 'wholesale');
+            setOutletId(approved ? String(d.erpOutletId || '') : '');
             setMustChange(d.role === 'customer' && d.mustChangePassword === true);
             setPortalUrl(
               d.role === 'customer' &&
@@ -233,6 +246,27 @@ export function Providers({children}: {children: ReactNode}) {
         ),
     );
   }, [member, uid]);
+  useEffect(() => {
+    if (!member || !uid || !outletId) return;
+    return onSnapshot(
+      query(collection(db, 'customerPrices'), where('outletId', '==', outletId)),
+      (s) => {
+        recover('customerPrices');
+        const m: ListMap<PriceList> = {};
+        for (const d of s.docs) {
+          const x = d.data() as PriceList & {sku?: string};
+          if (x.sku) m[x.sku] = {price: x.price, ctnPrice: x.ctnPrice};
+        }
+        setCustomerData({uid, lists: m});
+      },
+      (e) =>
+        fail(
+          'customerPrices',
+          'Could not load your own prices. The checkout total will still be correct.',
+          e,
+        ),
+    );
+  }, [member, uid, outletId]);
   useEffect(() => {
     if (!wholesale || !uid) return;
     return onSnapshot(
@@ -314,6 +348,8 @@ export function Providers({children}: {children: ReactNode}) {
     member && memberData?.uid === uid ? memberData.lists : NO_LISTS;
   const wholesaleLists: ListMap<PriceList> =
     wholesale && wholesaleData?.uid === uid ? wholesaleData.lists : NO_LISTS;
+  const customerLists: ListMap<PriceList> =
+    member && outletId && customerData?.uid === uid ? customerData.lists : NO_LISTS;
   // Price problems only matter while the account still uses those prices.
   const problems = useMemo(
     () =>
@@ -321,7 +357,7 @@ export function Providers({children}: {children: ReactNode}) {
         .filter(([k]) =>
           k === 'staffPrices'
             ? role !== 'customer'
-            : k === 'memberPrices'
+            : k === 'memberPrices' || k === 'customerPrices'
               ? member
               : k === 'wholesalePrices'
                 ? wholesale
@@ -338,6 +374,7 @@ export function Providers({children}: {children: ReactNode}) {
       member: memberLists[p.id] || null,
       wholesale: wholesaleLists[p.id] || null,
       staff: staffLists[p.id] || null,
+      customer: customerLists[p.id] || null,
     });
     const qtyOf = (id: string, unit: Unit = PCS) => cart[cartKey(id, unit)] || 0;
     const price = (p: Product, q?: number, unit: Unit = PCS) =>
@@ -450,6 +487,7 @@ export function Providers({children}: {children: ReactNode}) {
     staffLists,
     memberLists,
     wholesaleLists,
+    customerLists,
     problems,
   ]);
   return <C.Provider value={v}>{children}</C.Provider>;

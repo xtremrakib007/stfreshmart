@@ -228,6 +228,40 @@ describe('createOrder', () => {
       assert.equal(await total(staffToken, {SODA: 1}, {SODA: 1}), 4 + 48);
     });
 
+    test("a customer's own ERP price list is charged when lower", async () => {
+      await db.doc('products/SODA').update({stock: 10000});
+      await db
+        .doc('customerPrices/o1__SODA')
+        .set({outletId: 'o1', sku: 'SODA', price: 4.2, ctnPrice: 46, listName: 'Gold'});
+      // Another outlet's doc under this id never counts
+      await db
+        .doc('customerPrices/o9__SODA')
+        .set({outletId: 'o1', sku: 'SODA', price: 1, ctnPrice: 1});
+      const listToken = await createUser('listCust', {
+        role: 'customer',
+        active: true,
+        priceTier: 'member',
+        erpOutletId: 'o1',
+      });
+      const otherToken = await createUser('otherCust', {
+        role: 'customer',
+        active: true,
+        priceTier: 'member',
+        erpOutletId: 'o9',
+      });
+      const total = async (token, items, cartons) => {
+        const r = await call('createOrder', orderData(items, {cartons}), token);
+        assert.ok(r.result, JSON.stringify(r.error));
+        return r.result.total;
+      };
+      assert.equal(await total(listToken, {SODA: 1}, {SODA: 1}), 4.2 + 46);
+      // The visitor slab (3+ ctn @ 50) is not lower than the list's 46
+      assert.equal(await total(listToken, {}, {SODA: 3}), 3 * 46);
+      assert.equal(await total(otherToken, {SODA: 1}), 4.8, 'not its own doc');
+      assert.equal(await total(memberToken, {SODA: 1}), 4.8);
+      assert.equal(await total(undefined, {SODA: 1}), 5);
+    });
+
     test('carton-only products refuse single pieces, staff included', async () => {
       await db.doc('products/SODA').update({cartonOnly: true});
       const r = await call('createOrder', orderData({SODA: 2}));

@@ -33,6 +33,8 @@ export interface PriceArgs {
   member?: PriceList | null;
   wholesale?: PriceList | null;
   staff?: StaffPrice | null;
+  /** customerPrices doc: the customer's own ERP price list. */
+  customer?: PriceList | null;
 }
 export const PCS: 'PCS';
 export const CTN: 'CTN';
