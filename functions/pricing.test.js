@@ -161,7 +161,10 @@ test("a customer's own ERP price list: the lowest price wins", () => {
   const customer = {price: 8, ctnPrice: 96};
   const m = {price: 9.5};
   assert.equal(P.unitPrice({product: p0, qty: 1, tier: 'member', member: m, customer}), 8);
-  assert.equal(P.unitPrice({product: p0, unit: 'CTN', qty: 1, tier: 'wholesale', member: m, customer}), 96);
+  assert.equal(
+    P.unitPrice({product: p0, unit: 'CTN', qty: 1, tier: 'wholesale', member: m, customer}),
+    96,
+  );
   // Visitors never get it, and a promotion lower than the list stays
   assert.equal(P.unitPrice({product: p0, qty: 1, tier: 'visitor', customer}), 9);
   assert.equal(P.unitPrice({product: {...p0, promoPrice: 7}, qty: 1, tier: 'member', customer}), 7);

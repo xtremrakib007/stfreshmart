@@ -125,7 +125,11 @@ function unitPrice({
   }
   let price = visitorPrice(product, unit, qty);
   const lists =
-    tier === 'wholesale' ? [member, wholesale, customer] : tier === 'member' ? [member, customer] : [];
+    tier === 'wholesale'
+      ? [member, wholesale, customer]
+      : tier === 'member'
+        ? [member, customer]
+        : [];
   for (const list of lists) {
     const lp = listPrice(list, unit, qty);
     if (positive(lp) && !(lp >= price)) price = lp;

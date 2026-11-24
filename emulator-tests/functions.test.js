@@ -230,11 +230,25 @@ describe('createOrder', () => {
 
     test("a customer's own ERP price list is charged when lower", async () => {
       await db.doc('products/SODA').update({stock: 10000});
-      await db.doc('customerPrices/o1__SODA').set({outletId: 'o1', sku: 'SODA', price: 4.2, ctnPrice: 46, listName: 'Gold'});
+      await db
+        .doc('customerPrices/o1__SODA')
+        .set({outletId: 'o1', sku: 'SODA', price: 4.2, ctnPrice: 46, listName: 'Gold'});
       // Another outlet's doc under this id never counts
-      await db.doc('customerPrices/o9__SODA').set({outletId: 'o1', sku: 'SODA', price: 1, ctnPrice: 1});
-      const listToken = await createUser('listCust', {role: 'customer', active: true, priceTier: 'member', erpOutletId: 'o1'});
-      const otherToken = await createUser('otherCust', {role: 'customer', active: true, priceTier: 'member', erpOutletId: 'o9'});
+      await db
+        .doc('customerPrices/o9__SODA')
+        .set({outletId: 'o1', sku: 'SODA', price: 1, ctnPrice: 1});
+      const listToken = await createUser('listCust', {
+        role: 'customer',
+        active: true,
+        priceTier: 'member',
+        erpOutletId: 'o1',
+      });
+      const otherToken = await createUser('otherCust', {
+        role: 'customer',
+        active: true,
+        priceTier: 'member',
+        erpOutletId: 'o9',
+      });
       const total = async (token, items, cartons) => {
         const r = await call('createOrder', orderData(items, {cartons}), token);
         assert.ok(r.result, JSON.stringify(r.error));
