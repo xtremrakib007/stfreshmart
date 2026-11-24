@@ -181,6 +181,10 @@ export default function Home() {
   const [cat, setCat] = useState('');
   const [sort, setSort] = useState<Sort>('recommended');
   const [inStockOnly, setInStockOnly] = useState(false);
+  // Brand and price range (per piece), next to sort
+  const [brand, setBrand] = useState('');
+  const [minP, setMinP] = useState('');
+  const [maxP, setMaxP] = useState('');
   const [page, setPage] = useState(1);
 
   useEffect(() => {
@@ -240,13 +244,18 @@ export default function Home() {
     const term = q.trim().toLowerCase();
     const find = matcher(term);
     const wanted = catKey(cat);
+    const lo = parseFloat(minP),
+      hi = parseFloat(maxP);
+    const byPrice = (p: Product) => price(p, 1);
     const out = visible.filter(
       (p) =>
         (!wanted || catKey(p.category) === wanted) &&
         (!term || find(p)) &&
-        (!inStockOnly || p.stock > 0),
+        (!inStockOnly || p.stock > 0) &&
+        (!brand || (p.brand || '').trim().toLowerCase() === brand) &&
+        (!(lo >= 0) || byPrice(p) >= lo) &&
+        (!(hi > 0) || byPrice(p) <= hi),
     );
-    const byPrice = (p: Product) => price(p, 1);
     out.sort((a, b) =>
       sort === 'name'
         ? a.name.localeCompare(b.name)
@@ -257,7 +266,17 @@ export default function Home() {
             : rank(a) - rank(b) || a.name.localeCompare(b.name),
     );
     return out;
-  }, [listing, visible, cat, q, inStockOnly, sort, price]);
+  }, [listing, visible, cat, q, inStockOnly, sort, price, brand, minP, maxP]);
+  // Brands among the products in this category / search
+  const brands = useMemo(() => {
+    const wanted = catKey(cat);
+    const m = new Map<string, string>();
+    visible.forEach((p) => {
+      const b = (p.brand || '').trim();
+      if (b && (!wanted || catKey(p.category) === wanted)) m.set(b.toLowerCase(), b);
+    });
+    return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  }, [visible, cat]);
 
   const pages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
   const current = Math.min(page, pages);
@@ -344,6 +363,52 @@ export default function Home() {
                     <option value="priceAsc">Price: low to high</option>
                     <option value="priceDesc">Price: high to low</option>
                   </select>
+                </label>
+                {brands.length > 1 && (
+                  <label className="flex items-center gap-2">
+                    <span className="text-ink/60">Brand</span>
+                    <select
+                      className="rounded-lg border border-line bg-white px-2 py-1.5"
+                      value={brand}
+                      onChange={(e) => {
+                        setBrand(e.target.value);
+                        goPage(1);
+                      }}
+                    >
+                      <option value="">All</option>
+                      {brands.map(([k, b]) => (
+                        <option key={k} value={k}>
+                          {b}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <label className="flex items-center gap-1">
+                  <span className="text-ink/60">Price</span>
+                  <input
+                    className="w-16 rounded-lg border border-line bg-white px-2 py-1.5"
+                    inputMode="decimal"
+                    placeholder="min"
+                    aria-label="Lowest price"
+                    value={minP}
+                    onChange={(e) => {
+                      setMinP(e.target.value.replace(/[^0-9.]/g, ''));
+                      goPage(1);
+                    }}
+                  />
+                  <span className="text-ink/40">–</span>
+                  <input
+                    className="w-16 rounded-lg border border-line bg-white px-2 py-1.5"
+                    inputMode="decimal"
+                    placeholder="max"
+                    aria-label="Highest price"
+                    value={maxP}
+                    onChange={(e) => {
+                      setMaxP(e.target.value.replace(/[^0-9.]/g, ''));
+                      goPage(1);
+                    }}
+                  />
                 </label>
                 <label className="flex items-center gap-2">
                   <input
