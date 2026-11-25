@@ -242,6 +242,32 @@ describe('users', () => {
   });
 });
 
+describe('client errors', () => {
+  const e = (uid, extra = {}) => ({
+    ref: 'E-7K2QX9',
+    uid,
+    context: 'signup',
+    kind: 'server',
+    code: 'internal',
+    message: 'internal',
+    page: '/signup',
+    at: serverTimestamp(),
+    ...extra,
+  });
+  test('a signed-in person records their own; admins read; nobody changes them', async () => {
+    await assertSucceeds(addDoc(collection(as('staff'), 'clientErrors'), e('staff')));
+    await assertFails(
+      addDoc(collection(as('staff'), 'clientErrors'), e('admin')),
+      "not in someone else's name",
+    );
+    await assertFails(addDoc(collection(as('staff'), 'clientErrors'), e('staff', {kind: 'hack'})));
+    await assertFails(addDoc(collection(as('staff'), 'clientErrors'), e('staff', {extra: 1})));
+    await assertFails(addDoc(collection(guest(), 'clientErrors'), e('nobody')));
+    await assertSucceeds(getDocs(collection(as('admin'), 'clientErrors')));
+    await assertFails(getDocs(collection(as('staff'), 'clientErrors')));
+  });
+});
+
 describe('customer prices (ERP price lists)', () => {
   beforeEach(async () => {
     await env.withSecurityRulesDisabled(async (ctx) => {
