@@ -109,6 +109,22 @@ service cloud.firestore {
     // A customer's own price list from the ERP (customerPrices/{outlet}__{sku}):
     // only that customer's account (its ERP outlet) and staff read it; only
     // the ERP's server writes it.
+    // Errors a logged-in shopper or staff member was shown (src/lib/errors.ts):
+    // each writes only their own, with the reference they saw; admins read them.
+    match /clientErrors/{id} {
+      allow create: if signed()
+        && request.resource.data.keys().hasOnly(['ref', 'uid', 'context', 'kind', 'code', 'message', 'page', 'at'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.ref is string && request.resource.data.ref.size() <= 12
+        && request.resource.data.kind in ['permission', 'offline', 'server', 'auth', 'other']
+        && request.resource.data.context is string && request.resource.data.context.size() <= 60
+        && request.resource.data.code is string && request.resource.data.code.size() <= 60
+        && request.resource.data.message is string && request.resource.data.message.size() <= 500
+        && request.resource.data.page is string && request.resource.data.page.size() <= 120
+        && request.resource.data.at == request.time;
+      allow read: if isAdmin();
+      allow update, delete: if false;
+    }
     match /customerPrices/{id} {
       allow read: if signed()
         && ((me().role == 'customer' && me().get('signupPending', false) != true
