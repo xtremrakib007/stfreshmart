@@ -14,3 +14,5 @@ functions/countries.js
 src/lib/i18n.js
 # The shop's language lists (one entry per line, like the Sales App's)
 src/lib/i18n/
+# Godot game project (GDScript, own formatting conventions)
+ludo-social/
