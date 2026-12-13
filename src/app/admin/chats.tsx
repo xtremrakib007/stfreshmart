@@ -187,7 +187,9 @@ export function Chats({chats, error}: {chats: Chat[]; error: string}) {
   }
   const pickList = products
     .filter((p) => p.status === 'active')
-    .filter((p) => !promoOnly || (!!p.promoPrice && p.promoPrice > 0 && p.promoPrice < p.retailPrice))
+    .filter(
+      (p) => !promoOnly || (!!p.promoPrice && p.promoPrice > 0 && p.promoPrice < p.retailPrice),
+    )
     .filter((p) => {
       const q = pq.trim().toLowerCase();
       return !q || p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q);
@@ -299,7 +301,8 @@ export function Chats({chats, error}: {chats: Chat[]; error: string}) {
                 <span className="min-w-0 truncate">
                   {file ? (
                     <>
-                      {iconFor(typeOf(file.name, file.type))} <b translate="no">{file.name}</b> · {sizeText(file.size)}
+                      {iconFor(typeOf(file.name, file.type))} <b translate="no">{file.name}</b> ·{' '}
+                      {sizeText(file.size)}
                     </>
                   ) : card?.type === 'product' ? (
                     <>
@@ -333,10 +336,16 @@ export function Chats({chats, error}: {chats: Chat[]; error: string}) {
               </button>
               {menu && (
                 <div className="absolute bottom-full left-2 z-10 mb-1 w-52 overflow-hidden rounded-lg border border-line bg-white text-sm shadow-lg">
-                  <button className="block w-full px-3 py-2 text-left hover:bg-frost" onClick={() => chooseFile('image/*,video/*')}>
+                  <button
+                    className="block w-full px-3 py-2 text-left hover:bg-frost"
+                    onClick={() => chooseFile('image/*,video/*')}
+                  >
                     📷 Photo or video
                   </button>
-                  <button className="block w-full px-3 py-2 text-left hover:bg-frost" onClick={() => chooseFile(DOC_ACCEPT)}>
+                  <button
+                    className="block w-full px-3 py-2 text-left hover:bg-frost"
+                    onClick={() => chooseFile(DOC_ACCEPT)}
+                  >
                     📄 Document
                   </button>
                   <button
@@ -385,7 +394,11 @@ export function Chats({chats, error}: {chats: Chat[]; error: string}) {
                   }
                 }}
               />
-              <button className="btn px-4" disabled={busy || (!draft.trim() && !file && !card)} onClick={reply}>
+              <button
+                className="btn px-4"
+                disabled={busy || (!draft.trim() && !file && !card)}
+                onClick={reply}
+              >
                 Send
               </button>
             </div>
@@ -406,9 +419,20 @@ export function Chats({chats, error}: {chats: Chat[]; error: string}) {
                       ✕
                     </button>
                   </div>
-                  <input className="inp text-sm" placeholder="Search by name or SKU" value={pq} onChange={(e) => setPq(e.target.value)} autoFocus />
+                  <input
+                    className="inp text-sm"
+                    placeholder="Search by name or SKU"
+                    value={pq}
+                    onChange={(e) => setPq(e.target.value)}
+                    autoFocus
+                  />
                   <label className="flex items-center gap-2 text-xs">
-                    <input type="checkbox" checked={promoOnly} onChange={(e) => setPromoOnly(e.target.checked)} /> On promotion only
+                    <input
+                      type="checkbox"
+                      checked={promoOnly}
+                      onChange={(e) => setPromoOnly(e.target.checked)}
+                    />{' '}
+                    On promotion only
                   </label>
                   <div className="flex-1 space-y-1 overflow-y-auto">
                     {pickList.map((p) => (
@@ -422,7 +446,11 @@ export function Chats({chats, error}: {chats: Chat[]; error: string}) {
                         }}
                       >
                         {p.imageUrl ? (
-                          <img src={p.imageUrl} alt="" className="h-10 w-10 flex-none rounded object-contain" />
+                          <img
+                            src={p.imageUrl}
+                            alt=""
+                            className="h-10 w-10 flex-none rounded object-contain"
+                          />
                         ) : (
                           <span className="w-10 text-center text-xl">🛒</span>
                         )}
@@ -434,7 +462,9 @@ export function Chats({chats, error}: {chats: Chat[]; error: string}) {
                         </span>
                       </button>
                     ))}
-                    {pickList.length === 0 && <p className="p-3 text-sm text-ink/60">No products match.</p>}
+                    {pickList.length === 0 && (
+                      <p className="p-3 text-sm text-ink/60">No products match.</p>
+                    )}
                   </div>
                 </div>
               </div>

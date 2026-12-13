@@ -13,7 +13,8 @@ function chatSummary(m) {
   const t = String((m && m.text) || '').trim();
   if (t) return t.slice(0, 140);
   const f = m && m.file;
-  if (f && typeof f === 'object') return (KINDS[f.kind] || `📄 ${String(f.name || 'file')}`).slice(0, 140);
+  if (f && typeof f === 'object')
+    return (KINDS[f.kind] || `📄 ${String(f.name || 'file')}`).slice(0, 140);
   const c = m && m.card;
   if (c && c.type === 'product') return `🛒 ${String(c.name || '')}`.slice(0, 140);
   if (c && c.type === 'promotions') return '🏷️ Promotions';

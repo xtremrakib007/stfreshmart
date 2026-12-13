@@ -651,12 +651,15 @@ describe('chat with us', () => {
   });
   test('messages may carry a checked file or product card instead of text', async () => {
     await setDoc(doc(guest(), `chats/${ID}`), chatDoc());
-    const url = 'https://firebasestorage.googleapis.com/v0/b/demo.appspot.com/o/chatFiles%2Fx?alt=media&token=t';
+    const url =
+      'https://firebasestorage.googleapis.com/v0/b/demo.appspot.com/o/chatFiles%2Fx?alt=media&token=t';
     const file = {url, name: 'invoice.pdf', type: 'application/pdf', size: 1200, kind: 'doc'};
     const card = {type: 'product', id: 'MILO-1KG', name: 'Milo 1kg', imageUrl: ''};
     const msg = (over) => ({from: 'customer', text: '', at: serverTimestamp(), ...over});
     await assertSucceeds(addDoc(collection(guest(), `chats/${ID}/messages`), msg({file})));
-    await assertSucceeds(addDoc(collection(guest(), `chats/${ID}/messages`), msg({card, text: 'Price?'})));
+    await assertSucceeds(
+      addDoc(collection(guest(), `chats/${ID}/messages`), msg({card, text: 'Price?'})),
+    );
     await assertSucceeds(
       addDoc(collection(as('staff'), `chats/${ID}/messages`), {
         ...msg({card: {type: 'promotions'}}),
@@ -667,15 +670,26 @@ describe('chat with us', () => {
     // Nothing at all; a link to elsewhere; a file type not allowed; too big; extra fields
     await assertFails(addDoc(collection(guest(), `chats/${ID}/messages`), msg({})));
     await assertFails(
-      addDoc(collection(guest(), `chats/${ID}/messages`), msg({file: {...file, url: 'https://evil.example/x.pdf'}})),
+      addDoc(
+        collection(guest(), `chats/${ID}/messages`),
+        msg({file: {...file, url: 'https://evil.example/x.pdf'}}),
+      ),
     );
     await assertFails(
-      addDoc(collection(guest(), `chats/${ID}/messages`), msg({file: {...file, type: 'text/html'}})),
+      addDoc(
+        collection(guest(), `chats/${ID}/messages`),
+        msg({file: {...file, type: 'text/html'}}),
+      ),
     );
     await assertFails(
-      addDoc(collection(guest(), `chats/${ID}/messages`), msg({file: {...file, size: 21 * 1024 * 1024}})),
+      addDoc(
+        collection(guest(), `chats/${ID}/messages`),
+        msg({file: {...file, size: 21 * 1024 * 1024}}),
+      ),
     );
-    await assertFails(addDoc(collection(guest(), `chats/${ID}/messages`), msg({file: {...file, x: 1}})));
+    await assertFails(
+      addDoc(collection(guest(), `chats/${ID}/messages`), msg({file: {...file, x: 1}})),
+    );
     await assertFails(
       addDoc(collection(guest(), `chats/${ID}/messages`), msg({card: {...card, id: '../x'}})),
     );
@@ -700,10 +714,16 @@ describe('chat files (storage)', () => {
     process.env.HTTP_PROXY ||
     process.env.http_proxy
   );
-  const skip = proxied && 'HTTPS_PROXY is set; emulator cross-service rules cannot run behind a proxy';
+  const skip =
+    proxied && 'HTTPS_PROXY is set; emulator cross-service rules cannot run behind a proxy';
   test('the chat holder and chat staff add and open files; nobody else', {skip}, async () => {
     await env.withSecurityRulesDisabled((ctx) =>
-      setDoc(doc(ctx.firestore(), `chats/${ID}`), {name: 'A', phone: '0123456789', uid: '', status: 'open'}),
+      setDoc(doc(ctx.firestore(), `chats/${ID}`), {
+        name: 'A',
+        phone: '0123456789',
+        uid: '',
+        status: 'open',
+      }),
     );
     const guestSt = env.unauthenticatedContext().storage();
     const path = `chatFiles/${ID}/abcdefghijklmnop1234`;
@@ -711,14 +731,20 @@ describe('chat files (storage)', () => {
     await assertSucceeds(getBytes(ref(guestSt, path)));
     await assertSucceeds(getBytes(ref(env.authenticatedContext('staff').storage(), path)));
     await assertSucceeds(
-      uploadBytes(ref(env.authenticatedContext('staff').storage(), `chatFiles/${ID}/abcdefghijklmnop5678`), pdf, {
-        contentType: 'image/jpeg',
-      }),
+      uploadBytes(
+        ref(env.authenticatedContext('staff').storage(), `chatFiles/${ID}/abcdefghijklmnop5678`),
+        pdf,
+        {
+          contentType: 'image/jpeg',
+        },
+      ),
     );
     // Never replaced; not a web page; not for a chat that does not exist or a short id
     await assertFails(uploadBytes(ref(guestSt, path), pdf, {contentType: 'application/pdf'}));
     await assertFails(
-      uploadBytes(ref(guestSt, `chatFiles/${ID}/abcdefghijklmnop9999`), pdf, {contentType: 'text/html'}),
+      uploadBytes(ref(guestSt, `chatFiles/${ID}/abcdefghijklmnop9999`), pdf, {
+        contentType: 'text/html',
+      }),
     );
     await assertFails(
       uploadBytes(ref(guestSt, 'chatFiles/k3j9x8w7v6u5t4s3r2q1p0zz/abcdefghijklmnop1234'), pdf, {
@@ -726,7 +752,9 @@ describe('chat files (storage)', () => {
       }),
     );
     await assertFails(
-      uploadBytes(ref(guestSt, 'chatFiles/short/abcdefghijklmnop1234'), pdf, {contentType: 'application/pdf'}),
+      uploadBytes(ref(guestSt, 'chatFiles/short/abcdefghijklmnop1234'), pdf, {
+        contentType: 'application/pdf',
+      }),
     );
   });
 });

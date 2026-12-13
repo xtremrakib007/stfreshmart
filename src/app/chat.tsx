@@ -385,10 +385,16 @@ export function ChatButton() {
               </button>
               {attachMenu && (
                 <div className="absolute bottom-full left-0 mb-1 w-48 overflow-hidden rounded-lg border border-line bg-white text-sm shadow-lg">
-                  <button className="block w-full px-3 py-2 text-left hover:bg-frost" onClick={() => chooseFile('image/*,video/*')}>
+                  <button
+                    className="block w-full px-3 py-2 text-left hover:bg-frost"
+                    onClick={() => chooseFile('image/*,video/*')}
+                  >
                     📷 Photo or video
                   </button>
-                  <button className="block w-full px-3 py-2 text-left hover:bg-frost" onClick={() => chooseFile(DOC_ACCEPT)}>
+                  <button
+                    className="block w-full px-3 py-2 text-left hover:bg-frost"
+                    onClick={() => chooseFile(DOC_ACCEPT)}
+                  >
                     📄 Document
                   </button>
                 </div>
@@ -407,7 +413,11 @@ export function ChatButton() {
                   }
                 }}
               />
-              <button className="btn px-3" disabled={busy || (!draft.trim() && !file && !card)} onClick={send}>
+              <button
+                className="btn px-3"
+                disabled={busy || (!draft.trim() && !file && !card)}
+                onClick={send}
+              >
                 Send
               </button>
             </div>
