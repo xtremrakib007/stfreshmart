@@ -73,9 +73,15 @@ jobs:
         run: npm ci
         working-directory: functions
 
+      # Each function in functions/index.js by name: a function in the project
+      # that is no longer in the code (such as the old HTTPS
+      # erpStockRequestCreated) is left alone instead of stopping the deploy.
+      # Delete those in the Firebase console when they are not needed.
       - name: Cloud Functions
         run: |
-          npx --yes "$FIREBASE_TOOLS" deploy --only functions --project stfreshperak --non-interactive \
+          only=$(node -e "const s=require('fs').readFileSync('functions/index.js','utf8');const n=[...new Set([...s.matchAll(/^exports\.([A-Za-z_\$][\w\$]*)\s*=/gm)].map(m=>'functions:'+m[1]))];if(!n.length)throw new Error('no functions');console.log(n.join(','))")
+          echo "Deploying: $only"
+          npx --yes "$FIREBASE_TOOLS" deploy --only "$only" --project stfreshperak --non-interactive \
             || { echo "::error title=Functions not deployed::The rules above were deployed. Functions need the Blaze plan and the roles listed at the top of this file; the log above says which."; exit 1; }
 
       - name: Remove the key

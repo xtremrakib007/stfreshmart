@@ -1613,8 +1613,10 @@ exports.chatMessageCreated = onDocumentCreated(
 );
 
 // Stock changes for ERP products, asked for in the shop's admin: the ERP
-// fetches them at once and posts them in its stock ledger.
-exports.erpStockRequestCreated = onDocumentCreated(
+// fetches them at once and posts them in its stock ledger. (Named
+// erpStockRequestOnCreate: an older HTTPS function in the project kept the
+// name erpStockRequestCreated, and Firebase cannot turn one into a trigger.)
+exports.erpStockRequestOnCreate = onDocumentCreated(
   {...opt, document: 'erpStockRequests/{id}'},
   async () => pingErp(),
 );
