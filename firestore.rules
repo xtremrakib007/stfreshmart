@@ -216,16 +216,42 @@ service cloud.firestore {
         function chat() {
           return get(/databases/$(db)/documents/chats/$(chatId)).data;
         }
+        // A file (uploaded to chatFiles/{chatId}/ first, see storage.rules) or a
+        // product card (src/lib/chat-attach.ts) may come with the text, or
+        // instead of it.
+        function fileOk(f) {
+          return f is map && f.keys().hasOnly(['url', 'name', 'type', 'size', 'kind'])
+            && f.url is string && f.url.size() <= 2000
+            && f.url.matches('https://firebasestorage[.]googleapis[.]com/v0/b/[A-Za-z0-9._-]+/o/[^ ]+')
+            && f.name is string && f.name.size() > 0 && f.name.size() <= 120
+            && f.type is string && f.type.matches('image/(jpeg|png|webp|gif|heic|heif)|video/(mp4|quicktime|webm|3gpp)|audio/(mpeg|mp4|aac|ogg|webm|wav|x-m4a)|application/(pdf|zip|msword|vnd[.]ms-excel|vnd[.]ms-powerpoint|vnd[.]openxmlformats-officedocument[.](wordprocessingml[.]document|spreadsheetml[.]sheet|presentationml[.]presentation))|text/(plain|csv)')
+            && f.size is int && f.size > 0 && f.size <= 20 * 1024 * 1024
+            && f.kind in ['image', 'video', 'audio', 'doc'];
+        }
+        function cardOk(c) {
+          return c is map && (
+            (c.keys().hasOnly(['type']) && c.type == 'promotions')
+            || (c.keys().hasOnly(['type', 'id', 'name', 'imageUrl']) && c.type == 'product'
+              && c.id is string && c.id.matches('[A-Za-z0-9._-]{1,100}')
+              && c.name is string && c.name.size() > 0 && c.name.size() <= 200
+              && c.imageUrl is string && c.imageUrl.size() <= 2000
+              && (c.imageUrl == '' || c.imageUrl.matches('https://.+'))));
+        }
+        function contentOk(d) {
+          return d.text is string && d.text.size() <= 1000
+            && (d.text.size() > 0 || 'file' in d || 'card' in d)
+            && (!('file' in d) || fileOk(d.file))
+            && (!('card' in d) || cardOk(d.card));
+        }
         allow read: if canChat() || (chatId.size() >= 20 && chatOpen(chat()));
-        allow create: if request.resource.data.text is string
-          && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 1000
+        allow create: if contentOk(request.resource.data)
           && request.resource.data.at == request.time
           && ((canChat()
-              && request.resource.data.keys().hasOnly(['from', 'text', 'at', 'by'])
+              && request.resource.data.keys().hasOnly(['from', 'text', 'at', 'by', 'file', 'card'])
               && request.resource.data.from == 'staff'
               && request.resource.data.by is string && request.resource.data.by.size() <= 80)
             || (chatId.size() >= 20 && chatOpen(chat())
-              && request.resource.data.keys().hasOnly(['from', 'text', 'at'])
+              && request.resource.data.keys().hasOnly(['from', 'text', 'at', 'file', 'card'])
               && request.resource.data.from == 'customer'));
         allow update, delete: if false;
       }

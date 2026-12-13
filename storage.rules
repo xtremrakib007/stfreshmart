@@ -58,6 +58,35 @@ service firebase.storage {
       allow update, delete: if false;
     }
 
+    // "Chat with us" files (photos, videos, documents): the customer who holds
+    // the chat's long random id (the same test as firestore.rules chats) and
+    // chat staff add and open them. The message stores a download link.
+    function chatOf(chatId) {
+      return firestore.get(/databases/(default)/documents/chats/$(chatId)).data;
+    }
+    function holdsChat(chatId) {
+      return chatId.size() >= 20
+        && firestore.exists(/databases/(default)/documents/chats/$(chatId))
+        && (chatOf(chatId).uid == '' || (request.auth != null && request.auth.uid == chatOf(chatId).uid));
+    }
+    function isChatStaff() {
+      return request.auth != null
+        && firestore.exists(/databases/(default)/documents/users/$(request.auth.uid))
+        && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.active == true
+        && (firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == 'admin'
+          || (firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == 'staff'
+            && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.get('staffRole', 'office') in ['sr', 'office', 'rm']));
+    }
+    match /chatFiles/{chatId}/{file} {
+      allow read: if isChatStaff() || holdsChat(chatId);
+      allow create: if (isChatStaff() || holdsChat(chatId))
+        && resource == null
+        && file.matches('[A-Za-z0-9]{16,40}')
+        && request.resource.size > 0 && request.resource.size <= 20 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp|gif|heic|heif)|video/(mp4|quicktime|webm|3gpp)|audio/(mpeg|mp4|aac|ogg|webm|wav|x-m4a)|application/(pdf|zip|msword|vnd[.]ms-excel|vnd[.]ms-powerpoint|vnd[.]openxmlformats-officedocument[.](wordprocessingml[.]document|spreadsheetml[.]sheet|presentationml[.]presentation))|text/(plain|csv)');
+      allow update, delete: if false;
+    }
+
     // Public read access is retained only for existing product images.
     // All other paths are private and client writes remain denied.
     match /{allPaths=**} {
