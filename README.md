@@ -40,6 +40,13 @@
 - Product image uploads are limited to active admins and files under 5 MB.
 - Staff order workflow transitions are validated server-side; direct client order creation and updates are denied.
 
+## Chat files, products and promotions
+
+Customers can send photos, videos and documents in the shop chat, and can tap "Ask about this" on a product to send it as a card. Staff (Admin → Chats) can also send products, products on promotion, and a link to the Promotions page. Product cards always show the shopper's live price.
+
+- Files are stored at `chatFiles/{chatId}/…`. Only the chat's customer and chat staff can read them, with a 20 MB limit and a list of allowed types (see `storage.rules`).
+- Deploy `storage.rules` and `firestore.rules` together with this change.
+
 ## Known limits / before production
 
 - Deployment/migration sequence matters: deploy the callable and admin UI, sign in as an administrator, use Admin > Products > “Migrate legacy private price fields”, verify completion, and only then deploy the hardened Firestore rules. Until migration completes, legacy fields in existing product documents may still be readable by clients. Back up Firestore first.

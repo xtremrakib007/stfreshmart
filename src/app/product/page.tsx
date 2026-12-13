@@ -1,5 +1,7 @@
 'use client';
 import {NotifyButton} from '../notify';
+import {askAboutProduct} from '../chat';
+import {productCard} from '@/lib/chat-attach';
 import {useEffect, useState} from 'react';
 import Link from 'next/link';
 import {useStore} from '@/lib/store';
@@ -289,6 +291,15 @@ export default function ProductPage() {
                 <NotifyButton p={p} />
               </div>
             )}
+            <button
+              className="btn-alt px-4 py-2.5 text-sm"
+              onClick={() => {
+                const c = productCard(p);
+                if (c) askAboutProduct(c);
+              }}
+            >
+              💬 Ask about this
+            </button>
             {inCartCtn + inCartPcs > 0 && (
               <Link href="/cart" className="btn-alt px-4 py-2.5 text-sm">
                 {`In cart: ${[inCartCtn ? `${inCartCtn} CTN` : '', inCartPcs ? `${inCartPcs} ${p.unit}` : ''].filter(Boolean).join(' + ')} →`}

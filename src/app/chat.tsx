@@ -20,9 +20,33 @@ import {reportError} from '@/lib/errors';
 import {pingErp} from '@/lib/erp-ping';
 import {LOC} from '@/lib/country';
 import type {TimestampLike} from '@/lib/types';
+import {
+  DOC_ACCEPT,
+  fileProblem,
+  iconFor,
+  shrinkImage,
+  sizeText,
+  summary,
+  typeOf,
+  type ChatCard,
+} from '@/lib/chat-attach';
+import {uploadChatFile} from '@/lib/chat-upload';
+import {ChatAttachment} from './chat-attachment';
+
+/** Opens "Chat with us" with a product attached (the product page's "Ask about this"). */
+export function askAboutProduct(card: ChatCard) {
+  window.dispatchEvent(new CustomEvent('fh-chat-ask', {detail: card}));
+}
 
 const KEY = 'fh-chat';
-type Msg = {id: string; from: 'customer' | 'staff'; text: string; at?: TimestampLike | null};
+type Msg = {
+  id: string;
+  from: 'customer' | 'staff';
+  text: string;
+  at?: TimestampLike | null;
+  file?: unknown;
+  card?: unknown;
+};
 
 /** A long random chat id: whoever holds it can read the chat (see firestore.rules). */
 function newChatId() {
@@ -68,6 +92,9 @@ export function ChatButton() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [failedText, setFailedText] = useState('');
+  const [file, setFile] = useState<File | null>(null);
+  const [card, setCard] = useState<ChatCard | null>(null);
+  const [attachMenu, setAttachMenu] = useState(false);
   const end = useRef<HTMLDivElement>(null);
 
   // The chat this browser started before (read after the first render).
@@ -97,6 +124,18 @@ export function ChatButton() {
       stopMsgs();
     };
   }, [chatId]);
+  // "Ask about this product": open the chat with the product attached.
+  useEffect(() => {
+    const ask = (e: Event) => {
+      const c = (e as CustomEvent<ChatCard>).detail;
+      if (!c) return;
+      setCard(c);
+      setFile(null);
+      setOpen('chat');
+    };
+    window.addEventListener('fh-chat-ask', ask);
+    return () => window.removeEventListener('fh-chat-ask', ask);
+  }, []);
   // Reading the replies clears the dot on the button.
   useEffect(() => {
     if (open === 'chat' && chatId && unread)
@@ -111,9 +150,30 @@ export function ChatButton() {
     ? `https://wa.me/${wa}?text=${encodeURIComponent(`Hi ${settings.companyName}, I have a question.`)}`
     : '';
 
+  async function chooseFile(accept: string) {
+    setAttachMenu(false);
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = accept;
+    input.onchange = async () => {
+      const picked = input.files && input.files[0];
+      if (!picked) return;
+      const f = await shrinkImage(picked);
+      const bad = fileProblem(f);
+      if (bad) {
+        setErr(bad);
+        return;
+      }
+      setErr('');
+      setCard(null);
+      setFile(f);
+    };
+    input.click();
+  }
+
   async function send() {
     const text = draft.trim();
-    if (!text) return;
+    if (!text && !file && !card) return;
     setErr('');
     setBusy(true);
     try {
@@ -134,22 +194,29 @@ export function ChatButton() {
         saveChat(id);
         setChatId(id);
       }
-      await addDoc(collection(db, 'chats', id, 'messages'), {
+      // A file goes to chatFiles/{chat}/ first (storage.rules), then its link.
+      const sentFile = file ? await uploadChatFile(id, file) : null;
+      const msg = {
         from: 'customer',
         text: text.slice(0, 1000),
         at: serverTimestamp(),
-      });
+        ...(sentFile ? {file: sentFile} : {}),
+        ...(card ? {card} : {}),
+      };
+      await addDoc(collection(db, 'chats', id, 'messages'), msg);
       // The chat's latest message, so staff (shop admin and the ERP) see it
       // as new, then a ping so the ERP fetches it now.
       await updateDoc(doc(db, 'chats', id), {
         lastAt: serverTimestamp(),
-        lastText: text.slice(0, 140),
+        lastText: summary(msg),
         lastFrom: 'customer',
         staffUnread: true,
         status: 'open',
       }).catch((e) => reportError('chat:last', e));
       pingErp();
       setDraft('');
+      setFile(null);
+      setCard(null);
       setFailedText('');
     } catch (e) {
       reportError('chat:send', e);
@@ -208,7 +275,8 @@ export function ChatButton() {
                     (m.from === 'customer' ? 'bg-brine text-white' : 'bg-white')
                   }
                 >
-                  <span translate="no">{m.text}</span>
+                  <ChatAttachment file={m.file} card={m.card} mine={m.from === 'customer'} />
+                  {m.text && <span translate="no">{m.text}</span>}
                   <span className="ml-2 text-[10px] opacity-60">{timeOf(m)}</span>
                 </div>
               </div>
@@ -244,6 +312,36 @@ export function ChatButton() {
                 .
               </p>
             )}
+            {(file || card) && (
+              <div className="flex items-center gap-2 rounded-lg bg-frost px-2 py-1.5 text-xs">
+                {file ? (
+                  <span className="min-w-0 truncate">
+                    {iconFor(typeOf(file.name, file.type))} <b translate="no">{file.name}</b> ·{' '}
+                    {sizeText(file.size)}
+                  </span>
+                ) : (
+                  <span className="min-w-0 truncate">
+                    {card?.type === 'product' ? (
+                      <>
+                        🛒 <b translate="no">{card.name}</b>
+                      </>
+                    ) : (
+                      '🏷️ Promotions'
+                    )}
+                  </span>
+                )}
+                <button
+                  className="ml-auto text-ink/60"
+                  aria-label="Remove"
+                  onClick={() => {
+                    setFile(null);
+                    setCard(null);
+                  }}
+                >
+                  ✕
+                </button>
+              </div>
+            )}
             {err && <p className="text-xs text-red-700">{err}</p>}
             {failedText && wa && (
               <a
@@ -255,7 +353,25 @@ export function ChatButton() {
                 Send it on WhatsApp instead
               </a>
             )}
-            <div className="flex gap-2">
+            <div className="relative flex gap-2">
+              <button
+                className="px-1 text-lg"
+                aria-label="Send a photo or file"
+                title="Send a photo or file"
+                onClick={() => setAttachMenu(!attachMenu)}
+              >
+                📎
+              </button>
+              {attachMenu && (
+                <div className="absolute bottom-full left-0 mb-1 w-48 overflow-hidden rounded-lg border border-line bg-white text-sm shadow-lg">
+                  <button className="block w-full px-3 py-2 text-left hover:bg-frost" onClick={() => chooseFile('image/*,video/*')}>
+                    📷 Photo or video
+                  </button>
+                  <button className="block w-full px-3 py-2 text-left hover:bg-frost" onClick={() => chooseFile(DOC_ACCEPT)}>
+                    📄 Document
+                  </button>
+                </div>
+              )}
               <textarea
                 className="inp min-h-0 flex-1 resize-none text-sm"
                 rows={2}
@@ -270,7 +386,7 @@ export function ChatButton() {
                   }
                 }}
               />
-              <button className="btn px-3" disabled={busy || !draft.trim()} onClick={send}>
+              <button className="btn px-3" disabled={busy || (!draft.trim() && !file && !card)} onClick={send}>
                 Send
               </button>
             </div>

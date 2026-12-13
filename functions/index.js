@@ -1589,6 +1589,7 @@ exports.verifyLoginCode = onCall(opt, async (req) => {
 // replies here with the same message id). The chat's summary (last message,
 // who has something unread) is kept here, and a customer's message asks the
 // ERP to fetch it at once.
+const {chatSummary} = require('./chat-summary.js');
 exports.chatMessageCreated = onDocumentCreated(
   {...opt, document: 'chats/{chatId}/messages/{msgId}'},
   async (event) => {
@@ -1598,7 +1599,7 @@ exports.chatMessageCreated = onDocumentCreated(
     await db.doc(`chats/${event.params.chatId}`).set(
       {
         lastAt: FieldValue.serverTimestamp(),
-        lastText: String(m.text || '').slice(0, 140),
+        lastText: chatSummary(m),
         lastFrom: fromCustomer ? 'customer' : 'staff',
         staffUnread: fromCustomer,
         customerUnread: !fromCustomer,
