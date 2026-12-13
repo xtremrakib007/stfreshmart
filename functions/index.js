@@ -1888,7 +1888,10 @@ exports.productCreated = onDocumentCreated({...opt, document: 'products/{id}'}, 
 const push = require('./push.js');
 
 async function shopName() {
-  const s = await db.doc('settings/main').get().catch(() => null);
+  const s = await db
+    .doc('settings/main')
+    .get()
+    .catch(() => null);
   return (s && s.exists && s.data().companyName) || '';
 }
 
@@ -1964,42 +1967,39 @@ exports.orderStatusPush = onDocumentUpdated({...opt, document: 'orders/{id}'}, a
 // A device turns notifications on, follows a chat or an order, or changes
 // its promotions choice. Knowing the token proves it is this device; a chat
 // or order id is only known to whoever made it.
-exports.pushRegister = onCall(
-  {...opt, enforceAppCheck: checkoutAppCheckEnforced},
-  async (req) => {
-    const d = req.data || {};
-    const token = push.cleanToken(d.token);
-    if (!token) throw new HttpsError('invalid-argument', 'Not a notification token.');
-    const chatId = d.chatId ? push.cleanDocId(d.chatId) : '';
-    const orderId = d.orderId ? push.cleanDocId(d.orderId) : '';
-    if ((d.chatId && !chatId) || (d.orderId && !orderId))
-      throw new HttpsError('invalid-argument', 'Unknown chat or order.');
-    const [chat, order] = await Promise.all([
-      chatId ? db.doc(`chats/${chatId}`).get() : null,
-      orderId ? db.doc(`orders/${orderId}`).get() : null,
-    ]);
-    if ((chat && !chat.exists) || (order && !order.exists))
-      throw new HttpsError('not-found', 'Unknown chat or order.');
-    const ref = db.doc(`pushDevices/${push.tokenId(token)}`);
-    const uid = req.auth ? req.auth.uid : '';
-    const promos = await db.runTransaction(async (tx) => {
-      const s = await tx.get(ref);
-      const old = s.exists ? s.data() : {};
-      const next = {
-        token,
-        uid: uid || old.uid || '',
-        chats: push.follow(old.chats, chatId, push.MAX_CHATS),
-        orders: push.follow(old.orders, orderId, push.MAX_ORDERS),
-        promos: typeof d.promos === 'boolean' ? d.promos : old.promos === true,
-        updatedAt: FieldValue.serverTimestamp(),
-      };
-      if (!s.exists) next.createdAt = FieldValue.serverTimestamp();
-      tx.set(ref, next, {merge: true});
-      return next.promos;
-    });
-    return {ok: true, promos};
-  },
-);
+exports.pushRegister = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}, async (req) => {
+  const d = req.data || {};
+  const token = push.cleanToken(d.token);
+  if (!token) throw new HttpsError('invalid-argument', 'Not a notification token.');
+  const chatId = d.chatId ? push.cleanDocId(d.chatId) : '';
+  const orderId = d.orderId ? push.cleanDocId(d.orderId) : '';
+  if ((d.chatId && !chatId) || (d.orderId && !orderId))
+    throw new HttpsError('invalid-argument', 'Unknown chat or order.');
+  const [chat, order] = await Promise.all([
+    chatId ? db.doc(`chats/${chatId}`).get() : null,
+    orderId ? db.doc(`orders/${orderId}`).get() : null,
+  ]);
+  if ((chat && !chat.exists) || (order && !order.exists))
+    throw new HttpsError('not-found', 'Unknown chat or order.');
+  const ref = db.doc(`pushDevices/${push.tokenId(token)}`);
+  const uid = req.auth ? req.auth.uid : '';
+  const promos = await db.runTransaction(async (tx) => {
+    const s = await tx.get(ref);
+    const old = s.exists ? s.data() : {};
+    const next = {
+      token,
+      uid: uid || old.uid || '',
+      chats: push.follow(old.chats, chatId, push.MAX_CHATS),
+      orders: push.follow(old.orders, orderId, push.MAX_ORDERS),
+      promos: typeof d.promos === 'boolean' ? d.promos : old.promos === true,
+      updatedAt: FieldValue.serverTimestamp(),
+    };
+    if (!s.exists) next.createdAt = FieldValue.serverTimestamp();
+    tx.set(ref, next, {merge: true});
+    return next.promos;
+  });
+  return {ok: true, promos};
+});
 
 // Notifications turned off on this device.
 exports.pushUnregister = onCall(opt, async (req) => {
