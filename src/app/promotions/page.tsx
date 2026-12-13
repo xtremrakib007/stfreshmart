@@ -3,6 +3,7 @@ import {useMemo} from 'react';
 import {useStore} from '@/lib/store';
 import {BannerCarousel} from '../banners';
 import {ProductListPage, shown} from '../product-list';
+import {PushPrompt} from '../push-prompt';
 
 export default function Promotions() {
   const {products} = useStore();
@@ -27,6 +28,7 @@ export default function Promotions() {
       empty="No promotions right now. Check back soon!"
     >
       <BannerCarousel />
+      <PushPrompt promos label="🔔 Tell me about new deals" className="my-3" />
     </ProductListPage>
   );
 }

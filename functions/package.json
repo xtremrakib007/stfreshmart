@@ -11,6 +11,6 @@
   "scripts": {
     "test:security": "node --test security-regression.test.js",
     "test:pricing": "node --test pricing.test.js",
-    "test": "node --test security-regression.test.js pricing.test.js billplz.test.js"
+    "test": "node --test security-regression.test.js pricing.test.js billplz.test.js push.test.js"
   }
 }

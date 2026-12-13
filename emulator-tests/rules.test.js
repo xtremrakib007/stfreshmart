@@ -1023,3 +1023,25 @@ describe('chat: the latest message is stamped on the chat', () => {
     );
   });
 });
+
+describe('push notifications', () => {
+  test('device tokens are never read or written from a browser', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'pushDevices/d1'), {token: 'secret', promos: true});
+    });
+    for (const d of [guest(), as('customer'), as('staff'), as('admin')]) {
+      await assertFails(getDoc(doc(d, 'pushDevices/d1')));
+      await assertFails(setDoc(doc(d, 'pushDevices/d2'), {token: 'x', promos: true}));
+    }
+  });
+
+  test('only admins read the promotion log; nobody writes it', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'pushCampaigns/c1'), {title: 'Sale', sent: 3});
+    });
+    await assertSucceeds(getDoc(doc(as('admin'), 'pushCampaigns/c1')));
+    for (const d of [guest(), as('customer'), as('staff'), as('inactiveAdmin')])
+      await assertFails(getDoc(doc(d, 'pushCampaigns/c1')));
+    await assertFails(setDoc(doc(as('admin'), 'pushCampaigns/c2'), {title: 'x'}));
+  });
+});

@@ -17,6 +17,7 @@ import {ImportTab} from './import';
 import {SettingsTab} from './settings';
 import {Chats, useChats} from './chats';
 import {ReviewsAdmin} from './reviews';
+import {PushTab} from './push';
 
 function beep() {
   try {
@@ -82,6 +83,7 @@ export default function Admin() {
     'Chats',
     'Reviews',
     'Vouchers',
+    'Notifications',
     'Inventory',
     'Suppliers',
     'Staff',
@@ -140,6 +142,7 @@ export default function Admin() {
       {shown === 'Chats' && <Chats chats={chats} error={chatsError} />}
       {shown === 'Reviews' && role === 'admin' && <ReviewsAdmin />}
       {shown === 'Vouchers' && role === 'admin' && <Vouchers />}
+      {shown === 'Notifications' && role === 'admin' && <PushTab />}
       {shown === 'Inventory' && <InventoryHistory />}
       {shown === 'Staff' && role === 'admin' && <Staff />}
       {shown === 'Import' && role === 'admin' && <ImportTab />}

@@ -1608,6 +1608,7 @@ exports.chatMessageCreated = onDocumentCreated(
       {merge: true},
     );
     if (fromCustomer) await pingErp();
+    else await pushChatReply(event.params.chatId, m);
   },
 );
 
@@ -1878,4 +1879,164 @@ exports.productCreated = onDocumentCreated({...opt, document: 'products/{id}'}, 
   await event.data.ref.update({arrivedAt: FieldValue.serverTimestamp()}).catch((e) => {
     if (e.code !== 5) console.warn('[new arrivals]', e.message);
   });
+});
+
+// ── Push notifications (functions/push.js) ────────────────────
+// A shopper's device allows notifications and follows its chat, its orders
+// and, if they want, promotions. Staff replies, order status changes and the
+// admin's promotion messages are then sent to it.
+const push = require('./push.js');
+
+async function shopName() {
+  const s = await db.doc('settings/main').get().catch(() => null);
+  return (s && s.exists && s.data().companyName) || '';
+}
+
+/** Sends `n` to the devices `docs`; removes devices whose token has gone. */
+async function sendToDevices(docs, n) {
+  let sent = 0;
+  let failed = 0;
+  let removed = 0;
+  for (let i = 0; i < docs.length; i += 500) {
+    const part = docs.slice(i, i + 500);
+    const res = await admin.messaging().sendEachForMulticast(
+      push.message(
+        part.map((d) => d.data().token),
+        n,
+      ),
+    );
+    const gone = [];
+    res.responses.forEach((r, j) => {
+      if (r.success) sent++;
+      else {
+        failed++;
+        if (push.deadToken(r.error)) gone.push(part[j].ref);
+      }
+    });
+    if (gone.length) {
+      const batch = db.batch();
+      gone.forEach((ref) => batch.delete(ref));
+      await batch.commit();
+      removed += gone.length;
+    }
+  }
+  return {sent, failed, removed};
+}
+
+async function pushChatReply(chatId, m) {
+  try {
+    const q = await db
+      .collection('pushDevices')
+      .where('chats', 'array-contains', chatId)
+      .limit(50)
+      .get();
+    if (q.empty) return;
+    await sendToDevices(q.docs, push.chatPush(chatId, chatSummary(m), await shopName()));
+  } catch (e) {
+    console.warn('[push chat]', e.message);
+  }
+}
+
+// An order moved on (in the shop's admin, the ERP or Billplz): tell the
+// devices that follow it, and the customer's own devices when logged in.
+exports.orderStatusPush = onDocumentUpdated({...opt, document: 'orders/{id}'}, async (event) => {
+  const before = event.data.before.data() || {};
+  const after = event.data.after.data() || {};
+  if (before.status === after.status) return;
+  const n = push.orderPush(event.params.id, after.status);
+  if (!n) return;
+  try {
+    const col = db.collection('pushDevices');
+    const [byOrder, byUid] = await Promise.all([
+      col.where('orders', 'array-contains', event.params.id).limit(50).get(),
+      after.customerUid
+        ? col.where('uid', '==', after.customerUid).limit(50).get()
+        : Promise.resolve({docs: []}),
+    ]);
+    const seen = new Map();
+    [...byOrder.docs, ...byUid.docs].forEach((d) => seen.set(d.id, d));
+    if (seen.size) await sendToDevices([...seen.values()], n);
+  } catch (e) {
+    console.warn('[push order]', e.message);
+  }
+});
+
+// A device turns notifications on, follows a chat or an order, or changes
+// its promotions choice. Knowing the token proves it is this device; a chat
+// or order id is only known to whoever made it.
+exports.pushRegister = onCall(
+  {...opt, enforceAppCheck: checkoutAppCheckEnforced},
+  async (req) => {
+    const d = req.data || {};
+    const token = push.cleanToken(d.token);
+    if (!token) throw new HttpsError('invalid-argument', 'Not a notification token.');
+    const chatId = d.chatId ? push.cleanDocId(d.chatId) : '';
+    const orderId = d.orderId ? push.cleanDocId(d.orderId) : '';
+    if ((d.chatId && !chatId) || (d.orderId && !orderId))
+      throw new HttpsError('invalid-argument', 'Unknown chat or order.');
+    const [chat, order] = await Promise.all([
+      chatId ? db.doc(`chats/${chatId}`).get() : null,
+      orderId ? db.doc(`orders/${orderId}`).get() : null,
+    ]);
+    if ((chat && !chat.exists) || (order && !order.exists))
+      throw new HttpsError('not-found', 'Unknown chat or order.');
+    const ref = db.doc(`pushDevices/${push.tokenId(token)}`);
+    const uid = req.auth ? req.auth.uid : '';
+    const promos = await db.runTransaction(async (tx) => {
+      const s = await tx.get(ref);
+      const old = s.exists ? s.data() : {};
+      const next = {
+        token,
+        uid: uid || old.uid || '',
+        chats: push.follow(old.chats, chatId, push.MAX_CHATS),
+        orders: push.follow(old.orders, orderId, push.MAX_ORDERS),
+        promos: typeof d.promos === 'boolean' ? d.promos : old.promos === true,
+        updatedAt: FieldValue.serverTimestamp(),
+      };
+      if (!s.exists) next.createdAt = FieldValue.serverTimestamp();
+      tx.set(ref, next, {merge: true});
+      return next.promos;
+    });
+    return {ok: true, promos};
+  },
+);
+
+// Notifications turned off on this device.
+exports.pushUnregister = onCall(opt, async (req) => {
+  const token = push.cleanToken((req.data || {}).token);
+  if (!token) throw new HttpsError('invalid-argument', 'Not a notification token.');
+  await db.doc(`pushDevices/${push.tokenId(token)}`).delete();
+  return {ok: true};
+});
+
+// Admin → Notifications: a promotion message to every device that asked for
+// them. With dryRun only counts them. At most 10 a day, so shoppers are not
+// flooded and keep notifications on.
+const CAMPAIGNS_PER_DAY = 10;
+exports.sendPromoPush = onCall({...opt, timeoutSeconds: 300}, async (req) => {
+  await guard(req);
+  const d = req.data || {};
+  const audience = db.collection('pushDevices').where('promos', '==', true);
+  if (d.dryRun) {
+    const c = await audience.count().get();
+    return {devices: c.data().count};
+  }
+  const n = push.cleanCampaign(d);
+  if (n.error) throw new HttpsError('invalid-argument', n.error);
+  const since = Timestamp.fromMillis(Date.now() - 24 * 3600 * 1000);
+  const recent = await db.collection('pushCampaigns').where('at', '>=', since).count().get();
+  if (recent.data().count >= CAMPAIGNS_PER_DAY)
+    throw new HttpsError(
+      'resource-exhausted',
+      `At most ${CAMPAIGNS_PER_DAY} promotion messages a day. Try again tomorrow.`,
+    );
+  const docs = (await audience.get()).docs;
+  const result = await sendToDevices(docs, {...n, tag: 'promo', ttl: 3 * 86400});
+  await db.collection('pushCampaigns').add({
+    ...n,
+    ...result,
+    by: req.auth.uid,
+    at: FieldValue.serverTimestamp(),
+  });
+  return result;
 });
