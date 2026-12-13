@@ -5,6 +5,7 @@
 import {useEffect, useState} from 'react';
 import {doc, getDoc, setDoc} from 'firebase/firestore';
 import {db} from '@/lib/firebase';
+import {SITE} from '@/lib/site';
 import {errorMessage, reportError} from '@/lib/errors';
 
 type Cfg = {
@@ -34,7 +35,7 @@ export function OnlinePay() {
       enabled: !!cfg.enabled,
       collectionId: (cfg.collectionId || '').trim(),
       sandbox: !!cfg.sandbox,
-      siteUrl: (cfg.siteUrl || 'https://www.stfreshmart.my').trim().replace(/\/$/, ''),
+      siteUrl: (cfg.siteUrl || SITE).trim().replace(/\/$/, ''),
       // Blank key boxes keep the saved keys.
       apiKey: apiKey.trim() || cfg.apiKey || '',
       xSignatureKey: sigKey.trim() || cfg.xSignatureKey || '',
@@ -101,7 +102,7 @@ export function OnlinePay() {
       />
       <input
         className="inp"
-        placeholder="Shop address, e.g. https://www.stfreshmart.my"
+        placeholder="Shop address, e.g. https://sairahtrading.my"
         value={cfg.siteUrl || ''}
         onChange={(e) => setCfg({...cfg, siteUrl: e.target.value})}
       />

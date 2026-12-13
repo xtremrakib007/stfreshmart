@@ -763,7 +763,7 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
         amount: result.total,
         name: normalizedCustomer.name,
         phone: normalizedCustomer.phone,
-        siteUrl: String(billCfg.siteUrl || 'https://www.stfreshmart.my').replace(/\/$/, ''),
+        siteUrl: String(billCfg.siteUrl || 'https://sairahtrading.my').replace(/\/$/, ''),
       });
       await orderRef.update({'payment.billId': bill.id, 'payment.url': bill.url});
       result.paymentUrl = bill.url;
@@ -1678,6 +1678,8 @@ exports.registerBusiness = onCall(
         );
       throw e;
     }
+    // Signing up again after closing the account: the ERP may link it again.
+    await db.doc(`deletedAccounts/${uid}`).delete();
     const batch = db.batch();
     batch.create(userRef, {
       role: 'customer',
@@ -2007,6 +2009,56 @@ exports.pushUnregister = onCall(opt, async (req) => {
   if (!token) throw new HttpsError('invalid-argument', 'Not a notification token.');
   await db.doc(`pushDevices/${push.tokenId(token)}`).delete();
   return {ok: true};
+});
+
+// ── Closing an account (functions/account-delete.js) ──
+const accountDelete = require('./account-delete.js');
+const accountDeps = () => ({
+  db,
+  auth: admin.auth(),
+  bucket: admin.storage().bucket(),
+  FieldValue,
+});
+
+// A customer closes their own account (My account → Delete my account, in
+// the app or on the website). They type DELETE and must have just logged in.
+exports.deleteMyAccount = onCall(opt, async (req) => {
+  if (!req.auth) throw new HttpsError('unauthenticated', 'Log in first.');
+  if ((req.data || {}).confirm !== 'DELETE')
+    throw new HttpsError('invalid-argument', 'Type DELETE to confirm.');
+  const uid = req.auth.uid;
+  const profile = await db.doc(`users/${uid}`).get();
+  if (!accountDelete.isCustomerProfile(profile.exists ? profile.data() : null))
+    throw new HttpsError(
+      'failed-precondition',
+      'Staff and admin accounts are closed by an admin (Admin → Staff).',
+    );
+  if (!accountDelete.signedInRecently(req.auth.token, Math.floor(Date.now() / 1000)))
+    throw new HttpsError('unauthenticated', 'For your safety, log in again, then delete.');
+  const r = await accountDelete.closeAccount(accountDeps(), uid, 'self');
+  console.log('[deleteMyAccount]', uid, r);
+  return {ok: true};
+});
+
+// Admin → Account deletions: closes the account of a request left on
+// /delete-account (after checking it is really the customer, e.g. on WhatsApp).
+exports.deleteCustomerAccount = onCall(opt, async (req) => {
+  await guard(req);
+  const d = req.data || {};
+  const uid = accountDelete.uidForPhone(normalizePhone(d.phone));
+  if (!uid) throw new HttpsError('invalid-argument', 'Not a mobile number.');
+  const requestId = d.requestId ? push.cleanDocId(d.requestId) : '';
+  if (d.requestId && !requestId) throw new HttpsError('invalid-argument', 'Unknown request.');
+  const profile = await db.doc(`users/${uid}`).get();
+  if (!accountDelete.isCustomerProfile(profile.exists ? profile.data() : null))
+    throw new HttpsError('failed-precondition', 'This number is a staff account (Admin → Staff).');
+  const r = await accountDelete.closeAccount(accountDeps(), uid, req.auth.uid);
+  if (requestId)
+    await db
+      .doc(`deletionRequests/${requestId}`)
+      .update({status: 'done', doneAt: FieldValue.serverTimestamp(), doneBy: req.auth.uid})
+      .catch(() => {});
+  return {ok: true, ...r};
 });
 
 // Admin → Notifications: a promotion message to every device that asked for

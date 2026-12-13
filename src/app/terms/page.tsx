@@ -158,8 +158,9 @@ export default function Terms() {
           <Section title="Your choices and rights">
             <p>
               You may ask to see or correct your personal data, to stop marketing, or to close your
-              account, by contacting us below. Some details are needed to take orders; without them
-              we may not be able to serve you.
+              account, by contacting us below. You can also delete your account yourself at any time
+              on the <Link href="/delete-account">Delete your account</Link> page. Some details are
+              needed to take orders; without them we may not be able to serve you.
             </p>
           </Section>
           <Section title="Security">

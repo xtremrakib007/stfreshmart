@@ -1073,3 +1073,35 @@ describe('push notifications', () => {
     await assertFails(setDoc(doc(as('admin'), 'pushCampaigns/c2'), {title: 'x'}));
   });
 });
+
+describe('account deletion', () => {
+  const request = (extra = {}) => ({
+    name: 'Kedai Ali',
+    phone: '0123456789',
+    note: '',
+    status: 'new',
+    createdAt: serverTimestamp(),
+    ...extra,
+  });
+  test('anyone can ask, only as new; only admins see and handle requests', async () => {
+    await assertSucceeds(addDoc(collection(guest(), 'deletionRequests'), request()));
+    await assertFails(addDoc(collection(guest(), 'deletionRequests'), request({status: 'done'})));
+    await assertFails(addDoc(collection(guest(), 'deletionRequests'), request({phone: '123'})));
+    await assertFails(addDoc(collection(guest(), 'deletionRequests'), request({extra: 1})));
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'deletionRequests/r1'), {...request()});
+    });
+    await assertFails(getDoc(doc(guest(), 'deletionRequests/r1')));
+    await assertFails(getDoc(doc(customer(), 'deletionRequests/r1')));
+    await assertFails(getDoc(doc(as('staff'), 'deletionRequests/r1')));
+    await assertSucceeds(getDoc(doc(as('admin'), 'deletionRequests/r1')));
+    await assertFails(updateDoc(doc(as('staff'), 'deletionRequests/r1'), {status: 'rejected'}));
+    await assertSucceeds(updateDoc(doc(as('admin'), 'deletionRequests/r1'), {status: 'rejected'}));
+    await assertFails(updateDoc(doc(as('admin'), 'deletionRequests/r1'), {phone: '0199999999'}));
+  });
+  test('closed accounts: admins read, nobody writes', async () => {
+    await assertFails(setDoc(doc(as('admin'), 'deletedAccounts/m60123456789'), {by: 'x'}));
+    await assertFails(getDoc(doc(customer(), 'deletedAccounts/customer')));
+    await assertSucceeds(getDoc(doc(as('admin'), 'deletedAccounts/m60123456789')));
+  });
+});

@@ -307,6 +307,28 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time;
       allow read, update, delete: if isAdmin();
     }
+    // Account deletion (functions/account-delete.js). Anyone may ask on
+    // /delete-account without logging in; admins check it is the customer
+    // and close the account (deleteCustomerAccount), which marks it done.
+    match /deletionRequests/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['name', 'phone', 'note', 'status', 'createdAt'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 80
+        && request.resource.data.phone is string && request.resource.data.phone.size() >= 8
+        && request.resource.data.phone.size() <= 20
+        && request.resource.data.note is string && request.resource.data.note.size() <= 500
+        && request.resource.data.status == 'new'
+        && request.resource.data.createdAt == request.time;
+      allow read, delete: if isAdmin();
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && request.resource.data.status in ['new', 'done', 'rejected'];
+    }
+    // Closed accounts, so the ERP link does not make their login again.
+    match /deletedAccounts/{uid} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
     // Payment gateway keys (Admin → Settings → Online payment): admins and
     // the server only.
     match /private/{id} {

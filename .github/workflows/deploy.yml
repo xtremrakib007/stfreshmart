@@ -1,4 +1,4 @@
-# Publishes the website (stfreshmart.my) to Firebase Hosting, project
+# Publishes the website (sairahtrading.my) to Firebase Hosting, project
 # stfreshperak, on every merge to main — or by hand: Actions → Deploy
 # website → Run workflow. Only Hosting is deployed; Firestore rules,
 # Storage rules and Functions keep their manual, ordered rollout (README).
@@ -14,6 +14,9 @@
 #   NEXT_PUBLIC_RECAPTCHA_V3_SITE_KEY      optional, App Check
 #   NEXT_PUBLIC_FB_VAPID_KEY               optional, the Web Push key pair of
 #                                          Cloud Messaging (Firebase's own if unset)
+# And this repository variable (Variables tab), for the Android app:
+#   TWA_SHA256_FINGERPRINTS                the app's signing-key fingerprints
+#                                          (docs/PLAY_STORE.md)
 name: Deploy website
 
 on:
@@ -77,6 +80,15 @@ jobs:
 
       - name: Build static site
         run: npm run build
+
+      # The Android app (android-twa/) opens full screen only when the website
+      # names its signing keys. Repository variable TWA_SHA256_FINGERPRINTS:
+      # docs/PLAY_STORE.md, step 3.
+      - name: Android app links (assetlinks.json)
+        env:
+          TWA_SHA256_FINGERPRINTS: ${{ vars.TWA_SHA256_FINGERPRINTS }}
+          TWA_PACKAGE: ${{ vars.TWA_PACKAGE }}
+        run: node scripts/assetlinks.mjs out
 
       - name: Verify static export
         run: |

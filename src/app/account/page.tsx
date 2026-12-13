@@ -2,6 +2,16 @@
 import Link from 'next/link';
 import {useStore} from '@/lib/store';
 
+function DeleteLink() {
+  return (
+    <p className="pt-2 text-center text-xs text-ink/60">
+      <Link href="/delete-account" className="underline">
+        Delete my account
+      </Link>
+    </p>
+  );
+}
+
 // A logged-in customer's own portal from the STSB system: orders, delivery
 // progress, invoices, payments and balance. It is the same page as the
 // link STSB sends them on WhatsApp, shown inside the shop.
@@ -19,6 +29,7 @@ export default function Account() {
         <Link href="/" className="btn">
           Browse products
         </Link>
+        <DeleteLink />
       </div>
     );
   if (!user || !(member || pendingApproval))
@@ -51,6 +62,7 @@ export default function Account() {
           Your account page is being prepared. Please check again in about an hour, or contact the
           shop.
         </p>
+        <DeleteLink />
       </div>
     );
   return (
@@ -69,6 +81,7 @@ export default function Account() {
         className="w-full rounded-lg border border-line bg-white"
         style={{height: 'calc(100vh - 220px)', minHeight: 520}}
       />
+      <DeleteLink />
     </div>
   );
 }

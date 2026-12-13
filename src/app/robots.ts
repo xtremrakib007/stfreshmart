@@ -1,4 +1,6 @@
 // robots.txt: search engines may read the shop, not the private pages.
+import {SITE} from '@/lib/site';
+
 export const dynamic = 'force-static';
 
 export default function robots() {
@@ -8,6 +10,6 @@ export default function robots() {
       allow: '/',
       disallow: ['/admin', '/account', '/checkout', '/cart', '/login', '/pay'],
     },
-    sitemap: 'https://www.stfreshmart.my/sitemap.xml',
+    sitemap: `${SITE}/sitemap.xml`,
   };
 }
