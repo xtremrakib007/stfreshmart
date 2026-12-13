@@ -12,6 +12,8 @@
 #                                          the web app config (same values as
 #                                          .env.local; built into the site)
 #   NEXT_PUBLIC_RECAPTCHA_V3_SITE_KEY      optional, App Check
+#   NEXT_PUBLIC_FB_VAPID_KEY               optional, the Web Push key pair of
+#                                          Cloud Messaging (Firebase's own if unset)
 name: Deploy website
 
 on:
@@ -44,6 +46,7 @@ jobs:
       NEXT_PUBLIC_FB_MESSAGING_SENDER_ID: ${{ secrets.NEXT_PUBLIC_FB_MESSAGING_SENDER_ID || '975204803893' }}
       NEXT_PUBLIC_FB_APP_ID: ${{ secrets.NEXT_PUBLIC_FB_APP_ID || '1:975204803893:web:17f1877c4bbd124413987c' }}
       NEXT_PUBLIC_RECAPTCHA_V3_SITE_KEY: ${{ secrets.NEXT_PUBLIC_RECAPTCHA_V3_SITE_KEY }}
+      NEXT_PUBLIC_FB_VAPID_KEY: ${{ secrets.NEXT_PUBLIC_FB_VAPID_KEY }}
     steps:
       - name: Check deploy settings
         run: |

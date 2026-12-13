@@ -47,6 +47,18 @@ Customers can send photos, videos and documents in the shop chat, and can tap "A
 - Files are stored at `chatFiles/{chatId}/…`. Only the chat's customer and chat staff can read them, with a 20 MB limit and a list of allowed types (see `storage.rules`).
 - Deploy `storage.rules` and `firestore.rules` together with this change.
 
+## Push notifications
+
+Shoppers can turn on notifications on Android, desktop browsers and the installed app. On iPhone and iPad (iOS 16.4+), they must first add the shop to the Home Screen and open it from there.
+
+- **Chat replies:** "🔔 Notify me when you reply" in the chat. Replies from shop admin or the ERP are pushed, and tapping one opens the chat.
+- **Order updates:** "🔔 Notify me about this order" after checkout. Each status change (accepted, preparing, ready, on the way, delivered, cancelled) is pushed. A logged-in customer's devices get updates for all their orders.
+- **Deals:** "🔔 Tell me about new deals" on the Promotions page. Admin → Notifications sends a title, message, shop page and optional picture to those devices, at most 10 a day.
+- Once notifications are on, new chats and orders on that device are followed without asking again.
+- Devices are stored in `pushDevices` (functions only) and sends are logged in `pushCampaigns` (admins read). Dead tokens are removed when a send fails.
+- Optional: set the repository secret `NEXT_PUBLIC_FB_VAPID_KEY` to your own Web Push key (Firebase Console → Project settings → Cloud Messaging → Web Push certificates). Without it, Firebase's default key is used.
+- Deploy: functions (`orderStatusPush`, `pushRegister`, `pushUnregister`, `sendPromoPush`, and the updated `chatMessageCreated`), `firestore.rules`, then the website.
+
 ## Known limits / before production
 
 - Deployment/migration sequence matters: deploy the callable and admin UI, sign in as an administrator, use Admin > Products > “Migrate legacy private price fields”, verify completion, and only then deploy the hardened Firestore rules. Until migration completes, legacy fields in existing product documents may still be readable by clients. Back up Firestore first.

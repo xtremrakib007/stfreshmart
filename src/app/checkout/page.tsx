@@ -11,6 +11,8 @@ import {checkOrder, deliveryDates} from '@/lib/delivery';
 import {DeliveryNote, niceDate, useDelivery} from '../delivery-note';
 import {TermsCheck} from '../terms-check';
 import {track} from '@/lib/analytics';
+import {linkPush} from '@/lib/push';
+import {PushPrompt} from '../push-prompt';
 const M = {
   standard: 'STANDARD DELIVERY',
   urgent: 'URGENT DELIVERY',
@@ -52,6 +54,7 @@ export default function Checkout() {
   // Placed order, shown on the confirmation screen (no WhatsApp step: the
   // order is saved here and the ERP picks it up as a Sales Order WEB-…).
   const [done, setDone] = useState<null | {
+    orderId: string;
     ref: string;
     /** One per product: its cartons and pieces together, as the server priced them. */
     lines: {name: string; qtyText: string; amount: number}[];
@@ -293,7 +296,10 @@ export default function Checkout() {
         currency: verified.currency || settings.currency,
       });
       clear();
+      // Notifications already on here: this order's updates come too.
+      linkPush({orderId: verified.orderId});
       setDone({
+        orderId: verified.orderId,
         ref,
         lines: verifiedLines,
         total: verified.total,
@@ -355,6 +361,11 @@ export default function Checkout() {
           >
             📦 Track this order
           </a>
+          <PushPrompt
+            link={{orderId: done.orderId}}
+            label="🔔 Notify me about this order"
+            className="mt-4 text-left"
+          />
         </div>
         <div className="rounded-xl border border-line bg-white p-4 text-sm shadow-sm">
           <p className="font-semibold">

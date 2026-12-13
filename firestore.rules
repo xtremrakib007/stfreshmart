@@ -284,6 +284,15 @@ service cloud.firestore {
       allow read: if isAdmin() || (request.auth != null && request.auth.uid == uid);
       allow write: if false;
     }
+    // Push notifications (functions/push.js): devices and their tokens are
+    // written and read only by functions; admins read the promotion log.
+    match /pushDevices/{id} {
+      allow read, write: if false;
+    }
+    match /pushCampaigns/{id} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
     // "Notify me when back in stock": anyone leaves a WhatsApp number on a
     // product; the ERP's shop link sends the message and marks it sent.
     match /stockAlerts/{id} {

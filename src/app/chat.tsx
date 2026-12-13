@@ -18,6 +18,8 @@ import {db} from '@/lib/firebase';
 import {useStore} from '@/lib/store';
 import {reportError} from '@/lib/errors';
 import {pingErp} from '@/lib/erp-ping';
+import {linkPush} from '@/lib/push';
+import {PushPrompt} from './push-prompt';
 import {LOC} from '@/lib/country';
 import type {TimestampLike} from '@/lib/types';
 import {
@@ -124,6 +126,16 @@ export function ChatButton() {
       stopMsgs();
     };
   }, [chatId]);
+  // A reply notification opens the shop at /?chat=1: open the chat.
+  useEffect(() => {
+    const q = new URLSearchParams(location.search);
+    if (q.get('chat') !== '1') return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- from the address
+    setOpen('chat');
+    q.delete('chat');
+    const rest = q.toString();
+    history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '') + location.hash);
+  }, []);
   // "Ask about this product": open the chat with the product attached.
   useEffect(() => {
     const ask = (e: Event) => {
@@ -193,6 +205,8 @@ export function ChatButton() {
         });
         saveChat(id);
         setChatId(id);
+        // Notifications already on here: replies to this chat come too.
+        linkPush({chatId: id});
       }
       // A file goes to chatFiles/{chat}/ first (storage.rules), then its link.
       const sentFile = file ? await uploadChatFile(id, file) : null;
@@ -341,6 +355,13 @@ export function ChatButton() {
                   ✕
                 </button>
               </div>
+            )}
+            {chatId && msgs.length > 0 && (
+              <PushPrompt
+                link={{chatId}}
+                label="🔔 Notify me when you reply"
+                className="p-2 text-xs"
+              />
             )}
             {err && <p className="text-xs text-red-700">{err}</p>}
             {failedText && wa && (
