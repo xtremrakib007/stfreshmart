@@ -1,7 +1,7 @@
 // sitemap.xml: the shop's public pages, for search engines.
 export const dynamic = 'force-static';
+import {SITE} from '@/lib/site';
 
-const SITE = 'https://www.stfreshmart.my';
 const PAGES = [
   '',
   '/quick-order',

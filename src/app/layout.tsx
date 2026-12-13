@@ -6,8 +6,8 @@ import {ChatButton} from './chat';
 import {Analytics} from './analytics';
 import {Footer} from './footer';
 import {ADDRESS, MAP_URL} from '@/lib/company';
+import {SITE} from '@/lib/site';
 const f = Bricolage_Grotesque({subsets: ['latin'], variable: '--font'});
-const SITE = 'https://www.stfreshmart.my';
 export const metadata = {
   metadataBase: new URL(SITE),
   title: {

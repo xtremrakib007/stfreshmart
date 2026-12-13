@@ -230,6 +230,9 @@ export function Footer() {
             <Link href="/delivery" className="hover:text-white">
               Delivery & FAQ
             </Link>
+            <Link href="/delete-account" className="hover:text-white">
+              Delete account
+            </Link>
           </p>
         </div>
       </div>

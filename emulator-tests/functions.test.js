@@ -1523,3 +1523,91 @@ describe('online payment (Billplz)', () => {
     assert.deepEqual([p.status, p.paidAt], ['paid', '2026-11-24 10:00:00 +0800']);
   });
 });
+
+describe('account deletion', () => {
+  const seed = async (uid) => {
+    await db.doc(`users/${uid}`).set({role: 'customer', active: true, name: 'Kedai Ali'});
+    await db.doc(`savedLists/${uid}`).set({lists: []});
+    await db.doc(`buyAgain/${uid}`).set({items: {}});
+    await db.doc('chats/chat-of-the-customer-0001').set({uid, name: 'Ali', status: 'open'});
+    await db.doc('chats/chat-of-the-customer-0001/messages/m1').set({text: 'hello'});
+    await db.doc('chats/someone-elses-chat-000001').set({uid: 'other', status: 'open'});
+    await db.doc('pushDevices/dev1').set({uid, token: 't'});
+    await db.doc('pushDevices/dev2').set({uid: 'other', token: 't2'});
+    await db.doc('orders/o1').set({customerUid: uid, total: 10, status: 'Delivered'});
+  };
+  const gone = async (p) => !(await db.doc(p).get()).exists;
+
+  test('a customer deletes their own account; orders stay, unlinked', async () => {
+    const uid = 'm60123456789';
+    const email = `${uid}@example.test`;
+    await auth.createUser({uid, email, password: 'test-password-123'});
+    await seed(uid);
+    const res = await fetch(
+      `http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake-api-key`,
+      {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({email, password: 'test-password-123', returnSecureToken: true}),
+      },
+    );
+    const token = (await res.json()).idToken;
+    assert.equal(errorStatus(await call('deleteMyAccount', {}, token)), 'INVALID_ARGUMENT');
+    assert.equal(
+      errorStatus(await call('deleteMyAccount', {confirm: 'DELETE'})),
+      'UNAUTHENTICATED',
+    );
+    const r = await call('deleteMyAccount', {confirm: 'DELETE'}, token);
+    assert.deepEqual(r.result, {ok: true});
+    for (const p of [
+      `users/${uid}`,
+      `savedLists/${uid}`,
+      `buyAgain/${uid}`,
+      'chats/chat-of-the-customer-0001',
+      'chats/chat-of-the-customer-0001/messages/m1',
+      'pushDevices/dev1',
+    ])
+      assert.ok(await gone(p), `${p} deleted`);
+    assert.ok(!(await gone('chats/someone-elses-chat-000001')), 'other chats stay');
+    assert.ok(!(await gone('pushDevices/dev2')), 'other devices stay');
+    const o = (await db.doc('orders/o1').get()).data();
+    assert.equal(o.total, 10);
+    assert.equal(o.customerUid, undefined);
+    assert.equal((await db.doc(`deletedAccounts/${uid}`).get()).data().by, 'self');
+    await assert.rejects(auth.getUser(uid), (e) => e.code === 'auth/user-not-found');
+  });
+
+  test('staff and admins cannot delete themselves this way', async () => {
+    const r = await call('deleteMyAccount', {confirm: 'DELETE'}, staffToken);
+    assert.equal(errorStatus(r), 'FAILED_PRECONDITION');
+    assert.ok(!(await gone('users/staff')));
+  });
+
+  test('an admin closes a requested account and the request is marked done', async () => {
+    const uid = 'm60123456789';
+    await auth.createUser({uid, email: `${uid}@example.test`, password: 'test-password-123'});
+    await seed(uid);
+    await db
+      .doc('deletionRequests/reqAAAAAAAAAAAAAAAA01')
+      .set({name: 'Ali', phone: '012-345 6789', status: 'new'});
+    const args = {phone: '012-345 6789', requestId: 'reqAAAAAAAAAAAAAAAA01'};
+    assert.equal(
+      errorStatus(await call('deleteCustomerAccount', args, staffToken)),
+      'PERMISSION_DENIED',
+    );
+    assert.equal(
+      errorStatus(await call('deleteCustomerAccount', args, customerToken)),
+      'PERMISSION_DENIED',
+    );
+    const r = await call('deleteCustomerAccount', args, adminToken);
+    assert.equal(r.result.ok, true);
+    assert.equal(r.result.orders, 1);
+    assert.ok(await gone(`users/${uid}`));
+    assert.equal(
+      (await db.doc('deletionRequests/reqAAAAAAAAAAAAAAAA01').get()).data().status,
+      'done',
+    );
+    assert.equal((await db.doc(`deletedAccounts/${uid}`).get()).data().by, 'admin');
+    await assert.rejects(auth.getUser(uid), (e) => e.code === 'auth/user-not-found');
+  });
+});

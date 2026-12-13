@@ -18,6 +18,7 @@ import {SettingsTab} from './settings';
 import {Chats, useChats} from './chats';
 import {ReviewsAdmin} from './reviews';
 import {PushTab} from './push';
+import {Deletions} from './deletions';
 
 function beep() {
   try {
@@ -87,6 +88,7 @@ export default function Admin() {
     'Inventory',
     'Suppliers',
     'Staff',
+    'Deletions',
     'Import',
     'Settings',
   ];
@@ -145,6 +147,7 @@ export default function Admin() {
       {shown === 'Notifications' && role === 'admin' && <PushTab />}
       {shown === 'Inventory' && <InventoryHistory />}
       {shown === 'Staff' && role === 'admin' && <Staff />}
+      {shown === 'Deletions' && role === 'admin' && <Deletions />}
       {shown === 'Import' && role === 'admin' && <ImportTab />}
       {shown === 'Settings' && role === 'admin' && <SettingsTab />}
     </div>

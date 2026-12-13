@@ -1,0 +1,73 @@
+// The shop's Android app. Settings: ../twa.properties. Signing: the upload
+// key comes from environment variables (the Android app workflow sets them
+// from repository secrets); without them only a debug build can be made.
+plugins {
+    id 'com.android.application'
+}
+
+def twa = new Properties()
+file('../twa.properties').withInputStream { twa.load(it) }
+def env = System.getenv()
+def hasUploadKey = env.TWA_KEYSTORE_FILE && file(env.TWA_KEYSTORE_FILE).exists()
+
+android {
+    namespace 'com.sairahtrading.shop'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId twa.packageId
+        minSdk 21
+        targetSdk 36
+        versionCode Integer.parseInt(env.TWA_VERSION_CODE ?: twa.versionCode)
+        versionName twa.versionName
+
+        def launchUrl = "https://${twa.host}${twa.startPath}"
+        resValue 'string', 'appName', twa.appName
+        resValue 'string', 'launcherName', twa.launcherName
+        resValue 'string', 'launchUrl', launchUrl
+        manifestPlaceholders = [hostName: twa.host]
+        resValue 'string', 'providerAuthority', "${twa.packageId}.fileprovider"
+        resValue 'color', 'colorPrimary', twa.themeColor
+        resValue 'color', 'navigationColor', twa.navigationColor
+        resValue 'color', 'backgroundColor', twa.backgroundColor
+        resValue 'color', 'iconBackground', '#FFFFFF'
+        // Digital Asset Links: the app says it belongs to the website; the
+        // website says the same in /.well-known/assetlinks.json (made at
+        // deploy from the repository variable TWA_SHA256_FINGERPRINTS). The
+        // quotes are escaped (\") as Android string resources need.
+        resValue 'string', 'assetStatements',
+            "[{\\\"relation\\\": [\\\"delegate_permission/common.handle_all_urls\\\"], \\\"target\\\": {\\\"namespace\\\": \\\"web\\\", \\\"site\\\": \\\"https://${twa.host}\\\"}}]"
+    }
+
+    signingConfigs {
+        if (hasUploadKey) {
+            upload {
+                storeFile file(env.TWA_KEYSTORE_FILE)
+                storePassword env.TWA_KEYSTORE_PASSWORD
+                keyAlias env.TWA_KEY_ALIAS
+                keyPassword env.TWA_KEY_PASSWORD ?: env.TWA_KEYSTORE_PASSWORD
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            if (hasUploadKey) signingConfig signingConfigs.upload
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        checkReleaseBuilds false
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0'
+}
