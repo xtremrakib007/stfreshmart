@@ -14,6 +14,41 @@
 10. After deploying Functions, verify the `expireStockReservations` Cloud Scheduler job exists and its executions succeed. It should run every 10 minutes in `Asia/Kuala_Lumpur`; this scheduled job cancels pending orders whose stock reservation has expired and releases the reserved stock. Confirm this in Cloud Scheduler and Cloud Logging rather than assuming deployment succeeded.
 11. Configure and test Firebase App Check for the production web app before setting `ENFORCE_CHECKOUT_APP_CHECK=true` in the Functions environment. Enforcement is opt-in and remains disabled unless the value is exactly `true`. Verify legitimate customer checkout first after enabling it.
 
+## SaaS company-shop architecture
+
+This repository is Sairah Trading's live shop and the source template for other
+companies' shops. It is **not a shared multi-company Firestore database**:
+each SaaS company receives its own shop Firebase project, while its Sales App
+and ERP run in that company's separate app project. This keeps customer,
+product, order, pricing and settings data isolated between companies.
+
+The SaaS control plane and company onboarding live in the
+[STS repository](https://github.com/xtremrakib007/sts), under
+`saas/`. The STS platform provisions company projects, applies the company's
+branding/configuration to a copy of this shop, and manages plans and deployment.
+Do not add tenant-wide data to Sairah's production Firestore or treat the shop's
+`/signup` page as SaaS-company registration.
+
+There are two different sign-up flows:
+
+- **SaaS company registration:** the platform's `saas/signup/` flow in the STS
+  repository creates a new company's isolated app and shop projects.
+- **Shop customer registration:** this shop's `/signup` page creates a
+  customer application for the current company. Approval and outlet creation
+  remain part of the existing STS ERP workflow.
+
+The `SaaS: update company shops` GitHub Actions workflow in this repository
+notifies STS after changes are merged to `main`. STS then rebuilds and deploys
+the shop copies for eligible companies. It requires the
+`SAAS_STS_DISPATCH_TOKEN` repository secret described in the STS SaaS
+documentation. Sairah's own shop continues to deploy through this repository's
+normal deployment workflow.
+
+Before changing Firebase paths, authentication, Firestore rules, company
+branding, or deployment configuration, check the corresponding SaaS rebrand
+logic and tests in the STS repository. Preserve the separate-project boundary
+and the existing Sairah-to-ERP integration.
+
 ## Prices, cartons and wholesale customers
 
 - **Customer types:** visitors (not logged in), logged-in customers, wholesale customers (shop accounts whose ERP outlet is in the 📦 Wholesale category), and staff/Sales App reps (staff prices).
