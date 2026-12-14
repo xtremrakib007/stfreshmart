@@ -131,24 +131,39 @@ jobs:
       # Each function in functions/index.js by name: a function in the project
       # that is no longer in the code (such as the old HTTPS
       # erpStockRequestCreated) is left alone instead of stopping the deploy.
-      # Delete those in the Firebase console when they are not needed.
+      # In batches of 8 with a pause between: every 2nd gen function is its
+      # own Cloud Run service, and starting all of them at once went over the
+      # project's CPU quota for the region. Every batch is tried; the step
+      # fails at the end if any did, with Google's reason for each function.
       - name: Cloud Functions
+        timeout-minutes: 50
         run: |
-          only=$(node -e "const s=require('fs').readFileSync('functions/index.js','utf8');const n=[...new Set([...s.matchAll(/^exports\.([A-Za-z_\$][\w\$]*)\s*=/gm)].map(m=>'functions:'+m[1]))];if(!n.length)throw new Error('no functions');console.log(n.join(','))")
-          echo "Deploying: $only"
-          # --debug goes to a file; the lines about functions Firebase found
-          # in the project that clash with the code are printed afterwards.
-          if npx --yes "$FIREBASE_TOOLS" deploy --only "$only" --project stfreshperak --non-interactive --debug > "$RUNNER_TEMP/fb.log" 2>&1; then
-            grep -v '^\[debug\]' "$RUNNER_TEMP/fb.log"
-          else
-            grep -v '^\[debug\]' "$RUNNER_TEMP/fb.log"
-            echo "── Debug lines about the function that stopped the deploy:"
-            bad=$(grep -o '\[[A-Za-z0-9_]*(asia-southeast1)\] Changing' "$RUNNER_TEMP/fb.log" | head -1 | sed 's/^\[\([^(]*\).*/\1/' || true)
-            [ -n "$bad" ] && grep -i "$bad" "$RUNNER_TEMP/fb.log" | grep -v -i 'bearer\|ya29\.' | cut -c1-1500 | head -40 || true
-            echo "::error title=Functions not deployed::The rules above were deployed. Functions need the Blaze plan and the roles listed at the top of this file; the log above says which."
+          names=$(node -e "const s=require('fs').readFileSync('functions/index.js','utf8');const n=[...new Set([...s.matchAll(/^exports\.([A-Za-z_\$][\w\$]*)\s*=/gm)].map(m=>'functions:'+m[1]))];if(!n.length)throw new Error('no functions');console.log(n.join(' '))")
+          set -- $names
+          batch=0; failed=""
+          while [ $# -gt 0 ]; do
+            only=""; for i in 1 2 3 4 5 6 7 8; do [ $# -gt 0 ] || break; only="${only:+$only,}$1"; shift; done
+            batch=$((batch + 1))
+            [ $batch -gt 1 ] && sleep 60
+            echo "── Batch $batch: $only"
+            log="$RUNNER_TEMP/fb-$batch.log"
+            if npx --yes "$FIREBASE_TOOLS" deploy --only "$only" --project stfreshperak --non-interactive --debug > "$log" 2>&1; then
+              grep -E 'Successful (create|update)|Deploy complete' "$log" || true
+            else
+              grep -v '^\[debug\]' "$log" | grep -vE '^\s*$' | tail -25
+              echo "── Why (Google's messages):"
+              grep '"done":true' "$log" | grep -oE '"message":"Could not[^"]{0,200}' | sort -u || true
+              bad=$(grep -o '\[[A-Za-z0-9_]*(asia-southeast1)\] Changing' "$log" | head -1 | sed 's/^\[\([^(]*\).*/\1/' || true)
+              [ -n "$bad" ] && grep -i "$bad" "$log" | grep -v -i 'bearer\|ya29\.' | cut -c1-1500 | head -20 || true
+              failed="$failed $batch"
+            fi
+          done
+          if [ -n "$failed" ]; then
+            echo "::error title=Functions not deployed::Batch(es)$failed of $batch failed; the log above says why. The rest were deployed, and so were the rules. Functions need the Blaze plan and the roles listed at the top of this file."
             exit 1
           fi
+          echo "All $batch batches deployed."
 
       - name: Remove the key
         if: always()
-        run: rm -f "$RUNNER_TEMP/sa.json" "$RUNNER_TEMP/fb.log"
+        run: rm -f "$RUNNER_TEMP/sa.json" "$RUNNER_TEMP"/fb*.log
