@@ -73,6 +73,28 @@ jobs:
         run: npm ci
         working-directory: functions
 
+      # What functions the project has, as Google reports them (1st gen,
+      # 2nd gen and Cloud Run), to see why a deploy says a Firestore trigger
+      # already exists as an HTTPS function. Only reads; never fails the run.
+      - name: Functions in the project (read only)
+        continue-on-error: true
+        run: |
+          gcloud auth activate-service-account --key-file="$GOOGLE_APPLICATION_CREDENTIALS" --quiet >/dev/null 2>&1 || true
+          T=$(gcloud auth print-access-token 2>/dev/null) || { echo "No access token: skipped"; exit 0; }
+          api() { curl -sS -H "Authorization: Bearer $T" "$1"; }
+          echo "── Cloud Functions 2nd gen (v2 API): name | environment | state | trigger"
+          api "https://cloudfunctions.googleapis.com/v2/projects/stfreshperak/locations/-/functions?pageSize=200" \
+            | jq -r '.functions[]? | [(.name|split("/")|.[3]+"/"+.[5]), .environment, .state, (.eventTrigger.eventType // "HTTP")] | join(" | ")' || true
+          echo "── Cloud Functions 1st gen (v1 API): name | status | trigger"
+          api "https://cloudfunctions.googleapis.com/v1/projects/stfreshperak/locations/-/functions?pageSize=200" \
+            | jq -r '.functions[]? | [(.name|split("/")|.[3]+"/"+.[5]), .status, (.eventTrigger.eventType // (if .httpsTrigger then "HTTP" else "?" end))] | join(" | ")' || true
+          echo "── Cloud Run services (asia-southeast1): name | created by"
+          api "https://run.googleapis.com/v2/projects/stfreshperak/locations/asia-southeast1/services?pageSize=200" \
+            | jq -r '.services[]? | [(.name|split("/")|.[5]), (.labels["goog-managed-by"] // .labels["goog-drz-cloudfunctions-id"] // "")] | join(" | ")' || true
+          echo "── Anything else answering to productCreated"
+          api "https://cloudfunctions.googleapis.com/v2/projects/stfreshperak/locations/asia-southeast1/functions/productCreated" | jq -c '{name, environment, state, eventTrigger, url: .serviceConfig.uri}' 2>/dev/null || true
+          api "https://cloudfunctions.googleapis.com/v1/projects/stfreshperak/locations/asia-southeast1/functions/productCreated" | jq -c '{name, status, httpsTrigger, eventTrigger, error}' 2>/dev/null || true
+
       # Each function in functions/index.js by name: a function in the project
       # that is no longer in the code (such as the old HTTPS
       # erpStockRequestCreated) is left alone instead of stopping the deploy.
@@ -81,9 +103,19 @@ jobs:
         run: |
           only=$(node -e "const s=require('fs').readFileSync('functions/index.js','utf8');const n=[...new Set([...s.matchAll(/^exports\.([A-Za-z_\$][\w\$]*)\s*=/gm)].map(m=>'functions:'+m[1]))];if(!n.length)throw new Error('no functions');console.log(n.join(','))")
           echo "Deploying: $only"
-          npx --yes "$FIREBASE_TOOLS" deploy --only "$only" --project stfreshperak --non-interactive \
-            || { echo "::error title=Functions not deployed::The rules above were deployed. Functions need the Blaze plan and the roles listed at the top of this file; the log above says which."; exit 1; }
+          # --debug goes to a file; the lines about functions Firebase found
+          # in the project that clash with the code are printed afterwards.
+          if npx --yes "$FIREBASE_TOOLS" deploy --only "$only" --project stfreshperak --non-interactive --debug > "$RUNNER_TEMP/fb.log" 2>&1; then
+            grep -v '^\[debug\]' "$RUNNER_TEMP/fb.log"
+          else
+            grep -v '^\[debug\]' "$RUNNER_TEMP/fb.log"
+            echo "── Debug lines about the function that stopped the deploy:"
+            bad=$(grep -o '\[[A-Za-z0-9_]*(asia-southeast1)\] Changing' "$RUNNER_TEMP/fb.log" | head -1 | sed 's/^\[\([^(]*\).*/\1/' || true)
+            [ -n "$bad" ] && grep -i "$bad" "$RUNNER_TEMP/fb.log" | grep -v -i 'bearer\|ya29\.' | cut -c1-1500 | head -40 || true
+            echo "::error title=Functions not deployed::The rules above were deployed. Functions need the Blaze plan and the roles listed at the top of this file; the log above says which."
+            exit 1
+          fi
 
       - name: Remove the key
         if: always()
-        run: rm -f "$RUNNER_TEMP/sa.json"
+        run: rm -f "$RUNNER_TEMP/sa.json" "$RUNNER_TEMP/fb.log"
