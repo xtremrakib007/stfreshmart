@@ -131,18 +131,19 @@ jobs:
       # Each function in functions/index.js by name: a function in the project
       # that is no longer in the code (such as the old HTTPS
       # erpStockRequestCreated) is left alone instead of stopping the deploy.
-      # In batches of 8 with a pause between: every 2nd gen function is its
+      # In batches of 4 with a pause between: every 2nd gen function is its
       # own Cloud Run service, and starting all of them at once went over the
-      # project's CPU quota for the region. Every batch is tried; the step
-      # fails at the end if any did, with Google's reason for each function.
+      # project's CPU quota for the region (8 at a time still did; 4 worked).
+      # Every batch is tried; the step fails at the end if any did, with
+      # Google's reason for each function.
       - name: Cloud Functions
-        timeout-minutes: 50
+        timeout-minutes: 90
         run: |
           names=$(node -e "const s=require('fs').readFileSync('functions/index.js','utf8');const n=[...new Set([...s.matchAll(/^exports\.([A-Za-z_\$][\w\$]*)\s*=/gm)].map(m=>'functions:'+m[1]))];if(!n.length)throw new Error('no functions');console.log(n.join(' '))")
           set -- $names
           batch=0; failed=""
           while [ $# -gt 0 ]; do
-            only=""; for i in 1 2 3 4 5 6 7 8; do [ $# -gt 0 ] || break; only="${only:+$only,}$1"; shift; done
+            only=""; for i in 1 2 3 4; do [ $# -gt 0 ] || break; only="${only:+$only,}$1"; shift; done
             batch=$((batch + 1))
             [ $batch -gt 1 ] && sleep 60
             echo "── Batch $batch: $only"
