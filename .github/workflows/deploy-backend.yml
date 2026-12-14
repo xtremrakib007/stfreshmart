@@ -95,6 +95,39 @@ jobs:
           api "https://cloudfunctions.googleapis.com/v2/projects/stfreshperak/locations/asia-southeast1/functions/productCreated" | jq -c '{name, environment, state, eventTrigger, url: .serviceConfig.uri}' 2>/dev/null || true
           api "https://cloudfunctions.googleapis.com/v1/projects/stfreshperak/locations/asia-southeast1/functions/productCreated" | jq -c '{name, status, httpsTrigger, eventTrigger, error}' 2>/dev/null || true
 
+      # A deploy that stopped half way can leave a 2nd gen function FAILED with
+      # no trigger. Firebase then reads it as an HTTPS function and refuses to
+      # deploy the Firestore trigger of the same name ("Changing from an HTTPS
+      # function to a background triggered function"). Deleted here, only when
+      # it is FAILED, has no trigger, and is a Firestore trigger in the code
+      # or no longer in the code at all. Working functions, and the code's
+      # HTTPS and scheduled functions, are never touched.
+      - name: Remove broken half-made functions
+        run: |
+          gcloud auth activate-service-account --key-file="$GOOGLE_APPLICATION_CREDENTIALS" --quiet >/dev/null 2>&1 || true
+          T=$(gcloud auth print-access-token)
+          B=https://cloudfunctions.googleapis.com/v2
+          all=$(node -e "const s=require('fs').readFileSync('functions/index.js','utf8');console.log([...s.matchAll(/^exports\.(\w+)\s*=/gm)].map(m=>m[1]).join(' '))")
+          triggers=$(node -e "const s=require('fs').readFileSync('functions/index.js','utf8');console.log([...s.matchAll(/^exports\.(\w+)\s*=\s*onDocument/gm)].map(m=>m[1]).join(' '))")
+          broken=$(curl -sS -f -H "Authorization: Bearer $T" "$B/projects/stfreshperak/locations/-/functions?pageSize=200" \
+            | jq -r '.functions[]? | select(.state=="FAILED" and (.eventTrigger==null)) | .name')
+          for full in $broken; do
+            n=${full##*/}
+            if [[ " $triggers " == *" $n "* ]] || [[ " $all " != *" $n "* ]]; then
+              echo "Deleting broken function $n (FAILED, no trigger)"
+              op=$(curl -sS -f -X DELETE -H "Authorization: Bearer $T" "$B/$full" | jq -r .name)
+              for i in $(seq 1 40); do
+                done_=$(curl -sS -H "Authorization: Bearer $T" "$B/$op" | jq -r '.done // false')
+                [ "$done_" = true ] && break
+                sleep 6
+              done
+              curl -sS -H "Authorization: Bearer $T" "$B/$op" | jq -c '{done, error}'
+            else
+              echo "Leaving $n (FAILED, but the code has it as an HTTPS or scheduled function; the deploy repairs it)"
+            fi
+          done
+          [ -n "$broken" ] || echo "No broken functions."
+
       # Each function in functions/index.js by name: a function in the project
       # that is no longer in the code (such as the old HTTPS
       # erpStockRequestCreated) is left alone instead of stopping the deploy.
