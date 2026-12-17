@@ -450,5 +450,7 @@
     'Your order is saved, but the payment did not go through. Call or WhatsApp us to pay another way, or pay on delivery.': 'अर्डर राखियो, तर भुक्तानी भएन। अर्को तरिकाले तिर्न फोन वा WhatsApp गर्नुहोस्, वा डेलिभरीमा तिर्नुहोस्।',
     'Paid online': 'अनलाइन तिरियो',
     'Waiting for online payment': 'अनलाइन भुक्तानी पर्खँदै',
+    'Your order {ref} is below: check it, then add it to your cart.': 'तपाईंको अर्डर {ref} तल छ: जाँच गर्नुहोस्, त्यसपछि कार्टमा थप्नुहोस्।',
+    'Your order is below: check it, then add it to your cart.': 'तपाईंको अर्डर तल छ: जाँच गर्नुहोस्, त्यसपछि कार्टमा थप्नुहोस्।',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

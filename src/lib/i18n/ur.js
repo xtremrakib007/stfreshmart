@@ -450,5 +450,7 @@
     'Your order is saved, but the payment did not go through. Call or WhatsApp us to pay another way, or pay on delivery.': 'آرڈر محفوظ ہے، مگر ادائیگی نہیں ہوئی۔ دوسرے طریقے سے ادائیگی کے لیے کال یا WhatsApp کریں، یا ڈیلیوری پر دیں۔',
     'Paid online': 'آن لائن ادا',
     'Waiting for online payment': 'آن لائن ادائیگی کا انتظار',
+    'Your order {ref} is below: check it, then add it to your cart.': 'آپ کا آرڈر {ref} نیچے ہے: دیکھ لیں، پھر کارٹ میں شامل کریں۔',
+    'Your order is below: check it, then add it to your cart.': 'آپ کا آرڈر نیچے ہے: دیکھ لیں، پھر کارٹ میں شامل کریں۔',
   });
 })(typeof window !== 'undefined' ? window : globalThis);
