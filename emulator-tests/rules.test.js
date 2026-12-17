@@ -21,6 +21,7 @@ const {
   setLogLevel,
   query,
   where,
+  Timestamp,
 } = require('firebase/firestore');
 
 // Denied writes are expected here; keep the SDK from logging each one.
@@ -978,6 +979,61 @@ describe('my usual lists', () => {
         updatedAt: serverTimestamp(),
       }),
     );
+  });
+});
+
+describe('favourites, standing orders and cart reminders', () => {
+  test('a customer keeps only their own favourites', async () => {
+    const fav = (skus) => ({skus, updatedAt: serverTimestamp()});
+    await assertSucceeds(setDoc(doc(as('cust1'), 'favourites/cust1'), fav(['ACTIVE1'])));
+    await assertSucceeds(getDoc(doc(as('cust1'), 'favourites/cust1')));
+    await assertFails(getDoc(doc(as('cust2'), 'favourites/cust1')));
+    await assertFails(setDoc(doc(as('cust2'), 'favourites/cust1'), fav(['ACTIVE1'])));
+    await assertFails(
+      setDoc(
+        doc(as('cust1'), 'favourites/cust1'),
+        fav(Array.from({length: 301}, (_, i) => `S${i}`)),
+      ),
+    );
+    await assertFails(setDoc(doc(as('cust1'), 'favourites/cust1'), {...fav([]), admin: true}));
+  });
+  test('standing orders: their own, at most 5', async () => {
+    const plan = {
+      id: 'p1',
+      name: 'Weekly',
+      items: [{sku: 'ACTIVE1', unit: 'PCS', qty: 3}],
+      weekday: 1,
+      every: 1,
+      nextDate: '2026-12-21',
+      active: true,
+    };
+    const so = (plans) => ({plans, updatedAt: serverTimestamp()});
+    await assertSucceeds(setDoc(doc(as('cust1'), 'standingOrders/cust1'), so([plan])));
+    await assertFails(getDoc(doc(as('cust2'), 'standingOrders/cust1')));
+    await assertFails(setDoc(doc(guest(), 'standingOrders/cust1'), so([plan])));
+    await assertFails(
+      setDoc(
+        doc(as('cust1'), 'standingOrders/cust1'),
+        so(Array.from({length: 6}, (_, i) => ({...plan, id: `p${i}`}))),
+      ),
+    );
+  });
+  test('the cart size: written by its owner only, read by nobody', async () => {
+    const cart = (count, extra = {}) => ({count, updatedAt: serverTimestamp(), ...extra});
+    await assertSucceeds(
+      setDoc(
+        doc(as('cust1'), 'carts/cust1'),
+        cart(3, {remindAfter: Timestamp.fromMillis(Date.now() + 3 * 3600000)}),
+      ),
+    );
+    await assertSucceeds(setDoc(doc(as('cust1'), 'carts/cust1'), cart(0)));
+    await assertFails(getDoc(doc(as('cust1'), 'carts/cust1')), 'the server reads it');
+    await assertFails(setDoc(doc(as('cust2'), 'carts/cust1'), cart(1)));
+    await assertFails(
+      setDoc(doc(as('cust1'), 'carts/cust1'), cart(1, {remindedAt: 'x'})),
+      'not its reminder',
+    );
+    await assertFails(setDoc(doc(as('cust1'), 'carts/cust1'), cart(101)));
   });
 });
 

@@ -5,6 +5,7 @@ import {useState} from 'react';
 import Link from 'next/link';
 import {useStore} from '@/lib/store';
 import {NotifyButton} from './notify';
+import {FavouriteButton} from '@/lib/favourites';
 import {CTN, cartonSize, sellsCartons, sellsPieces} from '@/lib/pricing';
 import type {Product} from '@/lib/types';
 
@@ -179,7 +180,8 @@ export function ProductCard({p, from = ''}: {p: Product; from?: string}) {
   const money = (v: number) => `${settings.currency}${v.toFixed(2)}`;
 
   return (
-    <article className="group flex h-full flex-col overflow-hidden rounded-xl border border-line bg-white transition-shadow hover:shadow-lg">
+    <article className="group relative flex h-full flex-col overflow-hidden rounded-xl border border-line bg-white transition-shadow hover:shadow-lg">
+      <FavouriteButton sku={p.id} name={p.name} className="absolute right-2 top-2 z-10" />
       <Link href={href} className="relative block aspect-square overflow-hidden bg-white">
         {p.imageUrl ? (
           <img

@@ -104,6 +104,7 @@ export function Footer() {
   const shop: [string, string][] = [
     ['/', 'Browse products'],
     ['/quick-order', 'Quick order'],
+    ['/favourites', 'My favourites'],
     ['/promotions', 'Promotions'],
     ['/cart', 'Cart'],
     ['/track', 'Track your order'],

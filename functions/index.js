@@ -805,6 +805,14 @@ async function countSales(lines) {
 
 /** Adds an order's lines to buyAgain/{uid}: how often each item was bought and the last order. */
 async function rememberPurchase(uid, lines) {
+  // The cart became an order: no reminder about it (functions/repeat-orders.js).
+  await db
+    .doc(`carts/${uid}`)
+    .set(
+      {count: 0, remindAfter: FieldValue.delete(), orderedAt: FieldValue.serverTimestamp()},
+      {merge: true},
+    )
+    .catch((e) => console.warn('[cart]', e.message));
   try {
     const items = {};
     for (const l of lines || []) {
@@ -2004,6 +2012,79 @@ exports.pushRegister = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced
   });
   return {ok: true, promos};
 });
+
+// ═══ Standing orders and cart reminders (functions/repeat-orders.js) ═══
+const repeat = require('./repeat-orders.js');
+const devicesOf = async (uid) =>
+  (await db.collection('pushDevices').where('uid', '==', uid).limit(20).get()).docs;
+// Every morning: tomorrow's standing orders get a reminder; passed dates move on.
+exports.standingOrderReminders = onSchedule(
+  {schedule: '20 9 * * *', timeZone: LOC.timeZone, region: 'asia-southeast1', maxInstances: 1},
+  async () => {
+    const today = new Intl.DateTimeFormat('en-CA', {timeZone: LOC.timeZone}).format(new Date());
+    const all = await db.collection('standingOrders').get();
+    for (const d of all.docs) {
+      try {
+        const plans = (d.data().plans || []).map(repeat.cleanPlan).filter(Boolean);
+        const steps = plans.map((p) => repeat.step(p, today));
+        if (!steps.some((x) => x.changed)) continue;
+        const due = steps.filter((x) => x.remind).map((x) => x.plan);
+        if (due.length) {
+          const devices = await devicesOf(d.id);
+          for (const plan of due)
+            if (devices.length) await sendToDevices(devices, repeat.standingPush(plan));
+        }
+        await d.ref.update({
+          plans: steps.map((x) => x.plan),
+          checkedAt: FieldValue.serverTimestamp(),
+        });
+      } catch (e) {
+        console.warn('[standing]', d.id, e.message);
+      }
+    }
+  },
+);
+// Every 30 minutes: one reminder for a cart left a few hours ago.
+exports.cartReminders = onSchedule(
+  {
+    schedule: 'every 30 minutes',
+    timeZone: LOC.timeZone,
+    region: 'asia-southeast1',
+    maxInstances: 1,
+  },
+  async () => {
+    const now = Date.now();
+    const due = await db
+      .collection('carts')
+      .where('remindAfter', '<=', Timestamp.fromMillis(now))
+      .limit(200)
+      .get();
+    for (const d of due.docs) {
+      const c = d.data();
+      try {
+        // Quiet hours: 9 pm to 9 am the reminder waits.
+        const hour = Number(
+          new Intl.DateTimeFormat('en-GB', {
+            timeZone: LOC.timeZone,
+            hour: '2-digit',
+            hourCycle: 'h23',
+          }).format(new Date(now)),
+        );
+        if (hour < 9 || hour >= 21) continue;
+        if (repeat.cartDue(c, now)) {
+          const devices = await devicesOf(d.id);
+          if (devices.length) await sendToDevices(devices, repeat.cartPush(Number(c.count)));
+        }
+        await d.ref.update({
+          remindAfter: FieldValue.delete(),
+          remindedAt: FieldValue.serverTimestamp(),
+        });
+      } catch (e) {
+        console.warn('[cart reminder]', d.id, e.message);
+      }
+    }
+  },
+);
 
 // Notifications turned off on this device.
 exports.pushUnregister = onCall(opt, async (req) => {

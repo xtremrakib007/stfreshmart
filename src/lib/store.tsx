@@ -2,7 +2,17 @@
 import {staffRoleOf} from './staff-roles';
 import {createContext, useContext, useEffect, useMemo, useState, ReactNode} from 'react';
 import {onAuthStateChanged, User} from 'firebase/auth';
-import {collection, doc, getDoc, onSnapshot, query, where} from 'firebase/firestore';
+import {
+  collection,
+  doc,
+  getDoc,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  setDoc,
+  Timestamp,
+  where,
+} from 'firebase/firestore';
 import {auth, db} from './firebase';
 import {takeSsoTicket, redeemSso} from './sso';
 import {reportError} from './errors';
@@ -179,6 +189,34 @@ export function Providers({children}: {children: ReactNode}) {
       localStorage.setItem('fh-cart', JSON.stringify(cart));
     } catch {}
   }, [cart]);
+  // A signed-in customer's cart size, for one reminder a few hours after they
+  // leave it (functions/repeat-orders.js). Written only when the cart changes,
+  // so opening the site again does not start the wait over.
+  const cartUid = user && role === 'customer' ? user.uid : '';
+  useEffect(() => {
+    if (!cartUid) return;
+    const count = Object.keys(cart).length;
+    const sig = `${cartUid}:${JSON.stringify(cart)}`;
+    let last = '';
+    try {
+      last = localStorage.getItem('fh-cart-sent') || '';
+    } catch {}
+    if (sig === last) return;
+    const t = setTimeout(() => {
+      setDoc(doc(db, 'carts', cartUid), {
+        count: Math.min(100, count),
+        updatedAt: serverTimestamp(),
+        ...(count > 0 ? {remindAfter: Timestamp.fromMillis(Date.now() + 3 * 3600000)} : {}),
+      })
+        .then(() => {
+          try {
+            localStorage.setItem('fh-cart-sent', sig);
+          } catch {}
+        })
+        .catch((e) => reportError('cart:save', e));
+    }, 8000);
+    return () => clearTimeout(t);
+  }, [cart, cartUid]);
   useEffect(
     () =>
       onAuthStateChanged(auth, async (u) => {

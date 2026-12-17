@@ -1,6 +1,7 @@
 import './globals.css';
 import {Bricolage_Grotesque} from 'next/font/google';
 import {Providers} from '@/lib/store';
+import {FavouritesProvider} from '@/lib/favourites';
 import {Nav} from './nav';
 import {ChatButton} from './chat';
 import {Analytics} from './analytics';
@@ -51,11 +52,13 @@ export default function Root({children}: {children: React.ReactNode}) {
           dangerouslySetInnerHTML={{__html: JSON.stringify(BUSINESS)}}
         />
         <Providers>
-          <Nav />
-          <main className="mx-auto max-w-7xl px-4 pb-16 pt-5">{children}</main>
-          <Footer />
-          <ChatButton />
-          <Analytics />
+          <FavouritesProvider>
+            <Nav />
+            <main className="mx-auto max-w-7xl px-4 pb-16 pt-5">{children}</main>
+            <Footer />
+            <ChatButton />
+            <Analytics />
+          </FavouritesProvider>
         </Providers>
       </body>
     </html>
