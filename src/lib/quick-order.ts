@@ -71,3 +71,31 @@ export function unitFor(p: Product, wantsCarton: boolean): Unit {
   if (wantsCarton && sellsCartons(p)) return CTN;
   return sellsPieces(p) ? PCS : CTN;
 }
+
+/**
+ * "Order again" from the customer's account page (the ERP customer portal,
+ * sts functions/customer-portal.js reorderLines): the quick order link's
+ * ?lines= in an exact form, one product and unit per line:
+ * "CODE<tab>qty<tab>c" (cartons) or "…<tab>p" (pieces). The code is the
+ * product id, else its name. Read exactly, so a number code ("123 4") is
+ * never taken for a quantity.
+ */
+export function readReorder(lines: string, products: Product[]): ParsedLine[] {
+  const out: ParsedLine[] = [];
+  for (const line of String(lines || '')
+    .split(/\r?\n/)
+    .slice(0, 80)) {
+    const [code = '', q = '', u = ''] = line.split('\t');
+    const c = code.trim().slice(0, 100);
+    const qty = Math.floor(Number(q));
+    if (!c || !(qty > 0)) continue;
+    const exact = products.filter((p) => p.id.toLowerCase() === c.toLowerCase());
+    out.push({
+      text: `${c} ${Math.min(qty, 99999)}${u === 'c' ? ' ctn' : ''}`,
+      qty: Math.min(qty, 99999),
+      wantsCarton: u === 'c',
+      matches: exact.length ? exact : findProducts(c, products),
+    });
+  }
+  return out;
+}

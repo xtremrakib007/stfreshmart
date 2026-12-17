@@ -450,5 +450,7 @@
     'Your order is saved, but the payment did not go through. Call or WhatsApp us to pay another way, or pay on delivery.': 'บันทึกคำสั่งซื้อแล้ว แต่ชำระไม่สำเร็จ โทรหรือ WhatsApp เพื่อจ่ายวิธีอื่น หรือจ่ายปลายทาง',
     'Paid online': 'ชำระออนไลน์แล้ว',
     'Waiting for online payment': 'รอการชำระออนไลน์',
+    'Your order {ref} is below: check it, then add it to your cart.': 'คำสั่งซื้อ {ref} ของคุณอยู่ด้านล่าง: ตรวจสอบ แล้วเพิ่มลงในรถเข็น',
+    'Your order is below: check it, then add it to your cart.': 'คำสั่งซื้อของคุณอยู่ด้านล่าง: ตรวจสอบ แล้วเพิ่มลงในรถเข็น',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

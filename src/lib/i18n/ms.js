@@ -450,5 +450,7 @@
     'Your order is saved, but the payment did not go through. Call or WhatsApp us to pay another way, or pay on delivery.': 'Pesanan anda disimpan, tetapi bayaran tidak berjaya. Hubungi atau WhatsApp kami untuk membayar dengan cara lain, atau bayar semasa terima.',
     'Paid online': 'Dibayar dalam talian',
     'Waiting for online payment': 'Menunggu bayaran dalam talian',
+    'Your order {ref} is below: check it, then add it to your cart.': 'Pesanan anda {ref} ada di bawah: semak, kemudian tambah ke troli.',
+    'Your order is below: check it, then add it to your cart.': 'Pesanan anda ada di bawah: semak, kemudian tambah ke troli.',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

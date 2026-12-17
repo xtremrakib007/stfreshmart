@@ -1,11 +1,11 @@
 'use client';
 // Quick order: type or paste an order (code or name and quantity per line)
 // and add it all to the cart, or reorder one of "My usual lists".
-import {useMemo, useState} from 'react';
+import {useEffect, useMemo, useRef, useState} from 'react';
 import Link from 'next/link';
 import {useStore} from '@/lib/store';
 import {CTN, PCS, cartonSize, sellsCartons, sellsPieces} from '@/lib/pricing';
-import {parseOrder, unitFor, type Unit} from '@/lib/quick-order';
+import {parseOrder, readReorder, unitFor, type ParsedLine, type Unit} from '@/lib/quick-order';
 import {newListId, useSavedLists, type ListItem, type SavedList} from '@/lib/saved-lists';
 import type {Product} from '@/lib/types';
 import {PageHead} from '../info';
@@ -22,9 +22,7 @@ export default function QuickOrder() {
   const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
   const money = (v: number) => `${settings.currency}${v.toFixed(2)}`;
 
-  function check() {
-    setMsg('');
-    const parsed = parseOrder(text, products);
+  function show(parsed: ParsedLine[]) {
     setRows(
       parsed.map((l, i) => ({
         key: `${i}-${l.text}`,
@@ -35,6 +33,35 @@ export default function QuickOrder() {
         qty: l.qty,
       })),
     );
+  }
+  // "Order again" from the account page: ?lines= (and ?from= the order
+  // number) fills the order in once the products have loaded.
+  const typed = useRef<HTMLElement>(null);
+  const reorderDone = useRef(false);
+  useEffect(() => {
+    if (reorderDone.current || !products.length) return;
+    const qs = new URLSearchParams(window.location.search);
+    const lines = qs.get('lines');
+    if (!lines) return;
+    reorderDone.current = true;
+    const parsed = readReorder(lines, products);
+    if (!parsed.length) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the link
+    setText(parsed.map((l) => l.text).join('\n'));
+    show(parsed);
+    const from = (qs.get('from') || '').slice(0, 40);
+    setMsg(
+      from
+        ? `Your order ${from} is below: check it, then add it to your cart.`
+        : 'Your order is below: check it, then add it to your cart.',
+    );
+    setTimeout(() => typed.current?.scrollIntoView({behavior: 'smooth', block: 'start'}), 100);
+  }, [products]);
+
+  function check() {
+    setMsg('');
+    const parsed = parseOrder(text, products);
+    show(parsed);
     if (!parsed.length)
       setMsg('Type one product per line, e.g. “S001 10” or “Chicken wings 5 ctn”.');
   }
@@ -176,7 +203,10 @@ export default function QuickOrder() {
       </section>
 
       {/* Type or paste */}
-      <section className="space-y-3 rounded-2xl border border-line bg-white p-4 sm:p-5">
+      <section
+        ref={typed}
+        className="scroll-mt-24 space-y-3 rounded-2xl border border-line bg-white p-4 sm:p-5"
+      >
         <h2 className="text-lg font-bold">Type or paste your order</h2>
         <p className="text-sm text-ink/60">
           One product per line: the code or name, then the quantity. Add “ctn” for cartons.
