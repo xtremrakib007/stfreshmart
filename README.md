@@ -59,6 +59,14 @@ Shoppers can turn on notifications on Android, desktop browsers and the installe
 - Optional: set the repository secret `NEXT_PUBLIC_FB_VAPID_KEY` to your own Web Push key (Firebase Console → Project settings → Cloud Messaging → Web Push certificates). Without it, Firebase's default key is used.
 - Deploy: functions (`orderStatusPush`, `pushRegister`, `pushUnregister`, `sendPromoPush`, and the updated `chatMessageCreated`), `firestore.rules`, then the website.
 
+## Favourites, standing orders and cart reminders
+
+- **Favourites:** ♡ on every product card. Signed-in customers keep them in `favourites/{uid}` (any device); guests in the browser. **My favourites** (`/favourites`, in the menu and footer) lists them ready to add.
+- **Standing orders:** on Quick order, **🔁 Repeat** on one of "My usual lists" (signed in) repeats it every week or two on a chosen day (`standingOrders/{uid}`, at most 5). The day before, at 9:20 am, the customer's devices get a reminder (`standingOrderReminders`); tapping it opens `/quick-order?standing=<id>`, which puts the list in the cart to check and place through the normal checkout, so prices, stock and payment are checked as usual. Pause, resume or stop on the same page.
+- **Cart reminders:** a signed-in customer's cart size is kept in `carts/{uid}` (only they write it, nobody reads it but the functions). If they leave products in it, one push reminder goes out 3 hours later (`cartReminders`, every 30 minutes, not between 9 pm and 9 am, not for carts older than 2 days). Placing an order cancels it.
+- Reminders reach customers who have notifications on. Deleting an account also deletes these three records.
+- Deploy: functions (`standingOrderReminders`, `cartReminders`, the updated `createOrder` and `deleteMyAccount`), `firestore.rules`, then the website.
+
 ## Known limits / before production
 
 - Deployment/migration sequence matters: deploy the callable and admin UI, sign in as an administrator, use Admin > Products > “Migrate legacy private price fields”, verify completion, and only then deploy the hardened Firestore rules. Until migration completes, legacy fields in existing product documents may still be readable by clients. Back up Firestore first.

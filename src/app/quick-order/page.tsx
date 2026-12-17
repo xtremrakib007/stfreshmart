@@ -7,6 +7,14 @@ import {useStore} from '@/lib/store';
 import {CTN, PCS, cartonSize, sellsCartons, sellsPieces} from '@/lib/pricing';
 import {parseOrder, readReorder, unitFor, type ParsedLine, type Unit} from '@/lib/quick-order';
 import {newListId, useSavedLists, type ListItem, type SavedList} from '@/lib/saved-lists';
+import {
+  MAX_PLANS,
+  WEEKDAYS,
+  firstDate,
+  showDate,
+  useStandingOrders,
+  type Plan,
+} from '@/lib/standing-orders';
 import type {Product} from '@/lib/types';
 import {PageHead} from '../info';
 
@@ -15,6 +23,10 @@ type Row = {key: string; text: string; options: Product[]; pick: string; unit: U
 export default function QuickOrder() {
   const {products, settings, price, qtyOf, setQty, items, user} = useStore();
   const {lists, save, error: listError} = useSavedLists(user);
+  const {plans, save: savePlans, error: planError} = useStandingOrders(user);
+  const [repeatFor, setRepeatFor] = useState('');
+  const [repeatDay, setRepeatDay] = useState(1);
+  const [repeatEvery, setRepeatEvery] = useState<1 | 2>(1);
   const [text, setText] = useState('');
   const [rows, setRows] = useState<Row[]>([]);
   const [msg, setMsg] = useState('');
@@ -57,6 +69,38 @@ export default function QuickOrder() {
     );
     setTimeout(() => typed.current?.scrollIntoView({behavior: 'smooth', block: 'start'}), 100);
   }, [products]);
+
+  // The reminder's link (?standing=<id>): put that standing order in the cart.
+  const standingDone = useRef(false);
+  useEffect(() => {
+    if (standingDone.current || !products.length || !plans.length) return;
+    const id = new URLSearchParams(window.location.search).get('standing');
+    if (!id) return;
+    const plan = plans.find((x) => x.id === id);
+    if (!plan) return;
+    standingDone.current = true;
+    addItems(plan.items, `your standing order “${plan.name}”`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when both have loaded
+  }, [products, plans]);
+
+  async function repeatList(l: SavedList) {
+    if (plans.length >= MAX_PLANS && !plans.some((p) => p.id === l.id))
+      return setMsg(`You have ${MAX_PLANS} standing orders, the most. Stop one first.`);
+    const plan: Plan = {
+      id: l.id,
+      name: l.name,
+      items: l.items,
+      weekday: repeatDay,
+      every: repeatEvery,
+      nextDate: firstDate(repeatDay),
+      active: true,
+    };
+    await savePlans([...plans.filter((p) => p.id !== l.id), plan]);
+    setRepeatFor('');
+    setMsg(
+      `“${l.name}” repeats every ${repeatEvery === 2 ? 'two weeks' : 'week'} on ${WEEKDAYS[repeatDay]}, from ${showDate(plan.nextDate)}. We remind you the day before.`,
+    );
+  }
 
   function check() {
     setMsg('');
@@ -123,6 +167,79 @@ export default function QuickOrder() {
         sub="Type or paste your order, or reorder one of your lists in one tap."
       />
 
+      {/* Standing orders (src/lib/standing-orders.ts) */}
+      {user && plans.length > 0 && (
+        <section className="space-y-3 rounded-2xl border border-line bg-white p-4 sm:p-5">
+          <h2 className="text-lg font-bold">🔁 Standing orders</h2>
+          <p className="text-xs text-ink/60">
+            We remind you the day before. The reminder puts the list in your cart to check and
+            place.
+          </p>
+          {planError && <p className="text-sm text-red-700">{planError}</p>}
+          <ul className="space-y-2">
+            {plans.map((p) => (
+              <li
+                key={p.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line p-3"
+              >
+                <div className="min-w-0">
+                  <p className="truncate font-semibold" translate="no">
+                    {p.name}
+                  </p>
+                  <p className="text-xs text-ink/60">
+                    {`Every ${p.every === 2 ? 'two weeks' : 'week'} on ${WEEKDAYS[p.weekday]} · `}
+                    {p.active ? `next ${showDate(p.nextDate)}` : 'paused'}
+                    {` · ${p.items.length} products`}
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    className="btn py-1 text-sm"
+                    onClick={() => addItems(p.items, `“${p.name}”`)}
+                  >
+                    Add to cart
+                  </button>
+                  <button
+                    className="btn-alt py-1 text-sm"
+                    onClick={() =>
+                      savePlans(
+                        plans.map((x) =>
+                          x.id === p.id
+                            ? {
+                                ...x,
+                                active: !x.active,
+                                ...(x.active ? {} : {nextDate: firstDate(x.weekday)}),
+                              }
+                            : x,
+                        ),
+                      )
+                    }
+                  >
+                    {p.active ? 'Pause' : 'Resume'}
+                  </button>
+                  <button
+                    className="text-xs text-label hover:underline"
+                    onClick={() =>
+                      confirm(`Stop the standing order “${p.name}”?`) &&
+                      savePlans(plans.filter((x) => x.id !== p.id))
+                    }
+                  >
+                    Stop
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <p className="text-sm">
+        <Link href="/favourites" className="font-semibold text-brine underline">
+          ♥ My favourites
+        </Link>
+        <span className="text-ink/60"> — products you hearted, ready to add.</span>
+      </p>
+
       {/* My usual lists */}
       <section className="space-y-3 rounded-2xl border border-line bg-white p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -181,7 +298,44 @@ export default function QuickOrder() {
                   <button className="btn-alt py-1.5 text-sm" onClick={() => edit(l)}>
                     Edit
                   </button>
+                  {user && (
+                    <button
+                      className="btn-alt py-1.5 text-sm"
+                      title="Repeat this list every week or two"
+                      onClick={() => setRepeatFor(repeatFor === l.id ? '' : l.id)}
+                    >
+                      🔁 Repeat
+                    </button>
+                  )}
                 </div>
+                {repeatFor === l.id && (
+                  <div className="flex flex-wrap items-center gap-2 rounded-lg bg-frost p-2 text-sm">
+                    <span>Every</span>
+                    <select
+                      className="inp w-auto py-1 text-sm"
+                      value={repeatEvery}
+                      onChange={(e) => setRepeatEvery(e.target.value === '2' ? 2 : 1)}
+                    >
+                      <option value={1}>week</option>
+                      <option value={2}>two weeks</option>
+                    </select>
+                    <span>on</span>
+                    <select
+                      className="inp w-auto py-1 text-sm"
+                      value={repeatDay}
+                      onChange={(e) => setRepeatDay(Number(e.target.value))}
+                    >
+                      {WEEKDAYS.map((d, i) => (
+                        <option key={d} value={i}>
+                          {d}
+                        </option>
+                      ))}
+                    </select>
+                    <button className="btn py-1 text-sm" onClick={() => repeatList(l)}>
+                      Save
+                    </button>
+                  </div>
+                )}
               </li>
             ))}
           </ul>

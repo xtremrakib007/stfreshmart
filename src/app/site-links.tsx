@@ -9,6 +9,7 @@ import {CAREERS_URL} from '@/lib/company';
 export const PAGES: [string, string, string][] = [
   ['/', '🛒', 'Shop'],
   ['/quick-order', '⚡', 'Quick order'],
+  ['/favourites', '♥', 'My favourites'],
   ['/promotions', '🏷️', 'Promotions'],
   ['/new', '✨', 'New arrivals'],
   ['/best-sellers', '🔥', 'Best sellers'],

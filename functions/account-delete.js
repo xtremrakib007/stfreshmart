@@ -70,7 +70,9 @@ async function closeAccount({db, auth, bucket, FieldValue}, uid, by) {
     if (s.size < 400) break;
   }
   await Promise.all(
-    ['savedLists', 'buyAgain', 'signups', 'users'].map((c) => db.doc(`${c}/${uid}`).delete()),
+    ['savedLists', 'buyAgain', 'favourites', 'standingOrders', 'carts', 'signups', 'users'].map(
+      (c) => db.doc(`${c}/${uid}`).delete(),
+    ),
   );
   await db.doc(`deletedAccounts/${uid}`).set({deletedAt: FieldValue.serverTimestamp(), by});
   try {
