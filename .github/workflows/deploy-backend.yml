@@ -140,8 +140,11 @@ jobs:
       # In batches of 4 with a pause between: every 2nd gen function is its
       # own Cloud Run service, and starting all of them at once went over the
       # project's CPU quota for the region (8 at a time still did; 4 worked).
-      # Every batch is tried; the step fails at the end if any did, with
-      # Google's reason for each function.
+      # Every batch is tried. Batches that failed are tried once more after
+      # five minutes (old revisions have released their CPU by then: that is
+      # what fixed the quota errors by hand), one at a time with a pause.
+      # The step fails at the end if any still did, with Google's reason for
+      # each function.
       - name: Cloud Functions
         timeout-minutes: 90
         env:
@@ -158,24 +161,38 @@ jobs:
           ")
           [ -n "$ONLY_FUNCTIONS" ] && echo "Only the functions asked for: $names" || true
           set -- $names
-          batch=0; failed=""
+          # deploy_batch <name> <targets>: 0 when deployed; prints the reason when not.
+          deploy_batch() {
+            log="$RUNNER_TEMP/fb-$1.log"
+            if npx --yes "$FIREBASE_TOOLS" deploy --only "$2" --project stfreshperak --non-interactive --debug > "$log" 2>&1; then
+              grep -E 'Successful (create|update)|Deploy complete' "$log" || true
+              return 0
+            fi
+            grep -v '^\[debug\]' "$log" | grep -vE '^\s*$' | tail -25
+            echo "── Why (Google's messages):"
+            grep '"done":true' "$log" | grep -oE '"message":"Could not[^"]{0,200}' | sort -u || true
+            bad=$(grep -o '\[[A-Za-z0-9_]*(asia-southeast1)\] Changing' "$log" | head -1 | sed 's/^\[\([^(]*\).*/\1/' || true)
+            [ -n "$bad" ] && grep -i "$bad" "$log" | grep -v -i 'bearer\|ya29\.' | cut -c1-1500 | head -20 || true
+            return 1
+          }
+          batch=0; failed=""; retry=()
           while [ $# -gt 0 ]; do
             only=""; for i in 1 2 3 4; do [ $# -gt 0 ] || break; only="${only:+$only,}$1"; shift; done
             batch=$((batch + 1))
             [ $batch -gt 1 ] && sleep 60
             echo "── Batch $batch: $only"
-            log="$RUNNER_TEMP/fb-$batch.log"
-            if npx --yes "$FIREBASE_TOOLS" deploy --only "$only" --project stfreshperak --non-interactive --debug > "$log" 2>&1; then
-              grep -E 'Successful (create|update)|Deploy complete' "$log" || true
-            else
-              grep -v '^\[debug\]' "$log" | grep -vE '^\s*$' | tail -25
-              echo "── Why (Google's messages):"
-              grep '"done":true' "$log" | grep -oE '"message":"Could not[^"]{0,200}' | sort -u || true
-              bad=$(grep -o '\[[A-Za-z0-9_]*(asia-southeast1)\] Changing' "$log" | head -1 | sed 's/^\[\([^(]*\).*/\1/' || true)
-              [ -n "$bad" ] && grep -i "$bad" "$log" | grep -v -i 'bearer\|ya29\.' | cut -c1-1500 | head -20 || true
-              failed="$failed $batch"
-            fi
+            deploy_batch "$batch" "$only" || retry+=("$batch:$only")
           done
+          if [ ${#retry[@]} -gt 0 ]; then
+            echo "── ${#retry[@]} batch(es) failed; trying them again in five minutes"
+            sleep 300
+            for item in "${retry[@]}"; do
+              n=${item%%:*}; only=${item#*:}
+              echo "── Batch $n, second try: $only"
+              deploy_batch "$n-again" "$only" || failed="$failed $n"
+              sleep 90
+            done
+          fi
           if [ -n "$failed" ]; then
             echo "::error title=Functions not deployed::Batch(es)$failed of $batch failed; the log above says why. The rest were deployed, and so were the rules. Functions need the Blaze plan and the roles listed at the top of this file."
             exit 1
