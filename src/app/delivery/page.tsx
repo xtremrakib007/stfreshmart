@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import {useStore} from '@/lib/store';
 import {dayNames} from '@/lib/delivery';
+import {QR_NAME} from '@/lib/local';
 import {Card, PageHead, useContact} from '../info';
 import {useDelivery} from '../delivery-note';
 
@@ -57,7 +58,7 @@ export default function DeliveryFaq() {
     ],
     [
       'How can I pay?',
-      <>Cash on delivery (or when you collect), or by DuitNow QR when you place the order.</>,
+      <>{`Cash on delivery (or when you collect), or by ${QR_NAME} when you place the order.`}</>,
     ],
     [
       'Something is wrong with my order?',
@@ -83,7 +84,7 @@ export default function DeliveryFaq() {
           <p>Collect from our warehouse, no minimum.</p>
         </Card>
         <Card title="💵 Payment">
-          <p>Cash on delivery or DuitNow QR.</p>
+          <p>{`Cash on delivery or ${QR_NAME}.`}</p>
         </Card>
       </div>
       <Card title="Questions">

@@ -2,6 +2,7 @@
 import {useMemo} from 'react';
 import Link from 'next/link';
 import {useStore} from '@/lib/store';
+import {QR_NAME} from '@/lib/local';
 import {Card, PageHead, SignUpCta, useContact} from '../info';
 
 export default function About() {
@@ -54,7 +55,7 @@ export default function About() {
           <ul className="list-disc space-y-1 pl-5">
             <li>Wholesale prices, and customer prices for registered businesses</li>
             <li>Delivery to your shop, or pickup from our warehouse</li>
-            <li>Pay cash on delivery or by DuitNow QR</li>
+            <li>{`Pay cash on delivery or by ${QR_NAME}`}</li>
             <li>Order online at any time, in your own language</li>
             <li>Help on WhatsApp</li>
           </ul>

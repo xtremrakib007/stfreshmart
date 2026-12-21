@@ -11,6 +11,7 @@ import {checkOrder, deliveryDates} from '@/lib/delivery';
 import {DeliveryNote, niceDate, useDelivery} from '../delivery-note';
 import {TermsCheck} from '../terms-check';
 import {track} from '@/lib/analytics';
+import {ONLINE_BANKING, QR_NAME} from '@/lib/local';
 import {linkPush} from '@/lib/push';
 import {PushPrompt} from '../push-prompt';
 const M = {
@@ -120,10 +121,12 @@ export default function Checkout() {
     }
   }
   const dl = useDelivery();
-  // Payment: cash on delivery, or DuitNow QR with the reference and an optional receipt photo.
+  // Payment: cash on delivery, or the country’s QR payment (DuitNow QR in Malaysia) with the reference and an optional receipt photo.
   const [pay, setPay] = useState<'cod' | 'qr' | 'online'>('cod');
   const [payRef, setPayRef] = useState('');
   const [receipt, setReceipt] = useState<File | null>(null);
+  // Online banking (Billplz, FPX) only for Malaysian shops that set it up.
+  const onlinePay = !!settings.onlinePay && ONLINE_BANKING;
   const dates = dl.cfg.days.length ? deliveryDates(dl.cfg, dl.today, dl.hour, 12) : [];
   const F = (k: string, l: string, type = 'text', req = false) => (
     <div key={k}>
@@ -529,12 +532,12 @@ export default function Checkout() {
       )}
       <div className="space-y-2">
         <span className="lbl">Payment *</span>
-        <div className={'grid gap-2 ' + (settings.onlinePay ? 'grid-cols-3' : 'grid-cols-2')}>
+        <div className={'grid gap-2 ' + (onlinePay ? 'grid-cols-3' : 'grid-cols-2')}>
           {(
             [
               ['cod', m === 'pickup' ? '💵 Pay when you collect' : '💵 Cash on delivery'],
-              ['qr', '📱 DuitNow QR'],
-              ...(settings.onlinePay ? ([['online', '🏦 Online banking (FPX)']] as const) : []),
+              ['qr', `📱 ${QR_NAME}`],
+              ...(onlinePay ? ([['online', '🏦 Online banking (FPX)']] as const) : []),
             ] as const
           ).map(([k, l]) => (
             <button
@@ -565,7 +568,7 @@ export default function Checkout() {
                 </p>
                 <img
                   src={settings.qrImageUrl}
-                  alt="DuitNow QR"
+                  alt={QR_NAME}
                   className="mx-auto h-56 w-56 rounded-lg border border-line object-contain"
                 />
               </>

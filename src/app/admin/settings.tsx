@@ -22,6 +22,7 @@ import {loadLanguages, type Language, type Languages} from '@/lib/lang';
 import {WEEKDAYS} from '@/lib/delivery';
 import {BannerMaker} from './banner-maker';
 import {OnlinePay} from './online-pay';
+import {ONLINE_BANKING, QR_NAME} from '@/lib/local';
 export function SettingsTab() {
   const {settings} = useStore();
   const [f, setF] = useState<Settings>(settings);
@@ -117,7 +118,7 @@ export function SettingsTab() {
             onChange={(e) => e.target.files && logo(e.target.files[0])}
           />
         </div>
-        <OnlinePay />
+        {ONLINE_BANKING && <OnlinePay />}
         <div className="space-y-2 rounded-lg border border-line p-3">
           <p className="font-semibold">Marketing: Google Analytics and Meta Pixel</p>
           <p className="text-xs text-ink/60">
@@ -138,7 +139,7 @@ export function SettingsTab() {
           />
         </div>
         <div className="space-y-2 rounded-lg border border-line p-3">
-          <p className="font-semibold">DuitNow QR payment</p>
+          <p className="font-semibold">{`${QR_NAME} payment`}</p>
           <p className="text-xs text-ink/60">
             Shown at checkout when a customer chooses QR payment. They enter the reference from
             their banking app and can add a photo of the receipt; check it in Orders.
