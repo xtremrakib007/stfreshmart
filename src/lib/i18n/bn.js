@@ -452,5 +452,16 @@
     'Waiting for online payment': 'অনলাইন পেমেন্টের অপেক্ষায়',
     'Your order {ref} is below: check it, then add it to your cart.': 'আপনার অর্ডার {ref} নিচে আছে: দেখে নিন, তারপর কার্টে যোগ করুন।',
     'Your order is below: check it, then add it to your cart.': 'আপনার অর্ডার নিচে আছে: দেখে নিন, তারপর কার্টে যোগ করুন।',
+    'Urgent orders go by rented transport and cost extra. We send you the charge on WhatsApp, and nothing is sent until you agree. If you say no, the order comes on the normal delivery day with no extra charge.': 'জরুরি অর্ডার ভাড়া করা গাড়িতে যায় এবং এর জন্য অতিরিক্ত খরচ লাগে। আমরা WhatsApp-এ আপনাকে খরচ জানাব, আপনি রাজি না হওয়া পর্যন্ত কিছু পাঠানো হবে না। রাজি না হলে অর্ডার সাধারণ ডেলিভারির দিনে আসবে, কোনো অতিরিক্ত খরচ ছাড়াই।',
+    'Urgent delivery requested. We will send you the charge on WhatsApp to agree before we send it.': 'জরুরি ডেলিভারির অনুরোধ করা হয়েছে। পাঠানোর আগে আপনার সম্মতির জন্য আমরা WhatsApp-এ খরচ জানাব।',
+    'Can you deliver urgently?': 'আপনারা কি জরুরি ডেলিভারি দেন?',
+    'Yes. Choose Urgent at checkout. Normal orders come on our delivery days; an urgent order goes by rented transport, so there is a charge, quoted each time on WhatsApp. Nothing is sent until you agree.': 'হ্যাঁ। চেকআউটে জরুরি বেছে নিন। সাধারণ অর্ডার আমাদের ডেলিভারির দিনে আসে; জরুরি অর্ডার ভাড়া করা গাড়িতে যায়, তাই খরচ আছে, যা প্রতিবার WhatsApp-এ জানানো হয়। আপনি রাজি না হওয়া পর্যন্ত কিছু পাঠানো হয় না।',
+    'Urgent delivery charge: {amount}. Please answer on WhatsApp to agree or say no.': 'জরুরি ডেলিভারির খরচ: {amount}। রাজি হতে বা না বলতে WhatsApp-এ উত্তর দিন।',
+    'Urgent delivery agreed: {amount}. We are booking the transport.': 'জরুরি ডেলিভারিতে সম্মতি দেওয়া হয়েছে: {amount}। আমরা গাড়ি বুক করছি।',
+    'Sent by urgent transport ({amount}).': 'জরুরি গাড়িতে পাঠানো হয়েছে ({amount})।',
+    'You chose normal delivery. No urgent charge.': 'আপনি সাধারণ ডেলিভারি বেছে নিয়েছেন। কোনো জরুরি খরচ নেই।',
+    'Urgent delivery is not possible this time. Your order comes on the normal delivery day, with no extra charge.': 'এবার জরুরি ডেলিভারি সম্ভব নয়। আপনার অর্ডার সাধারণ ডেলিভারির দিনে আসবে, কোনো অতিরিক্ত খরচ ছাড়াই।',
+    'Urgent delivery requested. We will send you the charge on WhatsApp.': 'জরুরি ডেলিভারির অনুরোধ করা হয়েছে। আমরা WhatsApp-এ আপনাকে খরচ জানাব।',
+    'Urgent delivery charge': 'জরুরি ডেলিভারির খরচ',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

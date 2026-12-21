@@ -452,5 +452,16 @@
     'Waiting for online payment': 'آن لائن ادائیگی کا انتظار',
     'Your order {ref} is below: check it, then add it to your cart.': 'آپ کا آرڈر {ref} نیچے ہے: دیکھ لیں، پھر کارٹ میں شامل کریں۔',
     'Your order is below: check it, then add it to your cart.': 'آپ کا آرڈر نیچے ہے: دیکھ لیں، پھر کارٹ میں شامل کریں۔',
+    'Urgent orders go by rented transport and cost extra. We send you the charge on WhatsApp, and nothing is sent until you agree. If you say no, the order comes on the normal delivery day with no extra charge.': 'فوری آرڈر کرائے کی گاڑی سے جاتے ہیں اور ان پر اضافی خرچ آتا ہے۔ ہم آپ کو WhatsApp پر خرچ بھیجتے ہیں، اور آپ کی رضامندی تک کچھ نہیں بھیجا جاتا۔ انکار کی صورت میں آرڈر عام ڈیلیوری کے دن بغیر اضافی خرچ کے آئے گا۔',
+    'Urgent delivery requested. We will send you the charge on WhatsApp to agree before we send it.': 'فوری ڈیلیوری کی درخواست کی گئی۔ بھیجنے سے پہلے آپ کی رضامندی کے لیے ہم WhatsApp پر خرچ بھیجیں گے۔',
+    'Can you deliver urgently?': 'کیا آپ فوری ڈیلیوری کرتے ہیں؟',
+    'Yes. Choose Urgent at checkout. Normal orders come on our delivery days; an urgent order goes by rented transport, so there is a charge, quoted each time on WhatsApp. Nothing is sent until you agree.': 'جی ہاں۔ چیک آؤٹ پر فوری منتخب کریں۔ عام آرڈر ہمارے ڈیلیوری کے دنوں میں آتے ہیں؛ فوری آرڈر کرائے کی گاڑی سے جاتا ہے، اس لیے خرچ آتا ہے، جو ہر بار WhatsApp پر بتایا جاتا ہے۔ آپ کی رضامندی تک کچھ نہیں بھیجا جاتا۔',
+    'Urgent delivery charge: {amount}. Please answer on WhatsApp to agree or say no.': 'فوری ڈیلیوری کا خرچ: {amount}۔ رضامندی یا انکار کے لیے WhatsApp پر جواب دیں۔',
+    'Urgent delivery agreed: {amount}. We are booking the transport.': 'فوری ڈیلیوری پر رضامندی: {amount}۔ ہم گاڑی بک کر رہے ہیں۔',
+    'Sent by urgent transport ({amount}).': 'فوری گاڑی سے بھیجا گیا ({amount})۔',
+    'You chose normal delivery. No urgent charge.': 'آپ نے عام ڈیلیوری منتخب کی۔ کوئی فوری خرچ نہیں۔',
+    'Urgent delivery is not possible this time. Your order comes on the normal delivery day, with no extra charge.': 'اس بار فوری ڈیلیوری ممکن نہیں۔ آپ کا آرڈر عام ڈیلیوری کے دن، بغیر اضافی خرچ کے آئے گا۔',
+    'Urgent delivery requested. We will send you the charge on WhatsApp.': 'فوری ڈیلیوری کی درخواست کی گئی۔ ہم آپ کو WhatsApp پر خرچ بھیجیں گے۔',
+    'Urgent delivery charge': 'فوری ڈیلیوری کا خرچ',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -452,5 +452,16 @@
     'Waiting for online payment': 'รอการชำระออนไลน์',
     'Your order {ref} is below: check it, then add it to your cart.': 'คำสั่งซื้อ {ref} ของคุณอยู่ด้านล่าง: ตรวจสอบ แล้วเพิ่มลงในรถเข็น',
     'Your order is below: check it, then add it to your cart.': 'คำสั่งซื้อของคุณอยู่ด้านล่าง: ตรวจสอบ แล้วเพิ่มลงในรถเข็น',
+    'Urgent orders go by rented transport and cost extra. We send you the charge on WhatsApp, and nothing is sent until you agree. If you say no, the order comes on the normal delivery day with no extra charge.': 'คำสั่งซื้อด่วนส่งด้วยรถเช่าและมีค่าใช้จ่ายเพิ่ม เราจะแจ้งค่าใช้จ่ายทาง WhatsApp และจะไม่ส่งจนกว่าคุณจะตกลง หากคุณไม่ตกลง คำสั่งซื้อจะมาถึงในวันจัดส่งปกติโดยไม่มีค่าใช้จ่ายเพิ่ม',
+    'Urgent delivery requested. We will send you the charge on WhatsApp to agree before we send it.': 'ขอจัดส่งด่วนแล้ว เราจะแจ้งค่าใช้จ่ายทาง WhatsApp ให้คุณตกลงก่อนส่ง',
+    'Can you deliver urgently?': 'จัดส่งด่วนได้ไหม?',
+    'Yes. Choose Urgent at checkout. Normal orders come on our delivery days; an urgent order goes by rented transport, so there is a charge, quoted each time on WhatsApp. Nothing is sent until you agree.': 'ได้ เลือกด่วนตอนชำระเงิน คำสั่งซื้อปกติจะมาถึงในวันจัดส่งของเรา ส่วนคำสั่งซื้อด่วนส่งด้วยรถเช่า จึงมีค่าใช้จ่ายที่แจ้งทาง WhatsApp ทุกครั้ง และจะไม่ส่งจนกว่าคุณจะตกลง',
+    'Urgent delivery charge: {amount}. Please answer on WhatsApp to agree or say no.': 'ค่าจัดส่งด่วน: {amount} โปรดตอบทาง WhatsApp เพื่อตกลงหรือปฏิเสธ',
+    'Urgent delivery agreed: {amount}. We are booking the transport.': 'ตกลงจัดส่งด่วนแล้ว: {amount} เรากำลังจองรถ',
+    'Sent by urgent transport ({amount}).': 'ส่งด้วยรถด่วนแล้ว ({amount})',
+    'You chose normal delivery. No urgent charge.': 'คุณเลือกจัดส่งปกติ ไม่มีค่าจัดส่งด่วน',
+    'Urgent delivery is not possible this time. Your order comes on the normal delivery day, with no extra charge.': 'ครั้งนี้จัดส่งด่วนไม่ได้ คำสั่งซื้อของคุณจะมาถึงในวันจัดส่งปกติ โดยไม่มีค่าใช้จ่ายเพิ่ม',
+    'Urgent delivery requested. We will send you the charge on WhatsApp.': 'ขอจัดส่งด่วนแล้ว เราจะแจ้งค่าใช้จ่ายทาง WhatsApp',
+    'Urgent delivery charge': 'ค่าจัดส่งด่วน',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

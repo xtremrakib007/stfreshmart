@@ -24,6 +24,22 @@ async function openReceipt(path: string) {
   }
 }
 
+// Urgent delivery quote, as the ERP's ⚡ Urgent deliveries page moves it.
+const URGENT_STATE: Record<string, string> = {
+  requested: 'Waiting for quote',
+  quoted: 'Quoted, waiting for customer',
+  accepted: 'Customer agreed',
+  declined: 'Customer said no (normal delivery)',
+  withdrawn: 'Not possible (normal delivery)',
+  sent: 'Sent by rented transport',
+};
+
+// The urgent charge counts once the customer agreed to it.
+const urgentOwed = (o: Order) =>
+  o.method === 'URGENT DELIVERY' && ['accepted', 'sent'].includes(o.urgent?.state || '')
+    ? Number(o.urgent?.charge) || 0
+    : 0;
+
 const NEXT: Record<string, [string, string]> = {
   Pending: ['Accepted', 'Accept'],
   Accepted: ['Preparing', 'Prepare'],
@@ -135,6 +151,14 @@ export function Orders({orders}: {orders: Order[]}) {
                   {o.method === 'URGENT DELIVERY' && (
                     <span className="mr-2 rounded bg-label px-2 py-0.5 text-white text-xs">
                       URGENT
+                    </span>
+                  )}
+                  {o.method === 'URGENT DELIVERY' && (
+                    <span className="mr-2 rounded bg-amber-100 px-2 py-0.5 text-amber-900 text-xs">
+                      {URGENT_STATE[o.urgent?.state || 'requested'] || o.urgent?.state}
+                      {o.urgent?.charge
+                        ? ` · ${settings.currency}${Number(o.urgent.charge).toFixed(2)}`
+                        : ''}
                     </span>
                   )}
                   {o.customer.name} · {o.customer.phone}
@@ -425,14 +449,20 @@ export function Orders({orders}: {orders: Order[]}) {
                     </span>
                   </div>
                   <div className="flex justify-between text-xs text-ink/70">
-                    <span>Delivery:</span>
-                    <span>Included</span>
+                    <span>
+                      {urgentOwed(invOrder) ? 'Urgent delivery (rented transport):' : 'Delivery:'}
+                    </span>
+                    <span>
+                      {urgentOwed(invOrder)
+                        ? `${settings.currency}${urgentOwed(invOrder).toFixed(2)}`
+                        : 'Included'}
+                    </span>
                   </div>
                   <div className="flex justify-between text-base font-extrabold border-t-2 border-ink pt-2 text-ink">
                     <span>Estimated Total:</span>
                     <span>
                       {settings.currency}
-                      {invOrder.total?.toFixed(2)}
+                      {((invOrder.total || 0) + urgentOwed(invOrder)).toFixed(2)}
                     </span>
                   </div>
                 </div>

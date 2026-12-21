@@ -452,5 +452,16 @@
     'Waiting for online payment': 'अनलाइन भुक्तानी पर्खँदै',
     'Your order {ref} is below: check it, then add it to your cart.': 'तपाईंको अर्डर {ref} तल छ: जाँच गर्नुहोस्, त्यसपछि कार्टमा थप्नुहोस्।',
     'Your order is below: check it, then add it to your cart.': 'तपाईंको अर्डर तल छ: जाँच गर्नुहोस्, त्यसपछि कार्टमा थप्नुहोस्।',
+    'Urgent orders go by rented transport and cost extra. We send you the charge on WhatsApp, and nothing is sent until you agree. If you say no, the order comes on the normal delivery day with no extra charge.': 'अत्यावश्यक अर्डर भाडाको गाडीबाट जान्छ र यसको थप शुल्क लाग्छ। हामी तपाईंलाई WhatsApp मा शुल्क पठाउँछौं, र तपाईं सहमत नभएसम्म केही पठाइँदैन। नमान्नुभए अर्डर सामान्य डेलिभरीको दिन थप शुल्क बिना आउँछ।',
+    'Urgent delivery requested. We will send you the charge on WhatsApp to agree before we send it.': 'अत्यावश्यक डेलिभरी अनुरोध गरियो। पठाउनुअघि तपाईंको सहमतिका लागि हामी WhatsApp मा शुल्क पठाउनेछौं।',
+    'Can you deliver urgently?': 'के तपाईंहरू अत्यावश्यक डेलिभरी गर्नुहुन्छ?',
+    'Yes. Choose Urgent at checkout. Normal orders come on our delivery days; an urgent order goes by rented transport, so there is a charge, quoted each time on WhatsApp. Nothing is sent until you agree.': 'हो। चेकआउटमा अत्यावश्यक छान्नुहोस्। सामान्य अर्डर हाम्रो डेलिभरीका दिनमा आउँछ; अत्यावश्यक अर्डर भाडाको गाडीबाट जान्छ, त्यसैले शुल्क लाग्छ, जुन हरेक पटक WhatsApp मा भनिन्छ। तपाईं सहमत नभएसम्म केही पठाइँदैन।',
+    'Urgent delivery charge: {amount}. Please answer on WhatsApp to agree or say no.': 'अत्यावश्यक डेलिभरी शुल्क: {amount}। सहमत हुन वा नमान्न WhatsApp मा जवाफ दिनुहोस्।',
+    'Urgent delivery agreed: {amount}. We are booking the transport.': 'अत्यावश्यक डेलिभरीमा सहमति: {amount}। हामी गाडी बुक गर्दैछौं।',
+    'Sent by urgent transport ({amount}).': 'अत्यावश्यक गाडीबाट पठाइयो ({amount})।',
+    'You chose normal delivery. No urgent charge.': 'तपाईंले सामान्य डेलिभरी छान्नुभयो। अत्यावश्यक शुल्क छैन।',
+    'Urgent delivery is not possible this time. Your order comes on the normal delivery day, with no extra charge.': 'यस पटक अत्यावश्यक डेलिभरी सम्भव छैन। तपाईंको अर्डर सामान्य डेलिभरीको दिन, थप शुल्क बिना आउँछ।',
+    'Urgent delivery requested. We will send you the charge on WhatsApp.': 'अत्यावश्यक डेलिभरी अनुरोध गरियो। हामी तपाईंलाई WhatsApp मा शुल्क पठाउनेछौं।',
+    'Urgent delivery charge': 'अत्यावश्यक डेलिभरी शुल्क',
   });
 })(typeof window !== 'undefined' ? window : globalThis);
