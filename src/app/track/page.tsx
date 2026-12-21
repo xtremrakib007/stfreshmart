@@ -6,6 +6,7 @@ import Link from 'next/link';
 import {httpsCallable} from 'firebase/functions';
 import {fns} from '@/lib/firebase';
 import {useStore} from '@/lib/store';
+import {QR_NAME} from '@/lib/local';
 import {errorMessage, reportError} from '@/lib/errors';
 import {PageHead} from '../info';
 
@@ -175,7 +176,7 @@ export default function Track() {
           {o.payment && (
             <p className="text-sm text-ink/60">
               {o.payment.method === 'qr'
-                ? `Paid by DuitNow QR${o.payment.status === 'to check' ? ' (we are checking it)' : ''}`
+                ? `Paid by ${QR_NAME}${o.payment.status === 'to check' ? ' (we are checking it)' : ''}`
                 : o.payment.method === 'online'
                   ? o.payment.status === 'paid'
                     ? 'Paid online'

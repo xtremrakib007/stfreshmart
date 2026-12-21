@@ -6,6 +6,7 @@ import {fns, storage} from '@/lib/firebase';
 import {getDownloadURL, ref as storageRef} from 'firebase/storage';
 import {useStore} from '@/lib/store';
 import {LOC} from '@/lib/country';
+import {QR_NAME} from '@/lib/local';
 import {errorMessage, reportError} from '@/lib/errors';
 import type {Order, OrderItem} from '@/lib/types';
 
@@ -165,7 +166,7 @@ export function Orders({orders}: {orders: Order[]}) {
                     Payment:{' '}
                     {o.payment?.method === 'qr' ? (
                       <>
-                        <strong>DuitNow QR</strong> · ref{' '}
+                        <strong>{QR_NAME}</strong> · ref{' '}
                         <span className="font-mono" translate="no">
                           {o.payment.ref}
                         </span>

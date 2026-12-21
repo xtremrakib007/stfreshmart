@@ -6,6 +6,8 @@ const {FieldValue, Timestamp} = require('firebase-admin/firestore');
 const crypto = require('crypto');
 const pricing = require('./pricing.js');
 const {LOC} = require('./countries.js'); // exact copy of src/lib/countries.js
+const localPay = require('./local-pay.js');
+const QR_NAME = localPay.qrName(LOC.code);
 admin.initializeApp();
 const opt = {region: 'asia-southeast1'};
 const staffRoles = require('./staff-roles.js');
@@ -357,12 +359,17 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
   // Online banking (Billplz): only when Admin → Settings → Online payment is set up.
   let billCfg = null;
   if (payment.method === 'online') {
+    if (!localPay.onlineBanking(LOC.code))
+      throw new HttpsError(
+        'failed-precondition',
+        'Online banking is not offered here. Choose another way to pay.',
+      );
     const snap = await db.doc('private/billplz').get();
     billCfg = snap.exists ? snap.data() : null;
     if (!billplz.ready(billCfg))
       throw new HttpsError(
         'failed-precondition',
-        'Online payment is not available right now. Choose cash on delivery or DuitNow QR.',
+        `Online payment is not available right now. Choose cash on delivery or ${QR_NAME}.`,
       );
     payment.status = 'awaiting';
   }
@@ -554,7 +561,7 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
       : `Address: ${[cleanDelivery.address, cleanDelivery.city, cleanDelivery.state, cleanDelivery.postcode].filter(Boolean).join(', ')}`,
     `When: ${[cleanDelivery.date, cleanDelivery.time].filter(Boolean).join(' ')}`,
     payment.method === 'qr'
-      ? `Payment: DuitNow QR, ref ${payment.ref}`
+      ? `Payment: ${QR_NAME}, ref ${payment.ref}`
       : payment.method === 'online'
         ? 'Payment: online banking (Billplz), waiting for payment'
         : 'Payment: cash on delivery',

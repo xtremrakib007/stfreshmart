@@ -6,6 +6,7 @@
 import Link from 'next/link';
 import {Card, PageHead, useContact} from '../info';
 import {TERMS_DATE} from '../terms-check';
+import {CONSUMER_LAW, COUNTRY_NAME, LAW_OF, PRIVACY_LAW, QR_NAME} from '@/lib/local';
 
 function Section({id, title, children}: {id?: string; title: string; children: React.ReactNode}) {
   return (
@@ -59,9 +60,7 @@ export default function Terms() {
           </Section>
           <Section title="3. Payment">
             <p>
-              You pay cash on delivery (or when you collect), or by DuitNow QR or bank transfer when
-              you order. A QR or transfer payment is confirmed once we have checked it. For
-              businesses with credit terms, the agreed terms apply.
+              {`You pay cash on delivery (or when you collect), or by ${QR_NAME} or bank transfer when you order. A QR or transfer payment is confirmed once we have checked it. For businesses with credit terms, the agreed terms apply.`}
             </p>
           </Section>
           <Section title="4. Problems with an order">
@@ -90,14 +89,14 @@ export default function Terms() {
             <p>
               We take care to show correct product details and photos, but packaging may differ. To
               the extent the law allows, our liability for an order is limited to the value of that
-              order. Nothing here limits your rights under Malaysian consumer law.
+              order. {`Nothing here limits your rights under ${CONSUMER_LAW}.`}
             </p>
           </Section>
           <Section title="8. Changes and law">
             <p>
               We may update these terms; the date above shows the latest version, and we will ask
-              you to agree again at your next sign-up or order. These terms are governed by the laws
-              of Malaysia.
+              you to agree again at your next sign-up or order.{' '}
+              {`These terms are governed by the laws of ${LAW_OF}.`}
             </p>
           </Section>
         </div>
@@ -108,7 +107,7 @@ export default function Terms() {
           <Section id="privacy" title="Privacy Notice">
             <p>
               This notice explains how <span translate="no">{name}</span> collects and uses your
-              personal data, in line with the Personal Data Protection Act 2010 (Malaysia).
+              personal data, {`in line with ${PRIVACY_LAW}.`}
             </p>
           </Section>
           <Section title="What we collect">
@@ -144,9 +143,9 @@ export default function Terms() {
             <p>
               Only as needed to run our business: our staff and sales team, delivery drivers, our
               order and accounts system, and service providers that host the shop and send messages
-              (such as Google Firebase and WhatsApp). They may store data outside Malaysia with
-              suitable protection. We do not sell your personal data. We may share it when the law
-              requires.
+              (such as Google Firebase and WhatsApp).{' '}
+              {`They may store data outside ${COUNTRY_NAME} with suitable protection.`} We do not
+              sell your personal data. We may share it when the law requires.
             </p>
           </Section>
           <Section title="How long we keep it">

@@ -3,6 +3,7 @@
 // until staff approve it (it becomes an outlet in the Sales App / ERP).
 import {useState} from 'react';
 import Link from 'next/link';
+import {REG_LABEL, TAX_LABEL} from '@/lib/local';
 import {TermsCheck} from '../terms-check';
 import {track} from '@/lib/analytics';
 import {httpsCallable} from 'firebase/functions';
@@ -132,8 +133,8 @@ export default function Signup() {
       <fieldset className="grid gap-3 sm:grid-cols-2">
         <legend className="mb-1 font-semibold">Company</legend>
         {field('company', 'Company name', true, {maxLength: 120, autoComplete: 'organization'})}
-        {field('regNo', 'Registration number (e.g. SSM / ROC)', true, {maxLength: 40})}
-        {field('taxNo', 'Tax / SST number', false, {maxLength: 40})}
+        {field('regNo', REG_LABEL, true, {maxLength: 40})}
+        {field('taxNo', TAX_LABEL, false, {maxLength: 40})}
         <div>
           <label className="lbl">Business type *</label>
           <select className="inp" value={f.businessType} onChange={set('businessType')} required>
