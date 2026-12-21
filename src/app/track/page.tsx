@@ -22,10 +22,30 @@ type Tracked = {
   currency: string;
   note: string;
   payment: {method: string; status: string} | null;
+  /** Urgent delivery by rented transport: its quote (null for a normal order). */
+  urgent?: {state: string; charge: number; owed: number} | null;
   items: {name: string; qty: number; unit: string}[];
 };
 
 const LAST = 'fh-track';
+
+// What an urgent order's quote means for the customer, in one sentence.
+function urgentText(u: {state: string; charge: number}, money: string) {
+  switch (u.state) {
+    case 'quoted':
+      return `Urgent delivery charge: ${money}. Please answer on WhatsApp to agree or say no.`;
+    case 'accepted':
+      return `Urgent delivery agreed: ${money}. We are booking the transport.`;
+    case 'sent':
+      return `Sent by urgent transport (${money}).`;
+    case 'declined':
+      return 'You chose normal delivery. No urgent charge.';
+    case 'withdrawn':
+      return 'Urgent delivery is not possible this time. Your order comes on the normal delivery day, with no extra charge.';
+    default:
+      return 'Urgent delivery requested. We will send you the charge on WhatsApp.';
+  }
+}
 
 export default function Track() {
   const {user, portalUrl} = useStore();
@@ -154,6 +174,18 @@ export default function Track() {
               ))}
             </ol>
           )}
+          {o.urgent && o.status !== 'Cancelled' && (
+            <p
+              className={
+                'rounded-lg p-3 text-sm ' +
+                (o.urgent.state === 'quoted'
+                  ? 'bg-amber-50 font-semibold text-amber-900'
+                  : 'bg-frost text-ink/80')
+              }
+            >
+              {'⚡ ' + urgentText(o.urgent, `${o.currency}${o.urgent.charge.toFixed(2)}`)}
+            </p>
+          )}
           {o.note && o.status !== 'Cancelled' && (
             <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{o.note}</p>
           )}
@@ -166,6 +198,15 @@ export default function Track() {
               </li>
             ))}
           </ul>
+          {o.urgent && o.urgent.owed > 0 && (
+            <p className="flex justify-between border-t border-line pt-3 text-sm">
+              <span>Urgent delivery charge</span>
+              <span>
+                {o.currency}
+                {o.urgent.owed.toFixed(2)}
+              </span>
+            </p>
+          )}
           <p className="flex justify-between border-t border-line pt-3 font-bold">
             <span>Total</span>
             <span>

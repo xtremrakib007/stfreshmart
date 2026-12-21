@@ -406,6 +406,12 @@ export default function Checkout() {
             </span>
           </p>
         </div>
+        {done.method === M.urgent && (
+          <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+            ⚡ Urgent delivery requested. We will send you the charge on WhatsApp to agree before we
+            send it.
+          </p>
+        )}
         {done.note && (
           <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
             {done.note}
@@ -469,7 +475,14 @@ export default function Checkout() {
       </div>
 
       {m === 'urgent' && (
-        <p className="rounded bg-label px-3 py-2 text-sm font-bold text-white">URGENT ORDER</p>
+        <>
+          <p className="rounded bg-label px-3 py-2 text-sm font-bold text-white">URGENT ORDER</p>
+          <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+            Urgent orders go by rented transport and cost extra. We send you the charge on WhatsApp,
+            and nothing is sent until you agree. If you say no, the order comes on the normal
+            delivery day with no extra charge.
+          </p>
+        </>
       )}
       {m !== 'pickup' && (
         <>

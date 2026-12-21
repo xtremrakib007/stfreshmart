@@ -452,5 +452,16 @@
     'Waiting for online payment': 'Menunggu bayaran dalam talian',
     'Your order {ref} is below: check it, then add it to your cart.': 'Pesanan anda {ref} ada di bawah: semak, kemudian tambah ke troli.',
     'Your order is below: check it, then add it to your cart.': 'Pesanan anda ada di bawah: semak, kemudian tambah ke troli.',
+    'Urgent orders go by rented transport and cost extra. We send you the charge on WhatsApp, and nothing is sent until you agree. If you say no, the order comes on the normal delivery day with no extra charge.': 'Pesanan segera dihantar dengan pengangkutan sewa dan dikenakan caj tambahan. Kami hantar caj kepada anda melalui WhatsApp, dan tiada apa dihantar sehingga anda setuju. Jika anda tidak setuju, pesanan sampai pada hari penghantaran biasa tanpa caj tambahan.',
+    'Urgent delivery requested. We will send you the charge on WhatsApp to agree before we send it.': 'Penghantaran segera diminta. Kami akan hantar caj melalui WhatsApp untuk anda setuju sebelum kami menghantarnya.',
+    'Can you deliver urgently?': 'Bolehkah anda hantar segera?',
+    'Yes. Choose Urgent at checkout. Normal orders come on our delivery days; an urgent order goes by rented transport, so there is a charge, quoted each time on WhatsApp. Nothing is sent until you agree.': 'Ya. Pilih Segera semasa bayar. Pesanan biasa sampai pada hari penghantaran kami; pesanan segera dihantar dengan pengangkutan sewa, jadi ada caj yang disebut harga setiap kali melalui WhatsApp. Tiada apa dihantar sehingga anda setuju.',
+    'Urgent delivery charge: {amount}. Please answer on WhatsApp to agree or say no.': 'Caj penghantaran segera: {amount}. Sila jawab di WhatsApp untuk setuju atau tolak.',
+    'Urgent delivery agreed: {amount}. We are booking the transport.': 'Penghantaran segera dipersetujui: {amount}. Kami sedang menempah pengangkutan.',
+    'Sent by urgent transport ({amount}).': 'Dihantar dengan pengangkutan segera ({amount}).',
+    'You chose normal delivery. No urgent charge.': 'Anda memilih penghantaran biasa. Tiada caj segera.',
+    'Urgent delivery is not possible this time. Your order comes on the normal delivery day, with no extra charge.': 'Penghantaran segera tidak dapat dibuat kali ini. Pesanan anda sampai pada hari penghantaran biasa, tanpa caj tambahan.',
+    'Urgent delivery requested. We will send you the charge on WhatsApp.': 'Penghantaran segera diminta. Kami akan hantar caj kepada anda melalui WhatsApp.',
+    'Urgent delivery charge': 'Caj penghantaran segera',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

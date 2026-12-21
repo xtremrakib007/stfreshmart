@@ -151,6 +151,8 @@ export interface Order {
   customerUid?: string;
   message?: string;
   erpOrderId?: string;
+  /** Urgent delivery by rented transport: the quote, copied from the ERP. */
+  urgent?: {state?: string; charge?: number; transporter?: string; at?: string};
   createdAt?: TimestampLike | null;
 }
 

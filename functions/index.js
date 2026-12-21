@@ -1648,6 +1648,7 @@ const {photoForErp} = require('./photo.js');
 const deliveryRules = require('./delivery.js');
 const vouchers = require('./vouchers.js');
 const billplz = require('./billplz.js');
+const urgentDelivery = require('./urgent.js');
 exports.registerBusiness = onCall(
   {...opt, enforceAppCheck: checkoutAppCheckEnforced},
   async (req) => {
@@ -1862,7 +1863,9 @@ exports.trackOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced},
     method: String(o.method || ''),
     date: String((o.delivery && o.delivery.date) || ''),
     placedAt: iso(o.createdAt),
-    total: Number(o.deliveredTotal ?? o.total) || 0,
+    // An agreed urgent delivery charge is part of what they pay.
+    total: urgentDelivery.totalWithUrgent(o),
+    urgent: urgentDelivery.urgentView(o),
     currency: String(o.currency || ''),
     note: String(o.erpNote || o.cancellationReason || ''),
     payment: o.payment ? {method: o.payment.method, status: o.payment.status || ''} : null,

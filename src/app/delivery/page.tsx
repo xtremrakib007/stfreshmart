@@ -50,6 +50,14 @@ export default function DeliveryFaq() {
       ),
     ],
     [
+      'Can you deliver urgently?',
+      <>
+        Yes. Choose Urgent at checkout. Normal orders come on our delivery days; an urgent order
+        goes by rented transport, so there is a charge, quoted each time on WhatsApp. Nothing is
+        sent until you agree.
+      </>,
+    ],
+    [
       'Can I collect my order?',
       <>
         Yes. Choose Pickup at checkout, with the date, time and who will collect it. Our address is
