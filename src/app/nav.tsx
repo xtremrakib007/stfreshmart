@@ -2,11 +2,9 @@
 import Link from 'next/link';
 import {signOut} from 'firebase/auth';
 import {auth} from '@/lib/firebase';
-import {useEffect, useState} from 'react';
 import {useStore} from '@/lib/store';
 import {SiteMenu} from './site-links';
 import {InstallApp} from './install-app';
-import {loadLanguages, pickerLanguages, type Languages} from '@/lib/lang';
 export function Nav() {
   const {
     settings,
@@ -20,20 +18,6 @@ export function Nav() {
     portalUrl,
     problems,
   } = useStore();
-  // Languages load once the page is up (English needs nothing but the picker).
-  const [i18n, setI18n] = useState<Languages | null>(null);
-  useEffect(() => {
-    loadLanguages()
-      .then(setI18n)
-      .catch(() => setI18n(null));
-  }, []);
-  // Hidden until the shop turns a language on (or someone is already reading one);
-  // admins review the others from Admin → Settings.
-  const turnedOn = settings.languages || [];
-  const langs =
-    i18n && (turnedOn.length > 0 || i18n.lang !== 'en')
-      ? pickerLanguages(i18n, turnedOn, role === 'admin')
-      : [];
   return (
     <header className="sticky top-0 z-20 border-b border-line bg-white/90 shadow-sm backdrop-blur">
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3">
@@ -101,21 +85,6 @@ export function Nav() {
                 Sign up
               </Link>
             </>
-          )}
-          {i18n && langs.length > 1 && (
-            <select
-              aria-label="Language"
-              translate="no"
-              className="rounded border border-line bg-white px-1 py-1 text-xs"
-              value={i18n.lang}
-              onChange={(e) => i18n.set(e.target.value)}
-            >
-              {langs.map((l) => (
-                <option key={l.code} value={l.code}>
-                  {l.checked ? l.native : `${l.native} (not checked yet)`}
-                </option>
-              ))}
-            </select>
           )}
           <InstallApp compact />
           <Link href="/cart" className="btn">
