@@ -4,6 +4,7 @@
 import Link from 'next/link';
 import {useStore} from '@/lib/store';
 import {ADDRESS, CAREERS_URL, MAP_URL} from '@/lib/company';
+import {LanguagePicker} from './language-picker';
 
 // Where the company is (the SaaS copy swaps this text for each company).
 const PLACE = 'Perak, Malaysia';
@@ -224,7 +225,8 @@ export function Footer() {
             {' · '}
             <span>{PLACE}</span>
           </p>
-          <p className="flex gap-4">
+          <LanguagePicker />
+          <p className="flex flex-wrap gap-4">
             <Link href="/terms" className="hover:text-white">
               Terms & Privacy
             </Link>

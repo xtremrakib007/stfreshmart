@@ -54,7 +54,7 @@ test('the shop pages read in each language', () => {
 });
 
 test('the picker: languages load after the page starts; admins turn them on', () => {
-  const nav = read('src/app/nav.tsx');
+  const nav = read('src/app/language-picker.tsx');
   assert.match(
     nav,
     /useEffect\(\(\) => \{\s*loadLanguages\(\)/,
@@ -66,6 +66,8 @@ test('the picker: languages load after the page starts; admins turn them on', ()
     /turnedOn\.length > 0 \|\| i18n\.lang !== 'en'/,
     'no picker until a language is turned on',
   );
+  assert.match(read('src/app/footer.tsx'), /<LanguagePicker \/>/, 'at the bottom of every page');
+  assert.doesNotMatch(read('src/app/nav.tsx'), /Language|pickerLanguages/, 'not in the header');
   assert.match(read('src/app/admin/settings.tsx'), /Languages customers can choose/);
   assert.match(read('src/app/admin/settings.tsx'), /Review the shop in a language/);
   assert.match(read('src/lib/types.ts'), /languages\?: string\[\];/);
