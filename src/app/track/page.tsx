@@ -24,7 +24,7 @@ type Tracked = {
   payment: {method: string; status: string} | null;
   /** Urgent delivery by rented transport: its quote (null for a normal order). */
   urgent?: {state: string; charge: number; owed: number} | null;
-  items: {name: string; qty: number; unit: string}[];
+  items: {name: string; qty: number; unit: string; sku?: string; reviewed?: boolean}[];
 };
 
 const LAST = 'fh-track';
@@ -47,6 +47,85 @@ function urgentText(u: {state: string; charge: number}, money: string) {
   }
 }
 
+// Rate a product once the order is delivered (functions reviewProduct).
+function RateItem({
+  item,
+  orderRef,
+  phone,
+  defaultName,
+  onDone,
+}: {
+  item: {name: string; sku?: string};
+  orderRef: string;
+  phone: string;
+  defaultName: string;
+  onDone: () => void;
+}) {
+  const [rating, setRating] = useState(0);
+  const [text, setText] = useState('');
+  const [name, setName] = useState(defaultName);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  async function send() {
+    setErr('');
+    setBusy(true);
+    try {
+      await httpsCallable(
+        fns,
+        'reviewProduct',
+      )({ref: orderRef, phone, sku: item.sku, rating, text, name});
+      onDone();
+    } catch (e) {
+      reportError('review', e);
+      setErr(errorMessage(e, 'Could not send the review. Try again.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="mt-2 space-y-2 rounded-lg bg-frost p-3">
+      <div className="flex gap-1" role="radiogroup" aria-label="Stars">
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button
+            key={n}
+            type="button"
+            role="radio"
+            aria-checked={rating === n}
+            aria-label={`${n} / 5`}
+            className={'text-2xl leading-none ' + (n <= rating ? 'text-amber-500' : 'text-ink/20')}
+            onClick={() => setRating(n)}
+          >
+            ★
+          </button>
+        ))}
+      </div>
+      <textarea
+        className="inp min-h-[70px]"
+        maxLength={600}
+        placeholder="How was it? (optional)"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+      />
+      <input
+        className="inp"
+        maxLength={60}
+        placeholder="Your name, as it should show"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+      />
+      {err && <p className="text-sm text-red-700">{err}</p>}
+      <button
+        className="btn"
+        type="button"
+        disabled={busy || !rating || !name.trim()}
+        onClick={send}
+      >
+        {busy ? 'Sending…' : 'Send review'}
+      </button>
+    </div>
+  );
+}
+
 export default function Track() {
   const {user, portalUrl} = useStore();
   const [ref, setRef] = useState('');
@@ -54,6 +133,8 @@ export default function Track() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [o, setO] = useState<Tracked | null>(null);
+  const [rating, setRatingFor] = useState<string>('');
+  const [thanks, setThanks] = useState<string[]>([]);
 
   async function look(r = ref, p = phone) {
     setErr('');
@@ -192,9 +273,39 @@ export default function Track() {
 
           <ul className="divide-y divide-line text-sm">
             {o.items.map((i, k) => (
-              <li key={k} className="flex justify-between gap-3 py-2">
-                <span translate="no">{i.name}</span>
-                <span className="shrink-0 text-ink/60">{`${i.qty} ${i.unit}`}</span>
+              <li key={k} className="py-2">
+                <div className="flex justify-between gap-3">
+                  <span translate="no">{i.name}</span>
+                  <span className="shrink-0 text-ink/60">{`${i.qty} ${i.unit}`}</span>
+                </div>
+                {o.status === 'Delivered' &&
+                  i.sku &&
+                  (i.reviewed || thanks.includes(i.sku) ? (
+                    <p className="mt-1 text-xs text-ink/60">
+                      {thanks.includes(i.sku)
+                        ? '★ Thank you! Your review shows once we have checked it.'
+                        : '★ Reviewed'}
+                    </p>
+                  ) : rating === i.sku ? (
+                    <RateItem
+                      item={i}
+                      orderRef={o.ref}
+                      phone={phone}
+                      defaultName={user?.displayName || ''}
+                      onDone={() => {
+                        setThanks((t) => [...t, i.sku || '']);
+                        setRatingFor('');
+                      }}
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      className="mt-1 text-xs font-semibold text-brine underline"
+                      onClick={() => setRatingFor(i.sku || '')}
+                    >
+                      ★ Rate this product
+                    </button>
+                  ))}
               </li>
             ))}
           </ul>

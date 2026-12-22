@@ -1401,6 +1401,59 @@ describe('trackOrder', () => {
   });
 });
 
+describe('product reviews', () => {
+  test('after delivery, once per product per order; approved ones make the rating', async () => {
+    const data = orderData({RICE5: 2});
+    const r = await call('createOrder', data);
+    const id = r.result.orderId;
+    const ref = 'WEB-' + id.slice(0, 10).toUpperCase();
+    const phone = data.customer.phone;
+    const review = (extra = {}) => ({
+      ref,
+      phone,
+      sku: 'RICE5',
+      rating: 5,
+      text: 'Good rice',
+      name: 'Ali',
+      ...extra,
+    });
+    assert.equal(
+      errorStatus(await call('reviewProduct', review())),
+      'FAILED_PRECONDITION',
+      'not delivered yet',
+    );
+    await db.doc(`orders/${id}`).update({status: 'Delivered'});
+    assert.equal(
+      errorStatus(await call('reviewProduct', review({sku: 'OIL1'}))),
+      'FAILED_PRECONDITION',
+      'not in the order',
+    );
+    assert.equal(errorStatus(await call('reviewProduct', review({rating: 7}))), 'INVALID_ARGUMENT');
+    assert.equal(
+      errorStatus(await call('reviewProduct', review({phone: '0199999999'}))),
+      'NOT_FOUND',
+    );
+    const ok = await call('reviewProduct', review());
+    assert.deepEqual(ok.result, {ok: true});
+    assert.equal(errorStatus(await call('reviewProduct', review())), 'ALREADY_EXISTS', 'once');
+    const saved = (await db.doc(`productReviews/${id}_RICE5`).get()).data();
+    assert.equal(saved.status, 'pending');
+    assert.equal(saved.productName, 'Rice 5kg');
+    assert.ok(!('phone' in saved), 'no phone number kept');
+    const t = await call('trackOrder', {ref, phone});
+    assert.equal(t.result.items[0].reviewed, true);
+    await db.doc(`productReviews/${id}_RICE5`).update({status: 'approved'});
+    let rating = null;
+    for (let i = 0; i < 40 && !rating; i++) {
+      await new Promise((ok2) => setTimeout(ok2, 250));
+      const s = await db.doc('productRatings/RICE5').get();
+      if (s.exists) rating = s.data();
+    }
+    assert.equal(rating && rating.count, 1);
+    assert.equal(rating.avg, 5);
+  });
+});
+
 describe('vouchers', () => {
   const voucher = (code, extra = {}) =>
     db.doc(`vouchers/${code}`).set({type: 'percent', value: 10, active: true, uses: 0, ...extra});

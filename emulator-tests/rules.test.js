@@ -889,6 +889,58 @@ describe('customer reviews', () => {
   });
 });
 
+describe('product reviews', () => {
+  test('written by the server; approved ones are public; admins approve', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const d = ctx.firestore();
+      await setDoc(doc(d, 'productReviews/o1_P1'), {
+        productId: 'P1',
+        rating: 5,
+        text: '',
+        name: 'Ali',
+        status: 'approved',
+      });
+      await setDoc(doc(d, 'productReviews/o2_P1'), {
+        productId: 'P1',
+        rating: 1,
+        text: '',
+        name: 'Abu',
+        status: 'pending',
+      });
+      await setDoc(doc(d, 'productRatings/P1'), {count: 1, avg: 5});
+    });
+    await assertSucceeds(getDoc(doc(guest(), 'productReviews/o1_P1')));
+    await assertFails(getDoc(doc(guest(), 'productReviews/o2_P1')));
+    await assertSucceeds(
+      getDocs(
+        query(
+          collection(guest(), 'productReviews'),
+          where('productId', '==', 'P1'),
+          where('status', '==', 'approved'),
+        ),
+      ),
+    );
+    await assertFails(
+      setDoc(doc(customer(), 'productReviews/o3_P1'), {
+        productId: 'P1',
+        rating: 5,
+        text: '',
+        name: 'Me',
+        status: 'approved',
+      }),
+      'only through reviewProduct',
+    );
+    await assertFails(updateDoc(doc(as('staff'), 'productReviews/o2_P1'), {status: 'approved'}));
+    await assertSucceeds(updateDoc(doc(as('admin'), 'productReviews/o2_P1'), {status: 'approved'}));
+    await assertFails(
+      updateDoc(doc(as('admin'), 'productReviews/o2_P1'), {rating: 5}),
+      "the stars stay the customer's",
+    );
+    await assertSucceeds(getDoc(doc(guest(), 'productRatings/P1')));
+    await assertFails(setDoc(doc(as('admin'), 'productRatings/P1'), {count: 9, avg: 5}));
+  });
+});
+
 describe('best sellers', () => {
   test('anyone reads the sales counts; nobody writes them', async () => {
     await env.withSecurityRulesDisabled(async (ctx) => {

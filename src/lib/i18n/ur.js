@@ -463,5 +463,13 @@
     'Urgent delivery is not possible this time. Your order comes on the normal delivery day, with no extra charge.': 'اس بار فوری ڈیلیوری ممکن نہیں۔ آپ کا آرڈر عام ڈیلیوری کے دن، بغیر اضافی خرچ کے آئے گا۔',
     'Urgent delivery requested. We will send you the charge on WhatsApp.': 'فوری ڈیلیوری کی درخواست کی گئی۔ ہم آپ کو WhatsApp پر خرچ بھیجیں گے۔',
     'Urgent delivery charge': 'فوری ڈیلیوری کا خرچ',
+    '★ Rate this product': '★ اس پروڈکٹ کی ریٹنگ دیں',
+    'How was it? (optional)': 'کیسا لگا؟ (اختیاری)',
+    'Your name, as it should show': 'آپ کا نام، جیسے دکھانا ہے',
+    'Send review': 'ریویو بھیجیں',
+    '★ Reviewed': '★ ریویو دے دیا گیا',
+    '★ Thank you! Your review shows once we have checked it.': '★ شکریہ! جانچ کے بعد آپ کا ریویو دکھایا جائے گا۔',
+    '({n} reviews)': '({n} ریویوز)',
+    'Could not send the review. Try again.': 'ریویو نہیں بھیجا جا سکا۔ دوبارہ کوشش کریں۔',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

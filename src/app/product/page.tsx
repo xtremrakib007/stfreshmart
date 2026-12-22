@@ -6,6 +6,7 @@ import {useEffect, useState} from 'react';
 import Link from 'next/link';
 import {useStore} from '@/lib/store';
 import {ProductBadges} from '../product-card';
+import {ProductReviews} from '../reviews-lib';
 import {CTN, PCS, cartonSize, sellsCartons, sellsPieces} from '@/lib/pricing';
 export default function ProductPage() {
   const {products, price, breaks, stockState, qtyOf, setQty, settings, tier} = useStore();
@@ -313,6 +314,7 @@ export default function ProductPage() {
                 : `Only ${Math.max(0, piecesLeft)} ${p.unit} left to add.`}
             </p>
           )}
+          <ProductReviews productId={p.id} />
         </div>
       </div>
 

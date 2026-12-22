@@ -409,6 +409,22 @@ service cloud.firestore {
         && request.resource.data.status in ['approved', 'rejected', 'pending'];
       allow delete: if isAdmin();
     }
+    // Product reviews (functions/product-reviews.js): written by the
+    // reviewProduct function for a delivered order; everyone reads the
+    // approved ones; admins approve, turn down or delete.
+    match /productReviews/{id} {
+      allow read: if resource.data.status == 'approved' || isAdmin();
+      allow create: if false;
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && request.resource.data.status in ['approved', 'rejected', 'pending'];
+      allow delete: if isAdmin();
+    }
+    // A product's rating from its approved reviews (server only).
+    match /productRatings/{productId} {
+      allow read: if true;
+      allow write: if false;
+    }
     // Best sellers: pieces sold per product (written by createOrder).
     match /productStats/{sku} {
       allow read: if true;

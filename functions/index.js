@@ -1,6 +1,10 @@
 const {onCall, onRequest, HttpsError} = require('firebase-functions/v2/https');
 const {onSchedule} = require('firebase-functions/v2/scheduler');
-const {onDocumentCreated, onDocumentUpdated} = require('firebase-functions/v2/firestore');
+const {
+  onDocumentCreated,
+  onDocumentUpdated,
+  onDocumentWritten,
+} = require('firebase-functions/v2/firestore');
 const admin = require('firebase-admin');
 const {FieldValue, Timestamp} = require('firebase-admin/firestore');
 const crypto = require('crypto');
@@ -1846,14 +1850,21 @@ exports.trackOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced},
       'invalid-argument',
       'Enter your order number (WEB-…) and the mobile number you ordered with.',
     );
-  const q = await db.collection('orders').where('ref', '==', ref).limit(3).get();
-  const doc = q.docs.find((x) => x.data().phoneTail === tail);
-  if (!doc)
-    throw new HttpsError(
-      'not-found',
-      'No order with this number and mobile number. Check both and try again.',
-    );
+  const doc = await _trackedOrder(ref, tail);
   const o = doc.data();
+  // Delivered: which products were already reviewed (product reviews).
+  const reviewed = new Set();
+  if (o.status === 'Delivered') {
+    const ids = (Array.isArray(o.items) ? o.items : [])
+      .slice(0, 60)
+      .map((i) => PR.reviewId(doc.id, i.sku));
+    const snaps = ids.length
+      ? await db.getAll(...ids.map((id) => db.doc(`productReviews/${id}`)))
+      : [];
+    snaps.forEach((x) => {
+      if (x.exists) reviewed.add(x.data().productId);
+    });
+  }
   const iso = (t) => (t && typeof t.toDate === 'function' ? t.toDate().toISOString() : '');
   return {
     ref,
@@ -1873,9 +1884,83 @@ exports.trackOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced},
       name: String(i.name || i.sku || ''),
       qty: Number(i.qty) || 0,
       unit: String(i.unit || ''),
+      sku: String(i.sku || ''),
+      reviewed: reviewed.has(String(i.sku || '')),
     })),
   };
 });
+
+// The order for a tracking number and the last 7 digits of its mobile number.
+async function _trackedOrder(ref, tail) {
+  const q = await db.collection('orders').where('ref', '==', ref).limit(3).get();
+  const doc = q.docs.find((x) => x.data().phoneTail === tail);
+  if (!doc)
+    throw new HttpsError(
+      'not-found',
+      'No order with this number and mobile number. Check both and try again.',
+    );
+  return doc;
+}
+
+// ── Product reviews (functions/product-reviews.js) ──
+// From the tracking page once delivered: one review per product per order,
+// waiting for approval in Admin → Reviews.
+const PR = require('./product-reviews.js');
+exports.reviewProduct = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}, async (req) => {
+  const d = req.data || {};
+  const ref = String(d.ref || '')
+    .trim()
+    .toUpperCase()
+    .replace(/^(WEB)?-?/, 'WEB-');
+  const tail = String(d.phone || '')
+    .replace(/\D/g, '')
+    .slice(-7);
+  if (!/^WEB-[A-Z0-9]{10}$/.test(ref) || tail.length < 7)
+    throw new HttpsError(
+      'invalid-argument',
+      'Enter your order number (WEB-…) and the mobile number you ordered with.',
+    );
+  const r = {rating: Number(d.rating), text: d.text, name: d.name};
+  const bad = PR.problem(r);
+  if (bad) throw new HttpsError('invalid-argument', bad);
+  const doc = await _trackedOrder(ref, tail);
+  const o = doc.data();
+  if (!PR.canReview(o, d.sku))
+    throw new HttpsError(
+      'failed-precondition',
+      'You can review products from this order once it is delivered.',
+    );
+  await db
+    .doc(`productReviews/${PR.reviewId(doc.id, d.sku)}`)
+    .create({
+      ...PR.reviewDoc({order: o, orderId: doc.id, productId: d.sku, ...r}),
+      createdAt: FieldValue.serverTimestamp(),
+    })
+    .catch((e) => {
+      if (e.code === 6)
+        throw new HttpsError(
+          'already-exists',
+          'You already reviewed this product for this order. Thank you!',
+        );
+      throw e;
+    });
+  return {ok: true};
+});
+
+// The product's rating from its approved reviews (productRatings/{productId}).
+exports.productReviewWritten = onDocumentWritten(
+  {...opt, document: 'productReviews/{id}'},
+  async (event) => {
+    const after = event.data.after.exists ? event.data.after.data() : null;
+    const before = event.data.before.exists ? event.data.before.data() : null;
+    const pid = (after || before || {}).productId;
+    if (!pid) return;
+    if (after && before && after.status === before.status) return;
+    const all = await db.collection('productReviews').where('productId', '==', pid).get();
+    const sum = PR.summary(all.docs.map((x) => x.data()));
+    await db.doc(`productRatings/${pid}`).set({...sum, updatedAt: FieldValue.serverTimestamp()});
+  },
+);
 
 // A photo added in the shop to an ERP product: the ERP fetches it and uses
 // it when its own product has no photo (then the Sales App, RsPOS and the
