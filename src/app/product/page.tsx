@@ -7,6 +7,7 @@ import Link from 'next/link';
 import {useStore} from '@/lib/store';
 import {ProductBadges} from '../product-card';
 import {ProductReviews} from '../reviews-lib';
+import {ProductOffers} from '../offer-hints';
 import {CTN, PCS, cartonSize, sellsCartons, sellsPieces} from '@/lib/pricing';
 export default function ProductPage() {
   const {products, price, breaks, stockState, qtyOf, setQty, settings, tier} = useStore();
@@ -234,6 +235,7 @@ export default function ProductPage() {
           >
             {s}
           </p>
+          <ProductOffers p={p} />
           {p.description && (
             <p className="text-sm text-ink/80 whitespace-pre-line border-t border-line/60 pt-3">
               {p.description}

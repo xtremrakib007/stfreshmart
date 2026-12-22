@@ -32,6 +32,7 @@ import {
   type Unit,
 } from './pricing';
 import type {Product, Role, Settings} from './types';
+import {apply as applyOffers, hints as offerHints, isLive as isOfferLive} from './offers';
 const DEF: Settings = {
   companyName: 'Sairah Trading Sdn Bhd',
   whatsappNumber: '',
@@ -57,6 +58,38 @@ export interface CartLine {
   price: number;
   /** Pieces the line takes from stock. */
   pieces: number;
+}
+
+/** A shop offer (ERP → Shop offers), as functions/offers.js reads it. */
+export interface Offer {
+  id: string;
+  name: string;
+  kind: 'single' | 'mix';
+  skus: string[];
+  unit: 'CTN' | 'PCS';
+  steps: {minQty: number; pct?: number; off?: number}[];
+  tiers?: string[];
+  startDate?: string;
+  endDate?: string;
+  active: boolean;
+}
+/** An offer on the cart, and what it takes off. */
+export interface AppliedOffer {
+  id: string;
+  name: string;
+  label: string;
+  amount: number;
+}
+/** "Add N more" for an offer's next step. */
+export interface OfferHint {
+  id: string;
+  name: string;
+  kind: 'single' | 'mix';
+  unit: string;
+  need: number;
+  label: string;
+  reached: string;
+  skus: string[];
 }
 
 /** One product in the cart: its cartons and pieces together (e.g. 2 CTN + 5 BTL). */
@@ -110,6 +143,12 @@ interface Ctx {
   setQty: (id: string, q: number, unit?: Unit) => void;
   clear: () => void;
   count: number;
+  /** Live shop offers (mix and match, quantity steps) for this visitor. */
+  offers: Offer[];
+  /** What the offers take off this cart. */
+  offerDiscount: {amount: number; applied: AppliedOffer[]};
+  /** "Add N more" for the cart's offers; with a sku, that product's offers. */
+  hintsFor: (sku?: string) => OfferHint[];
   /** Problems loading the account, catalogue or prices, worded for the shopper. */
   problems: string[];
 }
@@ -361,6 +400,17 @@ export function Providers({children}: {children: ReactNode}) {
       ),
     [],
   );
+  // Shop offers (from the ERP). Nothing the shopper needs to act on when they fail.
+  const [offers, setOffers] = useState<Offer[]>([]);
+  useEffect(
+    () =>
+      onSnapshot(
+        query(collection(db, 'offers'), where('active', '==', true)),
+        (s) => setOffers(s.docs.map((d) => ({...(d.data() as Offer), id: d.id}))),
+        (e) => reportError('store:offers', e),
+      ),
+    [],
+  );
   useEffect(() => {
     if (role === 'customer') return;
     return onSnapshot(
@@ -464,7 +514,21 @@ export function Providers({children}: {children: ReactNode}) {
       itemMap.set(l.product.id, it);
     }
     const items = [...itemMap.values()];
+    // Offers: the same rule checkout charges by (functions/offers.js).
+    const offerLines = lines.map((l) => ({
+      sku: l.product.id,
+      unit: l.unit,
+      qty: l.qty,
+      price: l.price,
+      pieces: l.pieces,
+    }));
+    const offerCtx = {tier, date: LOC.dayStr(new Date()), currency: settings.currency};
+    const offerDiscount = applyOffers(offers, offerLines, offerCtx);
     return {
+      offers: offers.filter((o) => isOfferLive(o, offerCtx)),
+      offerDiscount,
+      hintsFor: (sku?: string) =>
+        offerHints(offers, offerLines, sku ? {...offerCtx, sku} : offerCtx),
       user,
       role,
       staffRole,
@@ -527,6 +591,7 @@ export function Providers({children}: {children: ReactNode}) {
     wholesaleLists,
     customerLists,
     problems,
+    offers,
   ]);
   return <C.Provider value={v}>{children}</C.Provider>;
 }

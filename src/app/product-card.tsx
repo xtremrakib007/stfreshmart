@@ -159,7 +159,9 @@ export function ProductBadges({
 }
 
 export function ProductCard({p, from = ''}: {p: Product; from?: string}) {
-  const {price, breaks, stockState, setQty, qtyOf, settings, tier} = useStore();
+  const {price, breaks, stockState, setQty, qtyOf, settings, tier, offers} = useStore();
+  // In a shop offer (ERP → Shop offers): quantity steps or mix and match.
+  const offer = offers.find((o) => o.skus.includes(p.id));
   const s = stockState(p);
   // Carton-only products show and sell the carton; others the piece.
   const pieces = sellsPieces(p);
@@ -226,6 +228,11 @@ export function ProductCard({p, from = ''}: {p: Product; from?: string}) {
           </h3>
         </Link>
         <ProductBadges p={p} small />
+        {offer && (
+          <p className="text-[11px] font-semibold text-green-700">
+            {offer.kind === 'mix' ? '🎁 Mix & match offer' : '🎁 Buy more, save more'}
+          </p>
+        )}
         {(p.minQty || 0) > 1 && (
           <p className="text-[11px] font-semibold text-amber-700">{`Min. ${p.minQty} ${p.unit || 'PCS'}`}</p>
         )}

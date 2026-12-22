@@ -1,5 +1,5 @@
 'use client';
-import {matcher} from '@/lib/search';
+import {matcher, related} from '@/lib/search';
 import {ScanButton} from './scan';
 import {useState, useMemo, useEffect} from 'react';
 import {doc, onSnapshot} from 'firebase/firestore';
@@ -267,6 +267,15 @@ export default function Home() {
     );
     return out;
   }, [listing, visible, cat, q, inStockOnly, sort, price, brand, minP, maxP]);
+  // A search that finds nothing: products that come close (spelling, part
+  // of the words), else in-stock products with photos.
+  const suggestions = useMemo(() => {
+    if (list.length || !q.trim()) return {close: false, items: [] as Product[]};
+    const pool = visible.filter((p) => !inStockOnly || p.stock > 0);
+    const close = related(q, pool, 8);
+    if (close.length) return {close: true, items: close};
+    return {close: false, items: [...pool].sort((a, b) => rank(a) - rank(b)).slice(0, 8)};
+  }, [list, q, visible, inStockOnly]);
   // Brands among the products in this category / search
   const brands = useMemo(() => {
     const wanted = catKey(cat);
@@ -438,11 +447,25 @@ export default function Home() {
               </div>
             </div>
             {list.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-line bg-white py-16 text-center">
-                <p className="text-ink/60">No products match. Try another search or category.</p>
-                <button className="btn-alt mt-4" onClick={() => goCategory('')}>
-                  Browse all products
-                </button>
+              <div className="space-y-4">
+                <div className="rounded-xl border border-dashed border-line bg-white py-10 text-center">
+                  <p className="text-ink/60">No products match. Try another search or category.</p>
+                  <button className="btn-alt mt-4" onClick={() => goCategory('')}>
+                    Browse all products
+                  </button>
+                </div>
+                {suggestions.items.length > 0 && (
+                  <section className="space-y-2" aria-label="Suggestions">
+                    <h2 className="font-bold">
+                      {suggestions.close ? 'Did you mean one of these?' : 'Popular products'}
+                    </h2>
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+                      {suggestions.items.map((p) => (
+                        <ProductCard key={p.id} p={p} />
+                      ))}
+                    </div>
+                  </section>
+                )}
               </div>
             ) : (
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
