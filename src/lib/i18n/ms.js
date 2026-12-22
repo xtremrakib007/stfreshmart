@@ -463,5 +463,13 @@
     'Urgent delivery is not possible this time. Your order comes on the normal delivery day, with no extra charge.': 'Penghantaran segera tidak dapat dibuat kali ini. Pesanan anda sampai pada hari penghantaran biasa, tanpa caj tambahan.',
     'Urgent delivery requested. We will send you the charge on WhatsApp.': 'Penghantaran segera diminta. Kami akan hantar caj kepada anda melalui WhatsApp.',
     'Urgent delivery charge': 'Caj penghantaran segera',
+    '★ Rate this product': '★ Nilai produk ini',
+    'How was it? (optional)': 'Bagaimana? (pilihan)',
+    'Your name, as it should show': 'Nama anda, seperti yang akan dipaparkan',
+    'Send review': 'Hantar ulasan',
+    '★ Reviewed': '★ Sudah diulas',
+    '★ Thank you! Your review shows once we have checked it.': '★ Terima kasih! Ulasan anda dipaparkan selepas kami menyemaknya.',
+    '({n} reviews)': '({n} ulasan)',
+    'Could not send the review. Try again.': 'Tidak dapat menghantar ulasan. Cuba lagi.',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

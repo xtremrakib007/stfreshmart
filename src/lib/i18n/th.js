@@ -463,5 +463,13 @@
     'Urgent delivery is not possible this time. Your order comes on the normal delivery day, with no extra charge.': 'ครั้งนี้จัดส่งด่วนไม่ได้ คำสั่งซื้อของคุณจะมาถึงในวันจัดส่งปกติ โดยไม่มีค่าใช้จ่ายเพิ่ม',
     'Urgent delivery requested. We will send you the charge on WhatsApp.': 'ขอจัดส่งด่วนแล้ว เราจะแจ้งค่าใช้จ่ายทาง WhatsApp',
     'Urgent delivery charge': 'ค่าจัดส่งด่วน',
+    '★ Rate this product': '★ ให้คะแนนสินค้านี้',
+    'How was it? (optional)': 'เป็นอย่างไรบ้าง? (ไม่บังคับ)',
+    'Your name, as it should show': 'ชื่อของคุณตามที่จะแสดง',
+    'Send review': 'ส่งรีวิว',
+    '★ Reviewed': '★ รีวิวแล้ว',
+    '★ Thank you! Your review shows once we have checked it.': '★ ขอบคุณ! รีวิวของคุณจะแสดงหลังจากเราตรวจสอบแล้ว',
+    '({n} reviews)': '({n} รีวิว)',
+    'Could not send the review. Try again.': 'ส่งรีวิวไม่สำเร็จ ลองอีกครั้ง',
   });
 })(typeof window !== 'undefined' ? window : globalThis);
