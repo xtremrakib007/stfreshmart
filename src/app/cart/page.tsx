@@ -3,10 +3,13 @@ import Link from 'next/link';
 import {useStore, type CartItem} from '@/lib/store';
 import {CTN, PCS, cartonSize, sellsCartons, sellsPieces, type Unit} from '@/lib/pricing';
 import {DeliveryNote} from '../delivery-note';
+import {CartOfferHints} from '../offer-hints';
 
 export default function CartPage() {
-  const {items, settings} = useStore();
-  const total = items.reduce((s, it) => s + it.total, 0);
+  const {items, settings, offerDiscount} = useStore();
+  const goods = items.reduce((s, it) => s + it.total, 0);
+  // Shop offers (mix and match, quantity steps) come off the goods.
+  const total = Math.max(0, Math.round((goods - offerDiscount.amount) * 100) / 100);
   // Products below their minimum order (Admin → Products), counted in pieces.
   const short = items.filter(
     (it) => (it.product.minQty || 0) > 1 && it.pieces < (it.product.minQty || 0),
@@ -26,10 +29,24 @@ export default function CartPage() {
       {items.map((it) => (
         <CartRow key={it.product.id} it={it} />
       ))}
-      <p className="mt-4 text-right text-xl font-bold">
+      {offerDiscount.applied.length > 0 && (
+        <div className="mt-4 space-y-1 text-right text-sm">
+          <p className="text-ink/70">
+            Goods {settings.currency}
+            {goods.toFixed(2)}
+          </p>
+          {offerDiscount.applied.map((o) => (
+            <p key={o.id} className="text-green-700">
+              {`🎁 ${o.name} (${o.label}): −${settings.currency}${o.amount.toFixed(2)}`}
+            </p>
+          ))}
+        </div>
+      )}
+      <p className="mt-2 text-right text-xl font-bold">
         Total {settings.currency}
         {total.toFixed(2)}
       </p>
+      <CartOfferHints />
       <div className="mt-4">
         <DeliveryNote total={total} />
       </div>

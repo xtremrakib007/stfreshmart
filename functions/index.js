@@ -9,6 +9,7 @@ const admin = require('firebase-admin');
 const {FieldValue, Timestamp} = require('firebase-admin/firestore');
 const crypto = require('crypto');
 const pricing = require('./pricing.js');
+const shopOffers = require('./offers.js');
 const {LOC} = require('./countries.js'); // exact copy of src/lib/countries.js
 const localPay = require('./local-pay.js');
 const QR_NAME = localPay.qrName(LOC.code);
@@ -554,6 +555,21 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
     );
     if (problem) throw new HttpsError('failed-precondition', problem);
   }
+  // Shop offers (ERP → Shop offers: mix and match, quantity steps), worked
+  // out on the verified lines by the same rule the website shows.
+  const offerSnap = await db.collection('offers').where('active', '==', true).get();
+  const offerResult = shopOffers.apply(
+    offerSnap.docs.map((d) => ({...d.data(), id: d.id})),
+    lines.map((l) => ({
+      sku: l.sku,
+      unit: l.byCarton ? pricing.CTN : pricing.PCS,
+      qty: l.qty,
+      price: l.price,
+      pieces: l.byCarton ? l.pieces : l.qty,
+    })),
+    {tier, date: LOC.dayStr(new Date()), currency},
+  );
+  const afterOffers = Math.round((total - offerResult.amount) * 100) / 100;
   const message = [
     method === 'URGENT DELIVERY' ? 'URGENT ORDER' : 'NEW ORDER REQUEST',
     `Customer: ${customer.name.trim()}`,
@@ -572,6 +588,10 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
     'Items:',
     ...lines.map((l) => `${l.name} x ${l.qty} ${l.unit} @ ${currency}${l.price.toFixed(2)}`),
     `Verified total: ${currency}${total.toFixed(2)}`,
+    ...offerResult.applied.map(
+      (o) => `Offer ${o.name} (${o.label}): -${currency}${o.amount.toFixed(2)}`,
+    ),
+    offerResult.amount > 0 ? `After offers: ${currency}${afterOffers.toFixed(2)}` : '',
     cleanDelivery.instructions || cleanDelivery.notes || '',
   ]
     .filter(Boolean)
@@ -583,7 +603,10 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
     payment,
     ...(data.acceptTerms === true ? {termsAccepted: TERMS_VERSION} : {}),
     items: lines,
-    total,
+    total: afterOffers,
+    ...(offerResult.amount > 0
+      ? {subtotal: total, offers: {amount: offerResult.amount, applied: offerResult.applied}}
+      : {}),
     currency,
     status: 'Pending',
     placedBy: memberUid ? 'member' : role,
@@ -711,7 +734,7 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
       const useRef = db.doc(`voucherUses/${voucherCode}_${voucherWho}`);
       const [vSnap, useSnap] = await Promise.all([tx.get(vRef), tx.get(useRef)]);
       const d = vouchers.voucherDiscount(vSnap.exists ? vSnap.data() : null, {
-        subtotal: total,
+        subtotal: afterOffers,
         now: Date.now(),
         firstOrder,
         usedBefore: useSnap.exists,
@@ -720,7 +743,7 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
       if (d.error) throw new HttpsError('failed-precondition', d.error);
       order.subtotal = total;
       order.discount = {code: voucherCode, amount: d.amount, label: d.label};
-      order.total = Math.round((total - d.amount) * 100) / 100;
+      order.total = Math.round((afterOffers - d.amount) * 100) / 100;
       order.message += `\nVoucher ${voucherCode} (${d.label}): -${currency}${d.amount.toFixed(2)}\nTotal to pay: ${currency}${order.total.toFixed(2)}`;
       voucherWrite = {vRef, useRef};
     }
@@ -758,6 +781,7 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
       currency,
       message: order.message,
       ...(order.discount ? {discount: order.discount, subtotal: order.subtotal} : {}),
+      ...(order.offers ? {offers: order.offers, subtotal: order.subtotal} : {}),
     };
   });
   await pingErp();

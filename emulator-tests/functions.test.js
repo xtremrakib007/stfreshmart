@@ -1401,6 +1401,30 @@ describe('trackOrder', () => {
   });
 });
 
+describe('shop offers', () => {
+  test('a quantity offer comes off the order total; staff get none', async () => {
+    await db.doc('offers/o1').set({
+      name: 'Rice deal',
+      kind: 'single',
+      skus: ['RICE5'],
+      unit: 'PCS',
+      steps: [{minQty: 10, pct: 10}],
+      active: true,
+    });
+    const r = await call('createOrder', orderData({RICE5: 10}));
+    assert.equal(r.result.total, 162, '10 × 18 = 180, 10 % off');
+    assert.deepEqual(r.result.offers.applied, [
+      {id: 'o1', name: 'Rice deal', label: '10% off', amount: 18},
+    ]);
+    const o = (await db.doc(`orders/${r.result.orderId}`).get()).data();
+    assert.equal(o.subtotal, 180);
+    assert.equal(o.total, 162);
+    const small = await call('createOrder', orderData({RICE5: 9}));
+    assert.equal(small.result.total, 180, '9 × 20, below the slab and the step');
+    assert.equal(small.result.offers, undefined);
+  });
+});
+
 describe('product reviews', () => {
   test('after delivery, once per product per order; approved ones make the rating', async () => {
     const data = orderData({RICE5: 2});

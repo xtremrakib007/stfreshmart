@@ -112,3 +112,66 @@ export function matcher(q: string): (p: Product) => boolean {
     return ws.every((w) => alternatives(w).some((a) => h.includes(a)));
   };
 }
+
+/** Edit distance between two short words, stopping once it passes `max`. */
+function distance(a: string, b: string, max: number): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev = Array.from({length: b.length + 1}, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    let low = i;
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      low = Math.min(low, cur[j]);
+    }
+    if (low > max) return max + 1;
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+/** How close one typed word comes to a product's words (0 = not at all). */
+function closeness(word: string, tokens: string[], h: string): number {
+  let best = 0;
+  for (const a of alternatives(word)) {
+    if (a.length < 2) continue;
+    if (h.includes(a)) return 3;
+    const max = a.length >= 7 ? 2 : 1;
+    for (const t of tokens) {
+      if (a.length >= 3 && t.length >= 3 && distance(a, t, max) <= max) best = Math.max(best, 2);
+      else if (
+        a.length >= 3 &&
+        t.length >= 3 &&
+        (t.startsWith(a.slice(0, 3)) || a.startsWith(t.slice(0, 3)))
+      )
+        best = Math.max(best, 1);
+    }
+  }
+  return best;
+}
+
+/**
+ * When a search finds nothing: products that come close (a word spelt a
+ * little differently, part of the words, or some of them), best first,
+ * in stock first. Empty when nothing comes close.
+ */
+export function related(q: string, list: Product[], limit = 8): Product[] {
+  const ws = words(q).filter((w) => w.length >= 2);
+  if (!ws.length) return [];
+  const scored: {p: Product; score: number}[] = [];
+  for (const p of list) {
+    const h = haystack(p);
+    const tokens = h.split(' ').filter(Boolean);
+    const score = ws.reduce((s, w) => s + closeness(w, tokens, h), 0);
+    if (score > 0) scored.push({p, score});
+  }
+  return scored
+    .sort(
+      (a, b) =>
+        b.score - a.score ||
+        Number(b.p.stock > 0) - Number(a.p.stock > 0) ||
+        a.p.name.localeCompare(b.p.name),
+    )
+    .slice(0, limit)
+    .map((x) => x.p);
+}

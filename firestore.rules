@@ -409,6 +409,13 @@ service cloud.firestore {
         && request.resource.data.status in ['approved', 'rejected', 'pending'];
       allow delete: if isAdmin();
     }
+    // Shop offers (functions/offers.js): set in the ERP (ERP → Shop offers)
+    // and copied here by the ERP's server; everyone reads them, nobody here
+    // writes them.
+    match /offers/{offerId} {
+      allow read: if true;
+      allow write: if false;
+    }
     // Product reviews (functions/product-reviews.js): written by the
     // reviewProduct function for a delivered order; everyone reads the
     // approved ones; admins approve, turn down or delete.

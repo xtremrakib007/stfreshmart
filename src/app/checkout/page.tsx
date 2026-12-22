@@ -34,7 +34,7 @@ const SAVED_KEYS = [
 ];
 
 export default function Checkout() {
-  const {lines: cartLines, settings, clear} = useStore();
+  const {lines: cartLines, settings, clear, offerDiscount} = useStore();
   const [m, setM] = useState<keyof typeof M>('standard');
   const [f, setF] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -61,6 +61,7 @@ export default function Checkout() {
     lines: {name: string; qtyText: string; amount: number}[];
     total: number;
     discount?: {code: string; amount: number; label: string} | null;
+    offers: {id: string; name: string; label: string; amount: number}[];
     note?: string;
     currency: string;
     method: string;
@@ -101,9 +102,12 @@ export default function Checkout() {
     price: l.price,
   }));
   const total = lines.reduce((sum, line) => sum + line.qty * line.price, 0);
+  // Shop offers (mix and match, quantity steps) come off first; a voucher
+  // then counts on what is left (createOrder does the same).
+  const afterOffers = Math.max(0, Math.round((total - offerDiscount.amount) * 100) / 100);
   // A voucher counts only for the cart value it was checked on.
-  const applied = voucher && Math.abs(voucher.forTotal - total) < 0.005 ? voucher : null;
-  const toPay = Math.max(0, total - (applied?.amount || 0));
+  const applied = voucher && Math.abs(voucher.forTotal - afterOffers) < 0.005 ? voucher : null;
+  const toPay = Math.max(0, afterOffers - (applied?.amount || 0));
   async function applyVoucher() {
     setVMsg('');
     setVBusy(true);
@@ -111,8 +115,8 @@ export default function Checkout() {
       const r = await httpsCallable<unknown, {code: string; amount: number; label: string}>(
         fns,
         'checkVoucher',
-      )({code: vCode, subtotal: total, phone: f.phone || ''});
-      setVoucher({...r.data, forTotal: total});
+      )({code: vCode, subtotal: afterOffers, phone: f.phone || ''});
+      setVoucher({...r.data, forTotal: afterOffers});
     } catch (e) {
       setVoucher(null);
       setVMsg(errorMessage(e, 'Could not check the voucher. Try again.'));
@@ -259,6 +263,10 @@ export default function Checkout() {
         total: number;
         currency: string;
         discount?: {code: string; amount: number; label: string};
+        offers?: {
+          amount: number;
+          applied: {id: string; name: string; label: string; amount: number}[];
+        };
         paymentUrl?: string;
         paymentError?: string;
       };
@@ -307,6 +315,7 @@ export default function Checkout() {
         lines: verifiedLines,
         total: verified.total,
         discount: verified.discount || null,
+        offers: verified.offers?.applied || [],
         currency: verified.currency || settings.currency,
         method: M[m],
         when,
@@ -389,6 +398,18 @@ export default function Checkout() {
               </li>
             ))}
           </ul>
+          {done.offers.map((o) => (
+            <p
+              key={o.id}
+              className="mt-3 flex justify-between border-t border-line pt-3 text-green-700"
+            >
+              <span>{`🎁 ${o.name} (${o.label})`}</span>
+              <span>
+                −{done.currency}
+                {o.amount.toFixed(2)}
+              </span>
+            </p>
+          ))}
           {done.discount && (
             <p className="mt-3 flex justify-between border-t border-line pt-3 text-green-700">
               <span>{`Voucher ${done.discount.code} (${done.discount.label})`}</span>
@@ -577,7 +598,7 @@ export default function Checkout() {
             {settings.qrImageUrl ? (
               <>
                 <p>
-                  {`Scan the QR with your banking app and pay ${settings.currency}${total.toFixed(2)}, then enter the reference below.`}
+                  {`Scan the QR with your banking app and pay ${settings.currency}${toPay.toFixed(2)}, then enter the reference below.`}
                 </p>
                 <img
                   src={settings.qrImageUrl}
@@ -587,7 +608,7 @@ export default function Checkout() {
               </>
             ) : (
               <p>
-                {`Pay ${settings.currency}${total.toFixed(2)} by bank transfer to the account below, then enter the reference.`}
+                {`Pay ${settings.currency}${toPay.toFixed(2)} by bank transfer to the account below, then enter the reference.`}
               </p>
             )}
             {(settings.bankName || settings.bankAccount) && (
@@ -622,6 +643,19 @@ export default function Checkout() {
           </div>
         )}
       </div>
+      {offerDiscount.applied.length > 0 && (
+        <div className="space-y-1 rounded-xl border border-green-200 bg-green-50 p-3 text-sm text-green-800">
+          {offerDiscount.applied.map((o) => (
+            <p key={o.id} className="flex justify-between">
+              <span>{`🎁 ${o.name} (${o.label})`}</span>
+              <span>
+                −{settings.currency}
+                {o.amount.toFixed(2)}
+              </span>
+            </p>
+          ))}
+        </div>
+      )}
       <div className="space-y-2 rounded-xl border border-line bg-white p-3">
         <div className="flex gap-2">
           <input
