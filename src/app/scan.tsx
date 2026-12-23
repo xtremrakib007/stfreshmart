@@ -1,11 +1,37 @@
 'use client';
 // Scan a product's barcode with the phone camera and search for it. Uses the
-// browser's own barcode reader (Chrome on Android, Edge, Samsung Internet);
-// where there is none (e.g. iPhone Safari) it says to type the barcode.
+// browser's own barcode reader where there is one (Chrome on Android, Edge,
+// Samsung Internet); everywhere else (iPhone and iPad Safari, Firefox,
+// desktop Chrome on some systems) it loads a reader the shop serves itself
+// (public/scanner/zxing_reader.wasm, copied by scripts/copy-scanner.mjs).
 import {useEffect, useRef, useState} from 'react';
 
 type Detector = {detect: (src: HTMLVideoElement) => Promise<{rawValue: string}[]>};
-type DetectorClass = new (o: {formats: string[]}) => Detector;
+type DetectorClass = (new (o: {formats: string[]}) => Detector) & {
+  getSupportedFormats?: () => Promise<string[]>;
+};
+
+export const FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf'];
+
+/** The browser's own reader if it reads shop barcodes, else the bundled one. */
+async function makeDetector(): Promise<Detector> {
+  const Native = (window as unknown as {BarcodeDetector?: DetectorClass}).BarcodeDetector;
+  if (Native) {
+    const ok: string[] = await (Native.getSupportedFormats?.() ?? Promise.resolve([])).catch(
+      () => [],
+    );
+    const formats = FORMATS.filter((f) => ok.includes(f));
+    if (formats.length) return new Native({formats});
+  }
+  const {BarcodeDetector, prepareZXingModule} = await import('barcode-detector/ponyfill');
+  prepareZXingModule({
+    overrides: {
+      locateFile: (file: string, prefix: string) =>
+        file.endsWith('.wasm') ? '/scanner/zxing_reader.wasm' : prefix + file,
+    },
+  });
+  return new BarcodeDetector({formats: FORMATS as never});
+}
 
 export function ScanButton({onCode}: {onCode: (code: string) => void}) {
   const [open, setOpen] = useState(false);
@@ -47,43 +73,70 @@ function Scanner({onClose, onCode}: {onClose: () => void; onCode: (c: string) =>
   const video = useRef<HTMLVideoElement>(null);
   const [msg, setMsg] = useState('Starting the camera…');
   const [typed, setTyped] = useState('');
+  // The latest handler, so a re-render of the page doesn't restart the camera.
+  const done = useRef(onCode);
+  useEffect(() => {
+    done.current = onCode;
+  }, [onCode]);
 
   useEffect(() => {
-    const BD = (window as unknown as {BarcodeDetector?: DetectorClass}).BarcodeDetector;
     let stream: MediaStream | null = null;
     let stop = false;
     (async () => {
-      if (!BD || !navigator.mediaDevices?.getUserMedia) {
-        setMsg('This browser cannot scan barcodes. Type the numbers under the barcode instead.');
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setMsg(
+          window.isSecureContext
+            ? 'This browser cannot use the camera. Type the numbers under the barcode instead.'
+            : 'The camera only works on the secure (https) site. Type the barcode below.',
+        );
         return;
       }
       try {
-        stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'environment'}});
-        if (stop || !video.current) return;
-        video.current.srcObject = stream;
-        await video.current.play();
-        setMsg('Point the camera at the barcode.');
-        const det = new BD({
-          formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf'],
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {facingMode: {ideal: 'environment'}, width: {ideal: 1280}, height: {ideal: 720}},
+          audio: false,
         });
-        while (!stop) {
-          const found = await det.detect(video.current).catch(() => []);
-          const code = found[0]?.rawValue;
+      } catch (e) {
+        const name = (e as {name?: string})?.name;
+        setMsg(
+          name === 'NotAllowedError'
+            ? 'Camera access is blocked. Allow the camera for this site in your browser settings, or type the barcode below.'
+            : 'Could not open the camera. Type the barcode below.',
+        );
+        return;
+      }
+      if (stop || !video.current) return;
+      const v = video.current;
+      v.srcObject = stream;
+      await v.play().catch(() => undefined);
+      let det: Detector;
+      try {
+        setMsg('Getting the scanner ready…');
+        det = await makeDetector();
+      } catch {
+        setMsg('The scanner could not load. Check your connection, or type the barcode below.');
+        return;
+      }
+      if (stop) return;
+      setMsg('Point the camera at the barcode.');
+      while (!stop) {
+        if (v.readyState >= 2 && v.videoWidth) {
+          const found = await det.detect(v).catch(() => []);
+          const code = found[0]?.rawValue?.trim();
           if (code) {
-            onCode(code);
+            navigator.vibrate?.(60);
+            done.current(code);
             return;
           }
-          await new Promise((r) => setTimeout(r, 250));
         }
-      } catch {
-        setMsg('Could not open the camera. Allow camera access, or type the barcode below.');
+        await new Promise((r) => setTimeout(r, 200));
       }
     })();
     return () => {
       stop = true;
       stream?.getTracks().forEach((t) => t.stop());
     };
-  }, [onCode]);
+  }, []);
 
   return (
     <div
