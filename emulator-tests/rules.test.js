@@ -1321,3 +1321,30 @@ describe('loyalty points (functions/loyalty.js)', () => {
     await assertFails(updateDoc(doc(as('admin'), 'loyalty/ptsCust'), {balance: 1}));
   });
 });
+
+describe('referrals (functions/referrals.js)', () => {
+  test('the referrer and staff read them; nobody writes them; codes are hidden', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const d = ctx.firestore();
+      await setDoc(doc(d, 'users/refA'), {role: 'customer', active: true});
+      await setDoc(doc(d, 'users/refB'), {role: 'customer', active: true});
+      await setDoc(doc(d, 'referrals/refNew'), {
+        referrer: 'refA',
+        company: 'New',
+        status: 'signed_up',
+      });
+      await setDoc(doc(d, 'referralCodes/ABCDEF'), {uid: 'refA'});
+    });
+    await assertSucceeds(getDoc(doc(as('refA'), 'referrals/refNew')));
+    await assertSucceeds(
+      getDocs(query(collection(as('refA'), 'referrals'), where('referrer', '==', 'refA'))),
+    );
+    await assertFails(getDoc(doc(as('refB'), 'referrals/refNew')));
+    await assertFails(getDocs(collection(as('refB'), 'referrals')));
+    await assertSucceeds(getDoc(doc(as('staff'), 'referrals/refNew')));
+    await assertFails(updateDoc(doc(as('refA'), 'referrals/refNew'), {status: 'rewarded'}));
+    await assertFails(setDoc(doc(as('refB'), 'referrals/refB'), {referrer: 'refB'}));
+    await assertFails(getDoc(doc(as('refA'), 'referralCodes/ABCDEF')));
+    await assertFails(getDoc(doc(as('admin'), 'referralCodes/ABCDEF')));
+  });
+});

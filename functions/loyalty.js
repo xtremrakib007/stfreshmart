@@ -6,6 +6,7 @@
 //     redeemRate points that make 1 (currency) off (default 100)
 //     minRedeem  fewest points that can be spent (default 500)
 //     maxShare   most of the goods (%) that points can pay (default 50)
+//     referralPoints points for each side of a referral (default 1000; functions/referrals.js)
 //   loyalty/{uid} = {balance, held: {orderId: points}}
 //   loyalty/{uid}/history/{id} = {type: earn|spend|adjust, points, orderId, ref, note, at}
 //
@@ -27,6 +28,8 @@ function config(settings) {
     redeemRate: clamp(l.redeemRate, 1, 100000, 100),
     minRedeem: Math.floor(clamp(l.minRedeem, 0, 1000000, 500)),
     maxShare: clamp(l.maxShare, 0, 100, 50),
+    // Points each side gets when a referred business's first order is delivered.
+    referralPoints: Math.floor(clamp(l.referralPoints, 0, 1000000, 1000)),
   };
 }
 

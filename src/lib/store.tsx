@@ -130,7 +130,7 @@ export interface StoreCredit {
   entries: CreditEntry[];
 }
 export interface PointsEntry {
-  type: 'earn' | 'spend' | 'adjust';
+  type: 'earn' | 'spend' | 'adjust' | 'referral';
   points: number;
   ref?: string;
   note?: string;

@@ -401,6 +401,14 @@ service cloud.firestore {
     }
     // Loyalty points (functions/loyalty.js): the customer and staff read them;
     // only checkout, delivery and an admin's change (adjustPoints) write them.
+    // Refer a business (functions/referrals.js): the customer who referred
+    // and staff read them; only sign-up, delivery and admins' cancelReferral
+    // write them. Codes (referralCodes) are for functions only.
+    match /referrals/{id} {
+      allow read: if request.auth != null
+        && (isStaff() || resource.data.referrer == request.auth.uid);
+      allow write: if false;
+    }
     match /loyalty/{uid} {
       allow read: if request.auth != null && (request.auth.uid == uid || isStaff());
       allow write: if false;

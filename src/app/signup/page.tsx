@@ -1,7 +1,7 @@
 'use client';
 // New business sign-up: company details → an account at visitor prices
 // until staff approve it (it becomes an outlet in the Sales App / ERP).
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 import Link from 'next/link';
 import {REG_LABEL, TAX_LABEL} from '@/lib/local';
 import {TermsCheck} from '../terms-check';
@@ -61,6 +61,12 @@ export default function Signup() {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [agree, setAgree] = useState(false);
+  // Referred by a customer: their code from the link (/signup?ref=CODE), or typed in.
+  const [refCode, setRefCode] = useState('');
+  useEffect(() => {
+    const r = new URLSearchParams(window.location.search).get('ref');
+    if (r) setRefCode(r.toUpperCase().slice(0, 12));
+  }, []);
   const set = (k: keyof Form) => (e: {target: {value: string}}) =>
     setF({...f, [k]: e.target.value});
 
@@ -92,7 +98,14 @@ export default function Signup() {
     }
     setBusy(true);
     try {
-      const r = await httpsCallable(fns, 'registerBusiness')({...f, acceptTerms: true});
+      const r = await httpsCallable(
+        fns,
+        'registerBusiness',
+      )({
+        ...f,
+        acceptTerms: true,
+        ...(refCode.trim() ? {ref: refCode.trim()} : {}),
+      });
       const phone = (r.data as {phone: string}).phone;
       track('sign_up', {method: 'shop'});
       // The login code to choose a password (and prove the number is theirs).
@@ -176,6 +189,16 @@ export default function Signup() {
           value={f.note}
           onChange={set('note')}
           placeholder="Delivery times, products you buy often…"
+        />
+      </div>
+      <div>
+        <label className="lbl">Referral code (optional)</label>
+        <input
+          className="inp font-mono uppercase"
+          maxLength={12}
+          value={refCode}
+          onChange={(e) => setRefCode(e.target.value.toUpperCase())}
+          placeholder="From a business that told you about us"
         />
       </div>
       <TermsCheck checked={agree} onChange={setAgree} />
