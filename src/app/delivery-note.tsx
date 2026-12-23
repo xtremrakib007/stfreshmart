@@ -3,7 +3,7 @@
 // much more is needed) and the delivery days. Rules: functions/delivery.js.
 import {useStore} from '@/lib/store';
 import {LOC} from '@/lib/country';
-import {dayNames, deliveryConfig, earliestDelivery} from '@/lib/delivery';
+import {dayNames, deliveryConfig, deliveryFee, earliestDelivery, feeConfig} from '@/lib/delivery';
 
 export function useDelivery() {
   const {settings} = useStore();
@@ -25,10 +25,15 @@ export function niceDate(ymd: string) {
   });
 }
 
-export function DeliveryNote({total}: {total: number}) {
-  const {settings} = useStore();
+export function DeliveryNote({total, postcode = ''}: {total: number; postcode?: string}) {
+  const {settings, offerDiscount} = useStore();
   const {cfg, earliest} = useDelivery();
-  if (!cfg.minOrder && !cfg.days.length) return null;
+  // The delivery fee and how much more for free delivery (on the goods after offers).
+  const goods = Math.max(0, total - (offerDiscount?.amount || 0));
+  const fee = deliveryFee(feeConfig(settings), {method: 'standard', goods, postcode});
+  const freeOver = feeConfig(settings).freeOver;
+  const showFree = fee.base > 0 && freeOver > 0 && !fee.error;
+  if (!cfg.minOrder && !cfg.days.length && !showFree) return null;
   const money = (v: number) => `${settings.currency}${v.toFixed(2)}`;
   const short = Math.max(0, cfg.minOrder - total);
   const pct = cfg.minOrder ? Math.min(100, Math.round((total / cfg.minOrder) * 100)) : 100;
@@ -50,6 +55,21 @@ export function DeliveryNote({total}: {total: number}) {
             />
           </div>
           {short > 0 && <p className="mt-1 text-xs text-ink/60">Pickup has no minimum.</p>}
+        </div>
+      )}
+      {showFree && (
+        <div>
+          <p className={fee.free ? 'font-semibold text-green-700' : 'font-semibold text-sky-800'}>
+            {fee.free
+              ? '✓ Free delivery on this order.'
+              : `Add ${money(fee.short)} more for free delivery.`}
+          </p>
+          <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-frost">
+            <div
+              className={'h-full rounded-full ' + (fee.free ? 'bg-green-600' : 'bg-sky-600')}
+              style={{width: `${Math.min(100, Math.round((goods / freeOver) * 100))}%`}}
+            />
+          </div>
         </div>
       )}
       {cfg.days.length > 0 && (

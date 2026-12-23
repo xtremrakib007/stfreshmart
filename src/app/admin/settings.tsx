@@ -238,6 +238,7 @@ export function SettingsTab() {
               <option key={h} value={h}>{`${String(h).padStart(2, '0')}:00`}</option>
             ))}
           </select>
+          <DeliveryExtras f={f} setF={setF} />
         </div>
         {langs.length > 0 && (
           <div>
@@ -457,5 +458,148 @@ function BannerManager() {
         </p>
       )}
     </div>
+  );
+}
+
+/** Delivery time slots, the delivery fee by postcode area and free delivery (functions/delivery.js). */
+function DeliveryExtras({f, setF}: {f: Settings; setF: (v: Settings) => void}) {
+  const slots = f.deliverySlots || [];
+  const zones = f.feeZones || [];
+  const cur = f.currency || 'RM';
+  const setSlot = (i: number, patch: Partial<(typeof slots)[number]>) =>
+    setF({...f, deliverySlots: slots.map((x, j) => (j === i ? {...x, ...patch} : x))});
+  const setZone = (i: number, patch: Partial<(typeof zones)[number]>) =>
+    setF({...f, feeZones: zones.map((x, j) => (j === i ? {...x, ...patch} : x))});
+  return (
+    <>
+      <p className="pt-2 font-semibold">Delivery times</p>
+      <p className="text-xs text-ink/60">
+        Customers choosing Standard delivery pick one of these times. A limit stops a time taking
+        more orders a day; leave it at 0 for no limit. No times: customers only pick the day.
+      </p>
+      {slots.map((x, i) => (
+        <div key={i} className="flex flex-wrap items-center gap-2 text-sm">
+          <input
+            type="time"
+            className="inp w-28"
+            aria-label="From"
+            value={x.from || ''}
+            onChange={(e) => setSlot(i, {from: e.target.value})}
+          />
+          <span>to</span>
+          <input
+            type="time"
+            className="inp w-28"
+            aria-label="To"
+            value={x.to || ''}
+            onChange={(e) => setSlot(i, {to: e.target.value})}
+          />
+          <label className="inline-flex items-center gap-1">
+            Limit
+            <input
+              type="number"
+              min={0}
+              className="inp w-20"
+              value={x.max ?? 0}
+              onChange={(e) =>
+                setSlot(i, {max: Math.max(0, Math.floor(Number(e.target.value) || 0))})
+              }
+            />
+          </label>
+          <button
+            type="button"
+            className="text-red-700 underline"
+            onClick={() => setF({...f, deliverySlots: slots.filter((_, j) => j !== i)})}
+          >
+            Remove
+          </button>
+        </div>
+      ))}
+      {slots.length < 12 && (
+        <button
+          type="button"
+          className="btn-alt text-sm"
+          onClick={() =>
+            setF({...f, deliverySlots: [...slots, {from: '09:00', to: '12:00', max: 0}]})
+          }
+        >
+          + Add a delivery time
+        </button>
+      )}
+      <p className="pt-2 font-semibold">Delivery fee</p>
+      <p className="text-xs text-ink/60">
+        Added to Standard and Urgent orders (never Pickup). An area&apos;s fee applies when the
+        postcode matches it; otherwise the standard fee. Postcodes: 50000-50999, 52100, 47*.
+      </p>
+      <label className="lbl">{`Standard delivery fee (${cur})`}</label>
+      <input
+        className="inp"
+        type="number"
+        min={0}
+        step="0.01"
+        value={f.deliveryFee ?? 0}
+        onChange={(e) => setF({...f, deliveryFee: Math.max(0, Number(e.target.value) || 0)})}
+      />
+      <label className="lbl">{`Free delivery when the order is at least (${cur}, 0 = never)`}</label>
+      <input
+        className="inp"
+        type="number"
+        min={0}
+        step="0.01"
+        value={f.freeDeliveryOver ?? 0}
+        onChange={(e) => setF({...f, freeDeliveryOver: Math.max(0, Number(e.target.value) || 0)})}
+      />
+      {zones.map((z, i) => (
+        <div key={i} className="space-y-1 rounded-md border border-line p-2 text-sm">
+          <div className="flex gap-2">
+            <input
+              className="inp flex-1"
+              placeholder="Area name, e.g. Kuala Lumpur"
+              value={z.name || ''}
+              onChange={(e) => setZone(i, {name: e.target.value})}
+            />
+            <input
+              className="inp w-24"
+              type="number"
+              min={0}
+              step="0.01"
+              aria-label="Fee"
+              value={z.fee ?? 0}
+              onChange={(e) => setZone(i, {fee: Math.max(0, Number(e.target.value) || 0)})}
+            />
+          </div>
+          <input
+            className="inp"
+            placeholder="Postcodes: 50000-50999, 52100, 47*"
+            value={z.postcodes || ''}
+            onChange={(e) => setZone(i, {postcodes: e.target.value})}
+          />
+          <button
+            type="button"
+            className="text-red-700 underline"
+            onClick={() => setF({...f, feeZones: zones.filter((_, j) => j !== i)})}
+          >
+            Remove area
+          </button>
+        </div>
+      ))}
+      <button
+        type="button"
+        className="btn-alt text-sm"
+        onClick={() => setF({...f, feeZones: [...zones, {name: '', postcodes: '', fee: 0}]})}
+      >
+        + Add an area with its own fee
+      </button>
+      {zones.length > 0 && (
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={f.zonesOnly === true}
+            onChange={(e) => setF({...f, zonesOnly: e.target.checked})}
+          />
+          Only deliver to the postcodes in these areas
+        </label>
+      )}
+    </>
   );
 }
