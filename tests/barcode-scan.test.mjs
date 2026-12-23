@@ -28,3 +28,17 @@ test('the reader is copied into the site before every build', () => {
   assert.match(read('scripts/copy-scanner.mjs'), /zxing-wasm\/reader\/zxing_reader\.wasm/);
   assert.match(read('.gitignore'), /^public\/scanner\/$/m);
 });
+
+test('the scanner opens over the whole page and the video starts on iPhone', () => {
+  const scan = read('src/app/scan.tsx');
+  // Not inside the header: its backdrop blur would trap the window in it.
+  assert.match(scan, /createPortal\(\s*<Scanner/);
+  assert.match(scan, /document\.body,/);
+  // Safari needs real attributes, and a tap when it won't start by itself.
+  for (const a of ["'muted'", "'playsinline'", "'autoplay'"])
+    assert.ok(scan.includes(`v.setAttribute(${a}, '')`), a);
+  assert.match(scan, /Tap to start the camera/);
+  // Reads from a still of each frame.
+  assert.match(scan, /ctx\.drawImage\(v, 0, 0, canvas\.width, canvas\.height\)/);
+  assert.match(scan, /det\.detect\(canvas\)/);
+});
