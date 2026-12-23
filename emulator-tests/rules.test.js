@@ -979,6 +979,67 @@ describe('payment receipts and QR', () => {
   });
 });
 
+describe('order problem reports', () => {
+  const image = new Uint8Array([137, 80, 78, 71]);
+  test('written by the server; staff read; an admin decides one the ERP has not taken', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const d = ctx.firestore();
+      const base = {orderId: 'o1', orderRef: 'WEB-ABCDE12345', lines: [], resolution: 'refund'};
+      await setDoc(doc(d, 'orderProblems/p1'), {...base, status: 'new'});
+      await setDoc(doc(d, 'orderProblems/p2'), {...base, status: 'received'});
+    });
+    await assertFails(getDoc(doc(guest(), 'orderProblems/p1')));
+    await assertFails(getDoc(doc(as('cust1'), 'orderProblems/p1')));
+    await assertSucceeds(getDoc(doc(as('staff'), 'orderProblems/p1')));
+    await assertFails(
+      setDoc(doc(guest(), 'orderProblems/p3'), {status: 'new'}),
+      'only through reportOrderProblem',
+    );
+    const decision = {
+      status: 'rejected',
+      decisionNote: 'Not on this order',
+      decidedBy: 'admin',
+      decidedAt: 'x',
+    };
+    await assertFails(
+      updateDoc(doc(as('staff'), 'orderProblems/p1'), {...decision, decidedBy: 'staff'}),
+    );
+    await assertFails(updateDoc(doc(as('admin'), 'orderProblems/p2'), decision), 'the ERP has it');
+    await assertFails(
+      updateDoc(doc(as('admin'), 'orderProblems/p1'), {...decision, lines: [{sku: 'X', qty: 9}]}),
+      "the items stay the customer's",
+    );
+    await assertSucceeds(updateDoc(doc(as('admin'), 'orderProblems/p1'), decision));
+  });
+  test('a shopper can upload a photo but not read it back; staff can', async () => {
+    const s = env.unauthenticatedContext().storage();
+    await assertSucceeds(
+      uploadBytes(ref(s, 'problems/abcdef0123456789abcdef01.jpg'), image, {
+        contentType: 'image/jpeg',
+      }),
+    );
+    await assertFails(getBytes(ref(s, 'problems/abcdef0123456789abcdef01.jpg')));
+    // Staff reads use firestore.get(), which the emulator cannot do behind a proxy.
+    if (!(process.env.HTTPS_PROXY || process.env.https_proxy))
+      await assertSucceeds(
+        getBytes(
+          ref(env.authenticatedContext('staff').storage(), 'problems/abcdef0123456789abcdef01.jpg'),
+        ),
+      );
+    await assertFails(
+      uploadBytes(ref(s, 'problems/abcdef0123456789abcdef01.jpg'), image, {
+        contentType: 'image/jpeg',
+      }),
+      'never replaced',
+    );
+    await assertFails(
+      uploadBytes(ref(s, 'problems/abcdef0123456789abcdef02.svg'), image, {
+        contentType: 'image/svg+xml',
+      }),
+    );
+  });
+});
+
 describe('staff job roles and chats', () => {
   const ID = 'k3j9x8w7v6u5t4s3r2q1p0bb';
   test('SRs and office staff read and answer chats; storemen cannot', async () => {

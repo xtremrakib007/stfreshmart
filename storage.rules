@@ -48,6 +48,17 @@ service firebase.storage {
         && request.resource.size < 5 * 1024 * 1024
         && request.resource.contentType.matches('image/(jpeg|png|webp|gif|avif)');
     }
+    // Photos for a problem report on an order (Track your order): anyone may
+    // add one (an image, never replaced); only staff see them. The report
+    // (reportOrderProblem) keeps a link for the ERP.
+    match /problems/{file} {
+      allow create: if resource == null
+        && file.matches('[A-Za-z0-9_-]{10,60}[.](jpg|jpeg|png|webp)')
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp)');
+      allow read: if isActiveStaff();
+      allow update, delete: if false;
+    }
     // Payment receipts customers add at checkout: anyone may add one (an image,
     // never replaced); only active staff and admins can see them.
     match /receipts/{file} {

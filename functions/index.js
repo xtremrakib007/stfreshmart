@@ -1965,8 +1965,14 @@ exports.trackOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced},
     });
   }
   const iso = (t) => (t && typeof t.toDate === 'function' ? t.toDate().toISOString() : '');
+  // Problems reported on it (functions/order-problems.js).
+  const probs = await db.collection('orderProblems').where('orderId', '==', doc.id).limit(20).get();
   return {
     ref,
+    problems: probs.docs
+      .map((x) => OP.customerView(x.id, x.data()))
+      .sort((a, b) => (a.at < b.at ? 1 : -1)),
+    canReport: !OP.cannotReport(o, Date.now()),
     status: String(o.status || 'Pending'),
     step: o.status === 'Cancelled' ? -1 : Math.max(0, TRACK_STEPS.indexOf(o.status)),
     pickup: o.method === 'SELF PICKUP',
@@ -1984,6 +1990,7 @@ exports.trackOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced},
       qty: Number(i.qty) || 0,
       unit: String(i.unit || ''),
       sku: String(i.sku || ''),
+      byCarton: i.byCarton === true,
       reviewed: reviewed.has(String(i.sku || '')),
     })),
   };
@@ -2045,6 +2052,108 @@ exports.reviewProduct = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforce
     });
   return {ok: true};
 });
+
+// ── Report a problem with an order (functions/order-problems.js) ──
+// From the tracking page once delivered: which items, what is wrong, how
+// many, photos (uploaded first to problems/), credit or replacements. The
+// ERP picks it up within 2 minutes; its decision comes back here.
+const OP = require('./order-problems.js');
+const {getDownloadURL} = require('firebase-admin/storage');
+exports.reportOrderProblem = onCall(
+  {...opt, enforceAppCheck: checkoutAppCheckEnforced},
+  async (req) => {
+    const d = req.data || {};
+    const ref = String(d.ref || '')
+      .trim()
+      .toUpperCase()
+      .replace(/^(WEB)?-?/, 'WEB-');
+    const tail = String(d.phone || '')
+      .replace(/\D/g, '')
+      .slice(-7);
+    if (!/^WEB-[A-Z0-9]{10}$/.test(ref) || tail.length < 7)
+      throw new HttpsError(
+        'invalid-argument',
+        'Enter your order number (WEB-…) and the mobile number you ordered with.',
+      );
+    const doc = await _trackedOrder(ref, tail);
+    const o = doc.data();
+    const no = OP.cannotReport(o, Date.now());
+    if (no) throw new HttpsError('failed-precondition', no);
+    const earlier = await db
+      .collection('orderProblems')
+      .where('orderId', '==', doc.id)
+      .limit(20)
+      .get();
+    if (earlier.docs.filter((x) => x.data().status === 'new').length >= 3)
+      throw new HttpsError(
+        'resource-exhausted',
+        'You already sent reports on this order that we have not seen yet. Please wait for them.',
+      );
+    const paths = Array.isArray(d.photos) ? d.photos.map(String) : [];
+    const checked = OP.check(
+      o,
+      {...d, photos: paths},
+      earlier.docs.map((x) => x.data()),
+    );
+    if (checked.error) throw new HttpsError('invalid-argument', checked.error);
+    // Only photos uploaded for this (problems/…, an image), with a link staff can open.
+    const bucket = admin.storage().bucket();
+    const photos = [];
+    for (const path of paths) {
+      if (!OP.photoPathOk(path))
+        throw new HttpsError('invalid-argument', 'A photo did not upload. Try again.');
+      const file = bucket.file(path);
+      const [meta] = await file.getMetadata().catch(() => [null]);
+      if (!meta || !/^image\//.test(String(meta.contentType || '')))
+        throw new HttpsError('invalid-argument', 'A photo did not upload. Try again.');
+      photos.push({path, url: await getDownloadURL(file)});
+    }
+    const ref2 = db.collection('orderProblems').doc();
+    await ref2.create({
+      ...OP.problemDoc({
+        order: o,
+        orderId: doc.id,
+        lines: checked.lines,
+        value: checked.value,
+        resolution: d.resolution,
+        note: d.note,
+        photos,
+      }),
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    return {ok: true, id: ref2.id};
+  },
+);
+
+// The ERP's decision on a report → the customer's devices following the order.
+exports.orderProblemPush = onDocumentUpdated(
+  {...opt, document: 'orderProblems/{id}'},
+  async (event) => {
+    const before = event.data.before.data() || {};
+    const after = event.data.after.data() || {};
+    const n = OP.decisionPush(after.orderRef, before, after);
+    if (!n) return;
+    try {
+      const col = db.collection('pushDevices');
+      const [byOrder, byUid] = await Promise.all([
+        col.where('orders', 'array-contains', after.orderId).limit(50).get(),
+        after.customerUid
+          ? col.where('uid', '==', after.customerUid).limit(50).get()
+          : Promise.resolve({docs: []}),
+      ]);
+      const seen = new Map();
+      [...byOrder.docs, ...byUid.docs].forEach((x) => seen.set(x.id, x));
+      if (seen.size)
+        await sendToDevices([...seen.values()], {
+          ...n,
+          url: `/track?ref=${encodeURIComponent(after.orderRef || '')}`,
+        });
+    } catch (e) {
+      console.warn('[push problem]', e.message);
+    }
+  },
+);
 
 // The product's rating from its approved reviews (productRatings/{productId}).
 exports.productReviewWritten = onDocumentWritten(
