@@ -111,8 +111,8 @@ export default function ProductPage() {
               title="Click to view full photo"
             >
               {hasPromo && (
-                <span className="absolute top-3 left-3 z-[1] rounded-lg bg-red-500 px-3 py-1 text-sm font-bold text-white shadow-lg">
-                  🔥 SALE
+                <span className="absolute left-3 top-3 z-[1] rounded-md bg-label px-2 py-0.5 text-sm font-bold text-white shadow-sm">
+                  SALE
                 </span>
               )}
               <img
@@ -241,81 +241,86 @@ export default function ProductPage() {
               {p.description}
             </p>
           )}
-          <div className="mt-2 flex flex-wrap items-end gap-3">
-            {cartons && (
-              <label className="block w-24 shrink-0 text-sm">
-                <span className="block text-xs text-ink/60">Cartons</span>
-                <input
-                  type="number"
-                  min={0}
-                  className="inp text-center font-medium"
-                  value={ctnQ}
-                  onChange={(e) =>
-                    setEntered({...entered, ctn: Math.max(0, Math.floor(+e.target.value || 0))})
-                  }
-                  aria-label="Cartons"
-                />
-              </label>
+          <div className="panel mt-1 space-y-3">
+            <div className="flex flex-wrap items-end gap-3">
+              {cartons && (
+                <label className="block w-24 shrink-0 text-sm">
+                  <span className="block text-xs text-ink/60">Cartons</span>
+                  <input
+                    type="number"
+                    min={0}
+                    className="inp text-center font-medium"
+                    value={ctnQ}
+                    onChange={(e) =>
+                      setEntered({...entered, ctn: Math.max(0, Math.floor(+e.target.value || 0))})
+                    }
+                    aria-label="Cartons"
+                  />
+                </label>
+              )}
+              {cartons && pieces && <span className="pb-2 text-ink/50">+</span>}
+              {pieces && (
+                <label className="block w-24 shrink-0 text-sm">
+                  <span className="block text-xs text-ink/60">{p.unit}</span>
+                  <input
+                    type="number"
+                    min={0}
+                    className="inp text-center font-medium"
+                    value={pcsQ}
+                    onChange={(e) =>
+                      setEntered({...entered, pcs: Math.max(0, Math.floor(+e.target.value || 0))})
+                    }
+                    aria-label={`Single ${p.unit}`}
+                  />
+                </label>
+              )}
+              <p className="ml-auto pb-2 text-right">
+                <span className="block text-xs text-ink/55">Subtotal</span>
+                <span className="text-lg font-extrabold">
+                  {settings.currency}
+                  {subtotal.toFixed(2)}
+                </span>
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+              <button
+                className="btn w-full px-6 py-3 text-base sm:w-auto"
+                disabled={s === 'Out Of Stock' || !fits || wanted === 0}
+                onClick={() => {
+                  if (ctnQ) setQty(p.id, inCartCtn + ctnQ, CTN);
+                  if (pcsQ) setQty(p.id, inCartPcs + pcsQ, PCS);
+                }}
+              >
+                {inCartCtn + inCartPcs ? 'Add more to cart' : 'Add to cart'}
+              </button>
+              {s === 'Out Of Stock' && (
+                <div className="w-full sm:w-auto">
+                  <NotifyButton p={p} />
+                </div>
+              )}
+              <button
+                className="btn-alt px-4 py-2.5 text-sm"
+                onClick={() => {
+                  const c = productCard(p);
+                  if (c) askAboutProduct(c);
+                }}
+              >
+                Ask about this
+              </button>
+              {inCartCtn + inCartPcs > 0 && (
+                <Link href="/cart" className="btn-alt px-4 py-2.5 text-sm">
+                  {`In cart: ${[inCartCtn ? `${inCartCtn} CTN` : '', inCartPcs ? `${inCartPcs} ${p.unit}` : ''].filter(Boolean).join(' + ')} →`}
+                </Link>
+              )}
+            </div>
+            {!fits && s !== 'Out Of Stock' && (
+              <p className="text-sm text-amber-700">
+                {cartons
+                  ? `Only ${Math.max(0, piecesLeft)} ${p.unit} left to add (${Math.floor(Math.max(0, piecesLeft) / size)} cartons).`
+                  : `Only ${Math.max(0, piecesLeft)} ${p.unit} left to add.`}
+              </p>
             )}
-            {cartons && pieces && <span className="pb-2 text-ink/50">+</span>}
-            {pieces && (
-              <label className="block w-24 shrink-0 text-sm">
-                <span className="block text-xs text-ink/60">{p.unit}</span>
-                <input
-                  type="number"
-                  min={0}
-                  className="inp text-center font-medium"
-                  value={pcsQ}
-                  onChange={(e) =>
-                    setEntered({...entered, pcs: Math.max(0, Math.floor(+e.target.value || 0))})
-                  }
-                  aria-label={`Single ${p.unit}`}
-                />
-              </label>
-            )}
-            <p className="pb-2 text-sm font-semibold">
-              = {settings.currency}
-              {subtotal.toFixed(2)}
-            </p>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              className="btn px-6 py-2.5"
-              disabled={s === 'Out Of Stock' || !fits || wanted === 0}
-              onClick={() => {
-                if (ctnQ) setQty(p.id, inCartCtn + ctnQ, CTN);
-                if (pcsQ) setQty(p.id, inCartPcs + pcsQ, PCS);
-              }}
-            >
-              {inCartCtn + inCartPcs ? 'Add more to cart' : 'Add to cart'}
-            </button>
-            {s === 'Out Of Stock' && (
-              <div className="w-full sm:w-auto">
-                <NotifyButton p={p} />
-              </div>
-            )}
-            <button
-              className="btn-alt px-4 py-2.5 text-sm"
-              onClick={() => {
-                const c = productCard(p);
-                if (c) askAboutProduct(c);
-              }}
-            >
-              💬 Ask about this
-            </button>
-            {inCartCtn + inCartPcs > 0 && (
-              <Link href="/cart" className="btn-alt px-4 py-2.5 text-sm">
-                {`In cart: ${[inCartCtn ? `${inCartCtn} CTN` : '', inCartPcs ? `${inCartPcs} ${p.unit}` : ''].filter(Boolean).join(' + ')} →`}
-              </Link>
-            )}
-          </div>
-          {!fits && s !== 'Out Of Stock' && (
-            <p className="text-sm text-amber-700">
-              {cartons
-                ? `Only ${Math.max(0, piecesLeft)} ${p.unit} left to add (${Math.floor(Math.max(0, piecesLeft) / size)} cartons).`
-                : `Only ${Math.max(0, piecesLeft)} ${p.unit} left to add.`}
-            </p>
-          )}
           <ProductReviews productId={p.id} />
         </div>
       </div>
@@ -366,18 +371,20 @@ function PriceBox(props: {
   const {label, unitName, now, list, note, red, currency, showSaving} = props;
   const lower = showSaving && now < list;
   return (
-    <div className="rounded-lg border border-line bg-white p-3">
-      <p className="text-xs font-semibold uppercase text-ink/60">{label}</p>
+    <div className="rounded-xl border border-line bg-white p-3">
+      <p className="text-[11px] font-semibold uppercase tracking-wide text-ink/55">{label}</p>
       {lower && (
         <p className="text-sm text-ink/50 line-through">
           {currency}
           {list.toFixed(2)}
         </p>
       )}
-      <p className={'text-2xl font-extrabold ' + (red ? 'text-red-600' : 'text-ink')}>
-        {currency}
-        {now.toFixed(2)}
-        <span className="text-sm font-normal text-ink/60"> / {unitName}</span>
+      <p className="flex flex-wrap items-baseline gap-x-1">
+        <span className={'text-xl font-extrabold sm:text-2xl ' + (red ? 'text-label' : 'text-ink')}>
+          {currency}
+          {now.toFixed(2)}
+        </span>
+        <span className="whitespace-nowrap text-sm text-ink/60">/ {unitName}</span>
       </p>
       {note && <p className="text-xs text-ink/60">{note}</p>}
       {lower && (

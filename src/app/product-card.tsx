@@ -182,9 +182,9 @@ export function ProductCard({p, from = ''}: {p: Product; from?: string}) {
   const money = (v: number) => `${settings.currency}${v.toFixed(2)}`;
 
   return (
-    <article className="group relative flex h-full flex-col overflow-hidden rounded-xl border border-line bg-white transition-shadow hover:shadow-lg">
+    <article className="group relative flex h-full flex-col overflow-hidden rounded-xl border border-line bg-white transition hover:border-brine/30 hover:shadow-lg">
       <FavouriteButton sku={p.id} name={p.name} className="absolute right-2 top-2 z-10" />
-      <Link href={href} className="relative block aspect-square overflow-hidden bg-white">
+      <Link href={href} className="relative block aspect-square overflow-hidden bg-frost/40">
         {p.imageUrl ? (
           <img
             src={p.imageUrl}
@@ -203,25 +203,18 @@ export function ProductCard({p, from = ''}: {p: Product; from?: string}) {
             📦
           </div>
         )}
-        <div className="absolute left-2 top-2 flex flex-col items-start gap-1">
-          {hasPromo && (
-            <span className="rounded-full bg-label px-2 py-0.5 text-[10px] font-bold text-white shadow-sm">
-              SALE
-            </span>
-          )}
-          {offPct >= 1 && (
-            <span className="rounded-full bg-ink px-2 py-0.5 text-[10px] font-bold text-white shadow-sm">
-              −{offPct}%
-            </span>
-          )}
-        </div>
+        {(offPct >= 1 || hasPromo) && (
+          <span className="absolute left-2 top-2 rounded-md bg-label px-1.5 py-0.5 text-[11px] font-bold text-white shadow-sm">
+            {offPct >= 1 ? `−${offPct}%` : 'SALE'}
+          </span>
+        )}
         {out && (
-          <span className="absolute inset-x-0 bottom-0 bg-ink/75 py-1 text-center text-[11px] font-semibold text-white">
+          <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full bg-white/95 px-3 py-1 text-[11px] font-bold text-ink shadow">
             Out Of Stock
           </span>
         )}
       </Link>
-      <div className="flex flex-1 flex-col gap-1.5 border-t border-line p-2.5 sm:p-3">
+      <div className="flex flex-1 flex-col gap-1.5 p-2.5 sm:p-3">
         <Link href={href} title={p.name} className="hover:text-brine">
           <h3 className="line-clamp-2 min-h-[2.4em] text-[13px] font-semibold leading-tight sm:text-sm">
             {p.name}
@@ -269,7 +262,7 @@ export function ProductCard({p, from = ''}: {p: Product; from?: string}) {
               qty={inCart}
               max={out ? 0 : Math.max(0, p.stock)}
               label={p.unit || 'PCS'}
-              addLabel={`+ ${p.unit || 'PCS'}`}
+              addLabel={cartons ? `Add ${p.unit || 'PCS'}` : 'Add'}
               primary
               start={(p.minQty || 0) > 1 && !inCartCtn ? p.minQty : 1}
               onChange={(q) => setQty(p.id, q)}
@@ -280,7 +273,7 @@ export function ProductCard({p, from = ''}: {p: Product; from?: string}) {
               qty={inCartCtn}
               max={size > 0 ? Math.floor(Math.max(0, p.stock) / size) : 0}
               label="CTN"
-              addLabel="+ CTN"
+              addLabel={pieces ? 'Add CTN' : 'Add'}
               primary={!pieces}
               onChange={(q) => setQty(p.id, q, CTN)}
             />
