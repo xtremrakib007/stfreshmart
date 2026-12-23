@@ -342,3 +342,13 @@ test('delivery rules: minimum order, delivery days and cut-off; nothing until se
   assert.match(source, /deliveryRules\.checkOrder\(/, 'checkout enforces them');
   assert.match(source, /if\(memberUid\)await rememberPurchase\(memberUid,result\.lines\);/);
 });
+
+test('functions use a share of a CPU, so a deploy stays inside the regional CPU quota', () => {
+  const fns = require('./index.js');
+  for (const name of ['createOrder', 'trackOrder', 'orderProblemPush', 'orderCreditRelease']) {
+    const e = fns[name].__endpoint;
+    assert.equal(e.cpu, 'gcf_gen1', `${name}: 1st gen share of a CPU`);
+    assert.ok(e.maxInstances > 0 && e.maxInstances <= 10, `${name}: at most 10 copies`);
+    assert.deepEqual(e.region, ['asia-southeast1']);
+  }
+});
