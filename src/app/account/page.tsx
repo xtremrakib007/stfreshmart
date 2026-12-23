@@ -2,13 +2,123 @@
 import Link from 'next/link';
 import {useStore, StoreCredit, Points} from '@/lib/store';
 import {config as loyaltyConfig, valueOf} from '@/lib/loyalty';
+import {shareText} from '@/lib/referrals';
 import type {Settings} from '@/lib/types';
+import {useEffect, useState} from 'react';
+import {collection, onSnapshot, query, where} from 'firebase/firestore';
+import {httpsCallable} from 'firebase/functions';
+import {db, fns} from '@/lib/firebase';
+import {errorMessage} from '@/lib/errors';
+
+// Refer a business (functions/referrals.js): the customer's link, a WhatsApp
+// share, and the businesses that signed up with it.
+function ReferCard({uid, settings}: {uid: string; settings: Settings}) {
+  const cfg = loyaltyConfig(settings);
+  const [code, setCode] = useState('');
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [list, setList] = useState<{id: string; company: string; status: string}[]>([]);
+  useEffect(
+    () =>
+      onSnapshot(
+        query(collection(db, 'referrals'), where('referrer', '==', uid)),
+        (s) =>
+          setList(
+            s.docs.map((d) => ({
+              id: d.id,
+              company: String(d.data().company || ''),
+              status: String(d.data().status || ''),
+            })),
+          ),
+        () => setList([]),
+      ),
+    [uid],
+  );
+  const link = code ? `${window.location.origin}/signup?ref=${code}` : '';
+  async function getLink() {
+    setBusy(true);
+    setMsg('');
+    try {
+      const r = await httpsCallable<unknown, {code: string}>(fns, 'myReferral')({});
+      setCode(r.data.code);
+    } catch (e) {
+      setMsg(errorMessage(e, 'Could not make your link. Try again.'));
+    }
+    setBusy(false);
+  }
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(link);
+      setMsg('Link copied.');
+    } catch {
+      setMsg(link);
+    }
+  }
+  const status: Record<string, string> = {
+    signed_up: 'Signed up',
+    rewarded: 'Points given',
+    cancelled: 'Cancelled',
+  };
+  return (
+    <section className="panel space-y-2 text-left">
+      <h2 className="panel-title">🤝 Refer a business</h2>
+      <p className="text-sm text-ink/70">
+        {cfg.enabled && cfg.referralPoints > 0
+          ? `Share your link. When a business signs up with it and its first order is delivered, you both get ${cfg.referralPoints} points.`
+          : 'Share your link with businesses that could order from us.'}
+      </p>
+      {!code ? (
+        <button type="button" className="btn-alt" disabled={busy} onClick={getLink}>
+          {busy ? 'Please wait…' : 'Get my link'}
+        </button>
+      ) : (
+        <div className="space-y-2">
+          <p className="break-all rounded border border-line bg-white p-2 font-mono text-sm">
+            {link}
+          </p>
+          <p className="text-sm">{`Your code: ${code}`}</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn-alt" onClick={copy}>
+              Copy link
+            </button>
+            <a
+              className="btn"
+              target="_blank"
+              rel="noopener noreferrer"
+              href={`https://wa.me/?text=${encodeURIComponent(shareText(settings.companyName, link))}`}
+            >
+              Share on WhatsApp
+            </a>
+          </div>
+        </div>
+      )}
+      {msg && <p className="text-sm">{msg}</p>}
+      {list.length > 0 && (
+        <ul className="divide-y divide-line text-sm">
+          {list.map((r) => (
+            <li key={r.id} className="flex justify-between gap-3 py-1.5">
+              <span className="min-w-0 truncate" translate="no">
+                {r.company}
+              </span>
+              <span className="whitespace-nowrap text-ink/70">{status[r.status] || r.status}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
 
 // Loyalty points: the balance, what it is worth and the latest changes.
 function PointsCard({points, settings}: {points: Points | null; settings: Settings}) {
   const cfg = loyaltyConfig(settings);
   if (!points || (!cfg.enabled && !points.balance)) return null;
-  const label = {earn: 'Earned', spend: 'Used', adjust: 'Changed by the shop'};
+  const label = {
+    earn: 'Earned',
+    spend: 'Used',
+    adjust: 'Changed by the shop',
+    referral: 'Referral reward',
+  };
   return (
     <section className="panel space-y-2 text-left">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -154,6 +264,7 @@ export default function Account() {
         </p>
         <CreditCard credit={credit} currency={settings.currency} />
         <PointsCard points={points} settings={settings} />
+        {user && <ReferCard uid={user.uid} settings={settings} />}
         <DeleteLink />
       </div>
     );
@@ -167,6 +278,7 @@ export default function Account() {
       </div>
       <CreditCard credit={credit} currency={settings.currency} />
       <PointsCard points={points} settings={settings} />
+      {user && <ReferCard uid={user.uid} settings={settings} />}
       <p className="text-sm text-ink/70">Your orders, deliveries, invoices and balance.</p>
       <iframe
         src={portalUrl}

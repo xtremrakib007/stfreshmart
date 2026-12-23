@@ -1826,6 +1826,7 @@ const deliveryRules = require('./delivery.js');
 const vouchers = require('./vouchers.js');
 const storeCredit = require('./store-credit.js');
 const loyalty = require('./loyalty.js');
+const referrals = require('./referrals.js');
 const billplz = require('./billplz.js');
 const urgentDelivery = require('./urgent.js');
 exports.registerBusiness = onCall(
@@ -1875,9 +1876,29 @@ exports.registerBusiness = onCall(
         );
       throw e;
     }
+    // Signed up with a customer's link (/signup?ref=CODE): remembered, and
+    // both get points when this business's first order is delivered.
+    let referrer = null;
+    const refCode = referrals.cleanCode(req.data.ref);
+    if (refCode) {
+      const c = await db.doc(`referralCodes/${refCode}`).get();
+      const rUid = c.exists ? String(c.data().uid || '') : '';
+      const r = rUid ? await db.doc(`users/${rUid}`).get() : null;
+      if (r && r.exists && referrals.canRefer(r.data(), rUid, uid))
+        referrer = {uid: rUid, name: String(r.data().name || '').slice(0, 120)};
+    }
     // Signing up again after closing the account: the ERP may link it again.
     await db.doc(`deletedAccounts/${uid}`).delete();
     const batch = db.batch();
+    if (referrer)
+      batch.set(db.doc(`referrals/${uid}`), {
+        referrer: referrer.uid,
+        referrerName: referrer.name,
+        company: signup.company,
+        code: refCode,
+        status: 'signed_up',
+        createdAt: FieldValue.serverTimestamp(),
+      });
     batch.create(userRef, {
       role: 'customer',
       active: true,
@@ -1886,11 +1907,13 @@ exports.registerBusiness = onCall(
       name: signup.company,
       phone: signup.phone,
       termsAccepted: terms,
+      ...(referrer ? {referredBy: referrer.uid} : {}),
       createdAt: FieldValue.serverTimestamp(),
     });
     batch.create(db.doc(`signups/${uid}`), {
       ...signup,
       uid,
+      ...(referrer ? {referredByName: referrer.name} : {}),
       termsAccepted: terms,
       status: 'new',
       createdAt: FieldValue.serverTimestamp(),
@@ -2408,9 +2431,11 @@ exports.orderLoyalty = onDocumentUpdated({...opt, document: 'orders/{id}'}, asyn
       });
     return;
   }
-  if (after.status !== 'Delivered' || after.loyaltyDone) return;
+  if (after.status !== 'Delivered') return;
   const settingsSnap = await db.doc('settings/main').get();
   const cfg = loyalty.config(settingsSnap.exists ? settingsSnap.data() : {});
+  await referralReward(uid, cfg, event.params.id);
+  if (after.loyaltyDone) return;
   const orderRef = event.data.after.ref;
   await db.runTransaction(async (tx) => {
     const [o, p] = await Promise.all([tx.get(orderRef), tx.get(pRef)]);
@@ -2449,6 +2474,99 @@ exports.orderLoyalty = onDocumentUpdated({...opt, document: 'orders/{id}'}, asyn
     }
     tx.update(orderRef, {loyaltyDone: true, loyaltyEarned: earned});
   });
+});
+
+// A referred business's first delivered order: both it and the customer who
+// referred it get cfg.referralPoints (once: the referral is then 'rewarded').
+async function referralReward(uid, cfg, orderId) {
+  if (!cfg.enabled || !(cfg.referralPoints > 0)) return;
+  const refRef = db.doc(`referrals/${uid}`);
+  await db.runTransaction(async (tx) => {
+    const r = await tx.get(refRef);
+    if (!r.exists || r.data().status !== 'signed_up') return;
+    const rUid = String(r.data().referrer || '');
+    if (!rUid || rUid === uid) return;
+    const at = FieldValue.serverTimestamp();
+    const pts = cfg.referralPoints;
+    const sides = [
+      [uid, `Welcome: referred by ${r.data().referrerName || 'a customer'}`],
+      [rUid, `You referred ${r.data().company || 'a business'}`],
+    ];
+    const docs = await Promise.all(sides.map(([u]) => tx.get(db.doc(`loyalty/${u}`))));
+    sides.forEach(([u, note], i) => {
+      const cur = docs[i].exists ? docs[i].data() : {};
+      const ref = db.doc(`loyalty/${u}`);
+      tx.set(
+        ref,
+        {balance: Math.max(0, Math.floor(Number(cur.balance) || 0)) + pts, updatedAt: at},
+        {merge: true},
+      );
+      tx.set(ref.collection('history').doc(`referral_${uid}`), {
+        type: 'referral',
+        points: pts,
+        note,
+        orderId,
+        at,
+      });
+    });
+    tx.update(refRef, {status: 'rewarded', points: pts, orderId, rewardedAt: at});
+  });
+}
+
+// My account → Refer a business: the customer's own code (made the first time).
+exports.myReferral = onCall(opt, async (req) => {
+  if (!req.auth) throw new HttpsError('unauthenticated', 'Log in first.');
+  const uid = req.auth.uid;
+  const userRef = db.doc(`users/${uid}`);
+  const u = await userRef.get();
+  const d = u.exists ? u.data() : null;
+  if (!d || d.role !== 'customer' || d.active !== true || d.signupPending === true)
+    throw new HttpsError(
+      'permission-denied',
+      'You can refer businesses once your account is approved.',
+    );
+  if (referrals.cleanCode(d.referralCode)) return {code: d.referralCode};
+  for (let i = 0; i < 5; i++) {
+    const code = referrals.newCode(() => crypto.randomInt(0, 1e9) / 1e9);
+    const made = await db.runTransaction(async (tx) => {
+      const [c, me] = await Promise.all([tx.get(db.doc(`referralCodes/${code}`)), tx.get(userRef)]);
+      if (referrals.cleanCode(me.data().referralCode)) return me.data().referralCode;
+      if (c.exists) return '';
+      tx.create(db.doc(`referralCodes/${code}`), {uid, createdAt: FieldValue.serverTimestamp()});
+      tx.update(userRef, {referralCode: code});
+      return code;
+    });
+    if (made) return {code: made};
+  }
+  throw new HttpsError('unavailable', 'Could not make your link. Try again.');
+});
+
+// Admin → Settings → Loyalty points → Referrals: cancel one not yet rewarded.
+exports.cancelReferral = onCall(opt, async (req) => {
+  await guard(req);
+  const id = String(req.data?.id || '');
+  const reason = typeof req.data?.reason === 'string' ? req.data.reason.trim() : '';
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id))
+    throw new HttpsError('invalid-argument', 'Which referral?');
+  if (reason.length < 3 || reason.length > 200)
+    throw new HttpsError('invalid-argument', 'Give a reason (3–200 characters).');
+  const ref = db.doc(`referrals/${id}`);
+  await db.runTransaction(async (tx) => {
+    const r = await tx.get(ref);
+    if (!r.exists) throw new HttpsError('not-found', 'No such referral.');
+    if (r.data().status !== 'signed_up')
+      throw new HttpsError(
+        'failed-precondition',
+        'The points were already given. Take them off in “Give or take a customer’s points”.',
+      );
+    tx.update(ref, {
+      status: 'cancelled',
+      reason,
+      cancelledBy: req.auth.uid,
+      cancelledAt: FieldValue.serverTimestamp(),
+    });
+  });
+  return {ok: true};
 });
 
 // Admin → Settings → Loyalty points: give or take a customer's points, with a reason.

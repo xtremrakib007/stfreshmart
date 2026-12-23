@@ -12,7 +12,14 @@ const on = L.config({loyalty: {enabled: true}});
 test('off unless switched on; defaults and limits', () => {
   assert.equal(L.config({}).enabled, false);
   assert.deepEqual(L.redeem(L.config({}), {balance: 5000}, 100), {points: 0, value: 0});
-  assert.deepEqual(on, {enabled: true, earnRate: 1, redeemRate: 100, minRedeem: 500, maxShare: 50});
+  assert.deepEqual(on, {
+    enabled: true,
+    earnRate: 1,
+    redeemRate: 100,
+    minRedeem: 500,
+    maxShare: 50,
+    referralPoints: 1000,
+  });
   const c = L.config({loyalty: {enabled: true, earnRate: -3, redeemRate: 0, maxShare: 300}});
   assert.equal(c.earnRate, 0);
   assert.equal(c.redeemRate, 1);

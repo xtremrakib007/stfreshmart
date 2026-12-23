@@ -9,6 +9,7 @@ import {
   onSnapshot,
   query,
   orderBy,
+  limit,
   updateDoc,
   writeBatch,
 } from 'firebase/firestore';
@@ -614,7 +615,10 @@ function LoyaltySettings({f, setF}: {f: Settings; setF: (v: Settings) => void}) 
   const l = f.loyalty || {};
   const set = (k: keyof NonNullable<Settings['loyalty']>, v: number | boolean) =>
     setF({...f, loyalty: {...l, [k]: v}});
-  const num = (k: 'earnRate' | 'redeemRate' | 'minRedeem' | 'maxShare', label: string) => (
+  const num = (
+    k: 'earnRate' | 'redeemRate' | 'minRedeem' | 'maxShare' | 'referralPoints',
+    label: string,
+  ) => (
     <div>
       <label className="lbl">{label}</label>
       <input
@@ -663,6 +667,7 @@ function LoyaltySettings({f, setF}: {f: Settings; setF: (v: Settings) => void}) 
         {num('redeemRate', `Points for ${f.currency || ''}1 off`)}
         {num('minRedeem', 'Fewest points to use')}
         {num('maxShare', 'Most of the goods points can pay (%)')}
+        {num('referralPoints', 'Referral: points for each side')}
       </div>
       <p className="text-xs text-ink/60">
         {`Points are added when an order is delivered, on the goods paid for (not delivery). ${cfg.redeemRate} points = ${f.currency || ''}1 off. Save the settings to apply.`}
@@ -701,6 +706,79 @@ function LoyaltySettings({f, setF}: {f: Settings; setF: (v: Settings) => void}) 
         </button>
         {msg && <p className="text-sm">{msg}</p>}
       </div>
+      <ReferralsAdmin />
+    </div>
+  );
+}
+
+// Who referred whom (functions/referrals.js): cancel one before the points are given.
+function ReferralsAdmin() {
+  type Row = {
+    id: string;
+    referrerName: string;
+    company: string;
+    status: string;
+    points?: number;
+    reason?: string;
+  };
+  const [rows, setRows] = useState<Row[]>([]);
+  const [msg, setMsg] = useState('');
+  useEffect(
+    () =>
+      onSnapshot(
+        query(collection(db, 'referrals'), orderBy('createdAt', 'desc'), limit(50)),
+        (s) => setRows(s.docs.map((d) => ({id: d.id, ...(d.data() as Omit<Row, 'id'>)}))),
+        () => setRows([]),
+      ),
+    [],
+  );
+  async function cancel(r: Row) {
+    const reason = window.prompt(`Cancel the referral of ${r.company}? Reason:`);
+    if (!reason || reason.trim().length < 3) return;
+    try {
+      await httpsCallable(fns, 'cancelReferral')({id: r.id, reason: reason.trim()});
+      setMsg('Referral cancelled.');
+    } catch (e) {
+      setMsg(errorMessage(e, 'Could not cancel it. Try again.'));
+    }
+  }
+  const label: Record<string, string> = {
+    signed_up: 'Signed up, waiting for the first delivery',
+    rewarded: 'Points given',
+    cancelled: 'Cancelled',
+  };
+  return (
+    <div className="space-y-2 border-t border-line pt-3">
+      <p className="text-sm font-semibold">🤝 Referrals</p>
+      {rows.length === 0 ? (
+        <p className="text-xs text-ink/60">
+          No referrals yet. Customers find their link on My account.
+        </p>
+      ) : (
+        <ul className="divide-y divide-line text-sm">
+          {rows.map((r) => (
+            <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
+              <span className="min-w-0">
+                <span className="font-medium" translate="no">
+                  {r.company}
+                </span>
+                <span className="block text-xs text-ink/60">
+                  <span translate="no">{`by ${r.referrerName || '?'}`}</span>
+                  {` · ${label[r.status] || r.status}`}
+                  {r.points ? ` · ${r.points} points each` : ''}
+                  {r.reason ? ` · ${r.reason}` : ''}
+                </span>
+              </span>
+              {r.status === 'signed_up' && (
+                <button type="button" className="btn-alt text-xs" onClick={() => cancel(r)}>
+                  Cancel
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {msg && <p className="text-sm">{msg}</p>}
     </div>
   );
 }

@@ -64,6 +64,8 @@ export interface Settings {
     redeemRate?: number;
     minRedeem?: number;
     maxShare?: number;
+    /** Points for each side when a referred business's first order is delivered. */
+    referralPoints?: number;
   };
   companyName: string;
   whatsappNumber: string;
