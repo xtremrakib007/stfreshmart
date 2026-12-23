@@ -1,6 +1,55 @@
 'use client';
 import Link from 'next/link';
-import {useStore, StoreCredit} from '@/lib/store';
+import {useStore, StoreCredit, Points} from '@/lib/store';
+import {config as loyaltyConfig, valueOf} from '@/lib/loyalty';
+import type {Settings} from '@/lib/types';
+
+// Loyalty points: the balance, what it is worth and the latest changes.
+function PointsCard({points, settings}: {points: Points | null; settings: Settings}) {
+  const cfg = loyaltyConfig(settings);
+  if (!points || (!cfg.enabled && !points.balance)) return null;
+  const label = {earn: 'Earned', spend: 'Used', adjust: 'Changed by the shop'};
+  return (
+    <section className="panel space-y-2 text-left">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="panel-title">⭐ My points</h2>
+        <span className="text-xl font-bold text-amber-700">{`${points.balance} points`}</span>
+      </div>
+      <p className="text-sm text-ink/70">{`Worth ${settings.currency}${valueOf(cfg, points.usable).toFixed(2)}`}</p>
+      <p className="text-sm text-ink/70">
+        {points.usable >= Math.max(1, cfg.minRedeem)
+          ? 'Use them at checkout.'
+          : `You can use them from ${cfg.minRedeem} points.`}
+      </p>
+      {cfg.enabled && cfg.earnRate > 0 && (
+        <p className="text-xs text-ink/60">
+          {`You earn ${cfg.earnRate} point${cfg.earnRate === 1 ? '' : 's'} for every ${settings.currency}1 when an order is delivered.`}
+        </p>
+      )}
+      {points.history.length > 0 && (
+        <ul className="divide-y divide-line text-sm">
+          {points.history.map((h, i) => (
+            <li key={i} className="flex justify-between gap-3 py-1.5">
+              <span className="min-w-0">
+                <span className="font-medium">{label[h.type] || h.type}</span>
+                <span className="block truncate text-xs text-ink/60">
+                  {[h.at, h.ref, h.note].filter(Boolean).join(' · ')}
+                </span>
+              </span>
+              <span
+                className={
+                  'whitespace-nowrap font-semibold ' + (h.points >= 0 ? 'text-green-700' : '')
+                }
+              >
+                {`${h.points >= 0 ? '+' : '−'}${Math.abs(h.points)}`}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
 
 // Account credit (credit notes and payments beyond the bills), spent at checkout.
 function CreditCard({credit, currency}: {credit: StoreCredit | null; currency: string}) {
@@ -55,7 +104,7 @@ function DeleteLink() {
 // progress, invoices, payments and balance. It is the same page as the
 // link STSB sends them on WhatsApp, shown inside the shop.
 export default function Account() {
-  const {user, member, mustChangePassword, pendingApproval, portalUrl, credit, settings} =
+  const {user, member, mustChangePassword, pendingApproval, portalUrl, credit, settings, points} =
     useStore();
   if (user && pendingApproval && !mustChangePassword)
     return (
@@ -66,6 +115,7 @@ export default function Account() {
           approved you see customer prices here, with your orders, deliveries and balance. Until
           then you can order at visitor prices.
         </p>
+        <PointsCard points={points} settings={settings} />
         <Link href="/" className="btn">
           Browse products
         </Link>
@@ -103,6 +153,7 @@ export default function Account() {
           shop.
         </p>
         <CreditCard credit={credit} currency={settings.currency} />
+        <PointsCard points={points} settings={settings} />
         <DeleteLink />
       </div>
     );
@@ -115,6 +166,7 @@ export default function Account() {
         </a>
       </div>
       <CreditCard credit={credit} currency={settings.currency} />
+      <PointsCard points={points} settings={settings} />
       <p className="text-sm text-ink/70">Your orders, deliveries, invoices and balance.</p>
       <iframe
         src={portalUrl}

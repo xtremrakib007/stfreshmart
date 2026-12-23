@@ -13,7 +13,9 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import {ref, uploadBytes, getDownloadURL} from 'firebase/storage';
-import {db, storage} from '@/lib/firebase';
+import {db, fns, storage} from '@/lib/firebase';
+import {httpsCallable} from 'firebase/functions';
+import {config as loyaltyConfig} from '@/lib/loyalty';
 import {useStore} from '@/lib/store';
 import {LOC} from '@/lib/country';
 import {errorMessage, reportError} from '@/lib/errors';
@@ -240,6 +242,7 @@ export function SettingsTab() {
           </select>
           <DeliveryExtras f={f} setF={setF} />
         </div>
+        <LoyaltySettings f={f} setF={setF} />
         {langs.length > 0 && (
           <div>
             <label className="lbl">Languages customers can choose</label>
@@ -601,5 +604,103 @@ function DeliveryExtras({f, setF}: {f: Settings; setF: (v: Settings) => void}) {
         </label>
       )}
     </>
+  );
+}
+
+// Loyalty points (functions/loyalty.js): saved with the settings above; an
+// admin can also give or take a customer's points, with a reason.
+function LoyaltySettings({f, setF}: {f: Settings; setF: (v: Settings) => void}) {
+  const cfg = loyaltyConfig(f);
+  const l = f.loyalty || {};
+  const set = (k: keyof NonNullable<Settings['loyalty']>, v: number | boolean) =>
+    setF({...f, loyalty: {...l, [k]: v}});
+  const num = (k: 'earnRate' | 'redeemRate' | 'minRedeem' | 'maxShare', label: string) => (
+    <div>
+      <label className="lbl">{label}</label>
+      <input
+        className="inp"
+        type="number"
+        min={0}
+        value={String(l[k] ?? cfg[k])}
+        onChange={(e) => set(k, Math.max(0, Number(e.target.value) || 0))}
+      />
+    </div>
+  );
+  const [phone, setPhone] = useState('');
+  const [pts, setPts] = useState('');
+  const [note, setNote] = useState('');
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function adjust() {
+    setBusy(true);
+    setMsg('');
+    try {
+      const r = await httpsCallable<unknown, {balance: number; name: string}>(
+        fns,
+        'adjustPoints',
+      )({phone, points: Math.trunc(Number(pts)), note});
+      setMsg(`Done. ${r.data.name || 'The customer'} now has ${r.data.balance} points.`);
+      setPts('');
+      setNote('');
+    } catch (e) {
+      setMsg(errorMessage(e, 'Could not change the points. Try again.'));
+    }
+    setBusy(false);
+  }
+  return (
+    <div className="space-y-3 rounded-lg border border-line p-3">
+      <p className="font-semibold">⭐ Loyalty points</p>
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={l.enabled === true}
+          onChange={(e) => set('enabled', e.target.checked)}
+        />
+        Customers with an account earn and use points
+      </label>
+      <div className="grid grid-cols-2 gap-3">
+        {num('earnRate', `Points earned per ${f.currency || ''}1`)}
+        {num('redeemRate', `Points for ${f.currency || ''}1 off`)}
+        {num('minRedeem', 'Fewest points to use')}
+        {num('maxShare', 'Most of the goods points can pay (%)')}
+      </div>
+      <p className="text-xs text-ink/60">
+        {`Points are added when an order is delivered, on the goods paid for (not delivery). ${cfg.redeemRate} points = ${f.currency || ''}1 off. Save the settings to apply.`}
+      </p>
+      <div className="space-y-2 border-t border-line pt-3">
+        <p className="text-sm font-semibold">{"Give or take a customer's points"}</p>
+        <div className="grid grid-cols-2 gap-2">
+          <input
+            className="inp"
+            placeholder="Customer's mobile number"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+          />
+          <input
+            className="inp"
+            type="number"
+            placeholder="Points (minus to take off)"
+            value={pts}
+            onChange={(e) => setPts(e.target.value)}
+          />
+        </div>
+        <input
+          className="inp"
+          placeholder="Reason (the customer sees it)"
+          value={note}
+          maxLength={200}
+          onChange={(e) => setNote(e.target.value)}
+        />
+        <button
+          type="button"
+          className="btn-alt"
+          disabled={busy || !phone.trim() || !Number(pts) || note.trim().length < 3}
+          onClick={adjust}
+        >
+          {busy ? 'Saving…' : 'Change points'}
+        </button>
+        {msg && <p className="text-sm">{msg}</p>}
+      </div>
+    </div>
   );
 }

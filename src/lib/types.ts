@@ -57,6 +57,14 @@ export interface Product {
   minQty?: number;
 }
 export interface Settings {
+  /** Loyalty points (functions/loyalty.js): earn on delivered orders, spend at checkout. */
+  loyalty?: {
+    enabled?: boolean;
+    earnRate?: number;
+    redeemRate?: number;
+    minRedeem?: number;
+    maxShare?: number;
+  };
   companyName: string;
   whatsappNumber: string;
   lowStockThreshold: number;
@@ -152,6 +160,9 @@ export interface Order {
     billId?: string;
     paidAt?: string;
   };
+  /** Loyalty points used (and what they took off), and points earned once delivered. */
+  points?: {used: number; value: number};
+  loyaltyEarned?: number;
   /** Paid from account credit (functions/store-credit.js), and what is left to pay. */
   creditApplied?: number;
   toPay?: number;

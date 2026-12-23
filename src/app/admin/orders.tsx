@@ -243,6 +243,12 @@ export function Orders({orders}: {orders: Order[]}) {
                       <strong>Cash on delivery</strong>
                     )}
                   </p>
+                  {o.points && (
+                    <p className="text-green-700">
+                      {`⭐ ${o.points.used} points: −${settings.currency}${o.points.value.toFixed(2)}`}
+                      {o.loyaltyEarned ? ` · earned ${o.loyaltyEarned}` : ''}
+                    </p>
+                  )}
                   {!!o.creditApplied && (
                     <p className="text-green-700">
                       {`💳 Account credit: −${settings.currency}${o.creditApplied.toFixed(2)} · left to pay ${settings.currency}${(o.toPay || 0).toFixed(2)}`}

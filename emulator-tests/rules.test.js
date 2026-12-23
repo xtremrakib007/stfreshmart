@@ -1301,3 +1301,23 @@ describe('account credit (functions/store-credit.js)', () => {
     await assertFails(updateDoc(doc(as('admin'), 'customerCredit/o1'), {pending: {}}));
   });
 });
+
+describe('loyalty points (functions/loyalty.js)', () => {
+  test('the customer and staff read them; nobody writes them from the browser', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const d = ctx.firestore();
+      await setDoc(doc(d, 'users/ptsCust'), {role: 'customer', active: true});
+      await setDoc(doc(d, 'users/ptsOther'), {role: 'customer', active: true});
+      await setDoc(doc(d, 'loyalty/ptsCust'), {balance: 700, held: {}});
+      await setDoc(doc(d, 'loyalty/ptsCust/history/earn_o1'), {type: 'earn', points: 700});
+    });
+    await assertSucceeds(getDoc(doc(as('ptsCust'), 'loyalty/ptsCust')));
+    await assertSucceeds(getDoc(doc(as('ptsCust'), 'loyalty/ptsCust/history/earn_o1')));
+    await assertFails(getDoc(doc(as('ptsOther'), 'loyalty/ptsCust')));
+    await assertFails(getDoc(doc(guest(), 'loyalty/ptsCust')));
+    await assertSucceeds(getDoc(doc(as('staff'), 'loyalty/ptsCust')));
+    await assertFails(updateDoc(doc(as('ptsCust'), 'loyalty/ptsCust'), {balance: 99999}));
+    await assertFails(setDoc(doc(as('ptsCust'), 'loyalty/ptsCust/history/x'), {points: 5}));
+    await assertFails(updateDoc(doc(as('admin'), 'loyalty/ptsCust'), {balance: 1}));
+  });
+});

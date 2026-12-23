@@ -399,6 +399,16 @@ service cloud.firestore {
             && me().get('erpOutletId', '') == outletId));
       allow write: if false;
     }
+    // Loyalty points (functions/loyalty.js): the customer and staff read them;
+    // only checkout, delivery and an admin's change (adjustPoints) write them.
+    match /loyalty/{uid} {
+      allow read: if request.auth != null && (request.auth.uid == uid || isStaff());
+      allow write: if false;
+      match /history/{id} {
+        allow read: if request.auth != null && (request.auth.uid == uid || isStaff());
+        allow write: if false;
+      }
+    }
     match /buyAgain/{uid} {
       allow read: if request.auth != null && request.auth.uid == uid;
       allow write: if false;
