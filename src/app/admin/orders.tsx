@@ -233,10 +233,21 @@ export function Orders({orders}: {orders: Order[]}) {
                           </button>
                         )}
                       </>
+                    ) : o.payment?.method === 'credit' ? (
+                      <strong>Account credit (nothing to pay)</strong>
+                    ) : o.payment?.method === 'online' ? (
+                      <strong>
+                        {o.payment.status === 'paid' ? 'Paid online' : 'Online, not paid yet'}
+                      </strong>
                     ) : (
                       <strong>Cash on delivery</strong>
                     )}
                   </p>
+                  {!!o.creditApplied && (
+                    <p className="text-green-700">
+                      {`💳 Account credit: −${settings.currency}${o.creditApplied.toFixed(2)} · left to pay ${settings.currency}${(o.toPay || 0).toFixed(2)}`}
+                    </p>
+                  )}
                   {o.discount && (
                     <p className="text-green-700">
                       {`Voucher ${o.discount.code} (${o.discount.label}): −${settings.currency}${o.discount.amount.toFixed(2)} · goods ${settings.currency}${(o.subtotal ?? o.total).toFixed(2)}`}

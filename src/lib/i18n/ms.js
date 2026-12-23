@@ -553,5 +553,15 @@
     'Cancel': 'Batal',
     'Add photos': 'Tambah foto',
     'Change photos': 'Tukar foto',
+    'Use my account credit': 'Guna kredit akaun saya',
+    '{a} available': '{a} tersedia',
+    'Paid in full from your account credit: nothing to pay.': 'Dibayar penuh daripada kredit akaun anda: tiada apa perlu dibayar.',
+    '💳 Account credit': '💳 Kredit akaun',
+    'To pay': 'Perlu dibayar',
+    '💳 Paid from your account credit': '💳 Dibayar daripada kredit akaun anda',
+    'Paid from your account credit': 'Dibayar daripada kredit akaun anda',
+    'Left to pay': 'Baki perlu dibayar',
+    'It comes off your next order at checkout.': 'Ia ditolak daripada pesanan anda yang seterusnya semasa pembayaran.',
+    'No credit to spend right now.': 'Tiada kredit untuk digunakan sekarang.',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

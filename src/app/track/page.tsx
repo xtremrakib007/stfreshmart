@@ -23,6 +23,9 @@ type Tracked = {
   currency: string;
   note: string;
   payment: {method: string; status: string} | null;
+  /** Paid from account credit, and what was left to pay. */
+  creditApplied?: number;
+  toPay?: number;
   /** Urgent delivery by rented transport: its quote (null for a normal order). */
   urgent?: {state: string; charge: number; owed: number} | null;
   items: {
@@ -338,6 +341,18 @@ export default function Track() {
               {o.total.toFixed(2)}
             </span>
           </p>
+          {!!o.creditApplied && (
+            <>
+              <p className="flex justify-between text-sm text-green-700">
+                <span>💳 Paid from your account credit</span>
+                <span>{`−${o.currency}${o.creditApplied.toFixed(2)}`}</span>
+              </p>
+              <p className="flex justify-between text-sm font-bold">
+                <span>Left to pay</span>
+                <span>{`${o.currency}${(o.toPay || 0).toFixed(2)}`}</span>
+              </p>
+            </>
+          )}
           <ProblemList problems={o.problems || []} currency={o.currency} />
           {reported && (
             <p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-800">
@@ -372,13 +387,15 @@ export default function Track() {
             ))}
           {o.payment && (
             <p className="text-sm text-ink/60">
-              {o.payment.method === 'qr'
-                ? `Paid by ${QR_NAME}${o.payment.status === 'to check' ? ' (we are checking it)' : ''}`
-                : o.payment.method === 'online'
-                  ? o.payment.status === 'paid'
-                    ? 'Paid online'
-                    : 'Waiting for online payment'
-                  : 'Cash on delivery'}
+              {o.payment.method === 'credit'
+                ? 'Paid from your account credit'
+                : o.payment.method === 'qr'
+                  ? `Paid by ${QR_NAME}${o.payment.status === 'to check' ? ' (we are checking it)' : ''}`
+                  : o.payment.method === 'online'
+                    ? o.payment.status === 'paid'
+                      ? 'Paid online'
+                      : 'Waiting for online payment'
+                    : 'Cash on delivery'}
             </p>
           )}
         </div>

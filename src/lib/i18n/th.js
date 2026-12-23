@@ -553,5 +553,15 @@
     'Cancel': 'ยกเลิก',
     'Add photos': 'เพิ่มรูปภาพ',
     'Change photos': 'เปลี่ยนรูปภาพ',
+    'Use my account credit': 'ใช้เครดิตในบัญชีของฉัน',
+    '{a} available': 'มี {a}',
+    'Paid in full from your account credit: nothing to pay.': 'ชำระเต็มจำนวนจากเครดิตในบัญชีแล้ว: ไม่ต้องจ่ายเพิ่ม',
+    '💳 Account credit': '💳 เครดิตในบัญชี',
+    'To pay': 'ยอดที่ต้องจ่าย',
+    '💳 Paid from your account credit': '💳 ชำระจากเครดิตในบัญชีของคุณ',
+    'Paid from your account credit': 'ชำระจากเครดิตในบัญชีของคุณ',
+    'Left to pay': 'ยอดคงเหลือที่ต้องจ่าย',
+    'It comes off your next order at checkout.': 'จะหักจากคำสั่งซื้อถัดไปตอนชำระเงิน',
+    'No credit to spend right now.': 'ตอนนี้ไม่มีเครดิตให้ใช้',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

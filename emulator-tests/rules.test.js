@@ -1274,3 +1274,30 @@ describe('account deletion', () => {
     await assertSucceeds(getDoc(doc(as('admin'), 'deletedAccounts/m60123456789')));
   });
 });
+
+describe('account credit (functions/store-credit.js)', () => {
+  test('only that ERP account and staff read it; nobody writes it from the browser', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const d = ctx.firestore();
+      await setDoc(doc(d, 'users/credCust'), {role: 'customer', active: true, erpOutletId: 'o1'});
+      await setDoc(doc(d, 'users/credOther'), {role: 'customer', active: true, erpOutletId: 'o2'});
+      await setDoc(doc(d, 'users/credNew'), {
+        role: 'customer',
+        active: true,
+        erpOutletId: 'o1',
+        signupPending: true,
+      });
+      await setDoc(doc(d, 'customerCredit/o1'), {available: 50, pending: {}});
+    });
+    await assertSucceeds(getDoc(doc(as('credCust'), 'customerCredit/o1')));
+    await assertFails(getDoc(doc(as('credOther'), 'customerCredit/o1')));
+    await assertFails(getDoc(doc(as('credNew'), 'customerCredit/o1')), 'not approved yet');
+    await assertFails(getDoc(doc(guest(), 'customerCredit/o1')));
+    await assertSucceeds(getDoc(doc(as('staff'), 'customerCredit/o1')));
+    await assertFails(
+      updateDoc(doc(as('credCust'), 'customerCredit/o1'), {available: 9999}),
+      'only the ERP and checkout',
+    );
+    await assertFails(updateDoc(doc(as('admin'), 'customerCredit/o1'), {pending: {}}));
+  });
+});
