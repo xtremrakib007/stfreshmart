@@ -56,7 +56,9 @@ function randomId() {
 }
 
 export default function Checkout() {
-  const {lines: cartLines, settings, clear, offerDiscount} = useStore();
+  const {lines: cartLines, settings, clear, offerDiscount, credit} = useStore();
+  // Account credit (credit notes and payments beyond the bills): used unless unticked.
+  const [useCred, setUseCred] = useState(true);
   const [m, setM] = useState<keyof typeof M>('standard');
   const [f, setF] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -85,6 +87,9 @@ export default function Checkout() {
     discount?: {code: string; amount: number; label: string} | null;
     fee?: {amount: number; zone?: string; free?: boolean} | null;
     offers: {id: string; name: string; label: string; amount: number}[];
+    /** Paid from account credit, and what is left to pay. */
+    creditApplied?: number;
+    toPay?: number;
     note?: string;
     currency: string;
     method: string;
@@ -137,6 +142,13 @@ export default function Checkout() {
     postcode: f.postcode || '',
   });
   const toPay = Math.max(0, afterOffers - (applied?.amount || 0)) + fee.fee;
+  // Account credit comes off last; the server works it out again.
+  const creditUse =
+    useCred && credit && credit.usable > 0
+      ? Math.round(Math.min(credit.usable, toPay) * 100) / 100
+      : 0;
+  const payNow = Math.max(0, Math.round((toPay - creditUse) * 100) / 100);
+  const allCredit = creditUse > 0 && payNow === 0;
   // Delivery times for Standard delivery, with the places left on the chosen day.
   const slotDefs = slotList(settings);
   const [slot, setSlot] = useState('');
@@ -226,7 +238,7 @@ export default function Checkout() {
       setErr(rule || fee.error || timeRule);
       return;
     }
-    if (pay === 'qr' && payRef.trim().length < 4) {
+    if (pay === 'qr' && !allCredit && payRef.trim().length < 4) {
       setErr('Enter the payment reference from your banking app (at least 4 characters).');
       return;
     }
@@ -245,7 +257,7 @@ export default function Checkout() {
 
     // The receipt photo goes up first; the order keeps where it is (staff can see it).
     let receiptPath = '';
-    if (pay === 'qr' && receipt) {
+    if (pay === 'qr' && !allCredit && receipt) {
       try {
         const ext = (receipt.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
         const id = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) =>
@@ -265,8 +277,10 @@ export default function Checkout() {
       acceptTerms: true,
       substitutions: Object.fromEntries(productIds.map((id) => [id, subOne[id] || subAll])),
       ...(applied ? {voucher: applied.code} : {}),
-      payment:
-        pay === 'qr'
+      ...(creditUse > 0 ? {useCredit: true} : {}),
+      payment: allCredit
+        ? {method: 'cod'}
+        : pay === 'qr'
           ? {method: 'qr', ref: payRef.trim(), ...(receiptPath ? {receiptPath} : {})}
           : pay === 'online'
             ? {method: 'online'}
@@ -314,6 +328,8 @@ export default function Checkout() {
         paymentUrl?: string;
         paymentError?: string;
         deliveryFee?: {amount: number; zone?: string; free?: boolean};
+        creditApplied?: number;
+        toPay?: number;
       };
       // The server prices cartons and pieces as separate lines; show one per product.
       const bySku = new Map<string, {name: string; parts: string[]; amount: number}>();
@@ -370,6 +386,9 @@ export default function Checkout() {
         when,
         address,
         note: verified.paymentError || '',
+        ...(verified.creditApplied
+          ? {creditApplied: verified.creditApplied, toPay: verified.toPay || 0}
+          : {}),
       });
       // Online payment: on to Billplz to pay (they come back to /pay).
       if (verified.paymentUrl) {
@@ -485,6 +504,18 @@ export default function Checkout() {
               {done.total.toFixed(2)}
             </span>
           </p>
+          {!!done.creditApplied && (
+            <>
+              <p className="mt-1 flex justify-between text-green-700">
+                <span>💳 Paid from your account credit</span>
+                <span>{`−${done.currency}${done.creditApplied.toFixed(2)}`}</span>
+              </p>
+              <p className="mt-1 flex justify-between font-bold">
+                <span>Left to pay</span>
+                <span>{`${done.currency}${(done.toPay || 0).toFixed(2)}`}</span>
+              </p>
+            </>
+          )}
         </div>
         {done.method === M.urgent && (
           <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
@@ -723,83 +754,109 @@ export default function Checkout() {
             <h2 className="panel-title">
               <Step n={4} /> Payment
             </h2>
-            <div className={'grid gap-2 ' + (onlinePay ? 'grid-cols-3' : 'grid-cols-2')}>
-              {(
-                [
-                  ['cod', m === 'pickup' ? '💵 Pay when you collect' : '💵 Cash on delivery'],
-                  ['qr', `📱 ${QR_NAME}`],
-                  ...(onlinePay ? ([['online', '🏦 Online banking (FPX)']] as const) : []),
-                ] as const
-              ).map(([k, l]) => (
-                <button
-                  key={k}
-                  type="button"
-                  onClick={() => setPay(k)}
-                  className={
-                    'rounded-lg border px-2 py-2.5 text-sm font-semibold transition-colors ' +
-                    (pay === k
-                      ? 'border-brine bg-brine/10 text-brine ring-1 ring-brine'
-                      : 'border-line bg-white hover:border-brine/40')
-                  }
-                >
-                  {l}
-                </button>
-              ))}
-            </div>
-            {pay === 'online' && (
-              <p className="rounded-xl border border-line bg-white p-3 text-sm text-ink/70">
-                After you place the order you go to Billplz to pay with your bank (FPX), card or
-                e-wallet. We confirm the payment automatically.
-              </p>
+            {credit && credit.usable > 0 && (
+              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-brine/30 bg-brine/5 p-3 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-4 w-4 accent-brine"
+                  checked={useCred}
+                  onChange={(e) => setUseCred(e.target.checked)}
+                />
+                <span>
+                  <span className="font-semibold">Use my account credit</span>
+                  <span className="block text-ink/65">
+                    {`${settings.currency}${credit.usable.toFixed(2)} available`}
+                  </span>
+                </span>
+              </label>
             )}
-            {pay === 'qr' && (
-              <div className="space-y-3 rounded-xl border border-line bg-white p-4 text-sm">
-                {settings.qrImageUrl ? (
-                  <>
-                    <p>
-                      {`Scan the QR with your banking app and pay ${settings.currency}${toPay.toFixed(2)}, then enter the reference below.`}
+            {allCredit ? (
+              <p className="rounded-xl border border-line bg-white p-3 text-sm text-green-700">
+                Paid in full from your account credit: nothing to pay.
+              </p>
+            ) : (
+              <>
+                <div className={'grid gap-2 ' + (onlinePay ? 'grid-cols-3' : 'grid-cols-2')}>
+                  {(
+                    [
+                      ['cod', m === 'pickup' ? '💵 Pay when you collect' : '💵 Cash on delivery'],
+                      ['qr', `📱 ${QR_NAME}`],
+                      ...(onlinePay ? ([['online', '🏦 Online banking (FPX)']] as const) : []),
+                    ] as const
+                  ).map(([k, l]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => setPay(k)}
+                      className={
+                        'rounded-lg border px-2 py-2.5 text-sm font-semibold transition-colors ' +
+                        (pay === k
+                          ? 'border-brine bg-brine/10 text-brine ring-1 ring-brine'
+                          : 'border-line bg-white hover:border-brine/40')
+                      }
+                    >
+                      {l}
+                    </button>
+                  ))}
+                </div>
+                {pay === 'online' && (
+                  <p className="rounded-xl border border-line bg-white p-3 text-sm text-ink/70">
+                    After you place the order you go to Billplz to pay with your bank (FPX), card or
+                    e-wallet. We confirm the payment automatically.
+                  </p>
+                )}
+                {pay === 'qr' && (
+                  <div className="space-y-3 rounded-xl border border-line bg-white p-4 text-sm">
+                    {settings.qrImageUrl ? (
+                      <>
+                        <p>
+                          {`Scan the QR with your banking app and pay ${settings.currency}${payNow.toFixed(2)}, then enter the reference below.`}
+                        </p>
+                        <img
+                          src={settings.qrImageUrl}
+                          alt={QR_NAME}
+                          className="mx-auto h-56 w-56 rounded-lg border border-line object-contain"
+                        />
+                      </>
+                    ) : (
+                      <p>
+                        {`Pay ${settings.currency}${payNow.toFixed(2)} by bank transfer to the account below, then enter the reference.`}
+                      </p>
+                    )}
+                    {(settings.bankName || settings.bankAccount) && (
+                      <p className="rounded bg-frost p-2" translate="no">
+                        {[settings.bankName, settings.accountName, settings.bankAccount]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </p>
+                    )}
+                    <div>
+                      <label className="lbl">Payment reference *</label>
+                      <input
+                        className="inp"
+                        value={payRef}
+                        maxLength={60}
+                        onChange={(e) => setPayRef(e.target.value)}
+                        placeholder="e.g. 202611221234567"
+                      />
+                    </div>
+                    <div>
+                      <label className="lbl">Receipt photo (optional)</label>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0] || null;
+                          setReceipt(file && file.size < 5 * 1024 * 1024 ? file : null);
+                        }}
+                      />
+                    </div>
+                    <p className="text-xs text-ink/60">
+                      We check your payment and confirm your order.
                     </p>
-                    <img
-                      src={settings.qrImageUrl}
-                      alt={QR_NAME}
-                      className="mx-auto h-56 w-56 rounded-lg border border-line object-contain"
-                    />
-                  </>
-                ) : (
-                  <p>
-                    {`Pay ${settings.currency}${toPay.toFixed(2)} by bank transfer to the account below, then enter the reference.`}
-                  </p>
+                  </div>
                 )}
-                {(settings.bankName || settings.bankAccount) && (
-                  <p className="rounded bg-frost p-2" translate="no">
-                    {[settings.bankName, settings.accountName, settings.bankAccount]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </p>
-                )}
-                <div>
-                  <label className="lbl">Payment reference *</label>
-                  <input
-                    className="inp"
-                    value={payRef}
-                    maxLength={60}
-                    onChange={(e) => setPayRef(e.target.value)}
-                    placeholder="e.g. 202611221234567"
-                  />
-                </div>
-                <div>
-                  <label className="lbl">Receipt photo (optional)</label>
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0] || null;
-                      setReceipt(file && file.size < 5 * 1024 * 1024 ? file : null);
-                    }}
-                  />
-                </div>
-                <p className="text-xs text-ink/60">We check your payment and confirm your order.</p>
-              </div>
+              </>
             )}
           </section>
         </div>
@@ -891,6 +948,18 @@ export default function Checkout() {
               {toPay.toFixed(2)}
             </span>
           </p>
+          {creditUse > 0 && (
+            <>
+              <p className="flex justify-between text-sm text-green-700">
+                <span>💳 Account credit</span>
+                <span>{`−${settings.currency}${creditUse.toFixed(2)}`}</span>
+              </p>
+              <p className="flex items-baseline justify-between text-base font-bold">
+                <span>To pay</span>
+                <span>{`${settings.currency}${payNow.toFixed(2)}`}</span>
+              </p>
+            </>
+          )}
           <TermsCheck checked={agree} onChange={setAgree} />
           {err && (
             <p

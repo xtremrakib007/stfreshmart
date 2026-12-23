@@ -403,6 +403,9 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
     )
       payment.receiptPath = pay.receiptPath;
   }
+  // Pay with account credit (customerCredit, functions/store-credit.js): taken
+  // off in the transaction, for business customers with an ERP account.
+  const useCredit = data.useCredit === true;
   // A voucher code (Admin → Vouchers), checked and applied in the transaction.
   const voucherCode = vouchers.cleanCode(data.voucher);
   if (data.voucher && !voucherCode)
@@ -412,6 +415,7 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
     .update(
       JSON.stringify({
         ...(voucherCode ? {voucher: voucherCode} : {}),
+        ...(useCredit ? {credit: true} : {}),
         customer: normalizedCustomer,
         method,
         delivery: cleanDelivery,
@@ -717,6 +721,9 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
         ...(existing.payment && existing.payment.url && existing.payment.status !== 'paid'
           ? {paymentUrl: existing.payment.url}
           : {}),
+        ...(existing.creditApplied > 0
+          ? {creditApplied: existing.creditApplied, toPay: existing.toPay}
+          : {}),
       };
     }
     // Re-read every product inside the idempotency transaction, then reserve stock
@@ -815,6 +822,26 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
       order.message += `\nVoucher ${voucherCode} (${d.label}): -${currency}${d.amount.toFixed(2)}\nTotal to pay: ${currency}${order.total.toFixed(2)}`;
       voucherWrite = {vRef, useRef};
     }
+    // Account credit: what is in hand, less credit held for other orders not
+    // yet in the ERP; it is held for this order until the ERP has it.
+    let creditRef = null;
+    if (useCredit && memberUid && /^[A-Za-z0-9_-]{1,100}$/.test(outletId)) {
+      creditRef = db.doc(`customerCredit/${outletId}`);
+      const creditSnap = await tx.get(creditRef);
+      const c = storeCredit.applyCredit(creditSnap.exists ? creditSnap.data() : null, order.total);
+      if (c.credit > 0) {
+        order.creditApplied = c.credit;
+        order.toPay = c.toPay;
+        order.message += '\n' + storeCredit.creditLine(c.credit, c.toPay, currency);
+        if (c.toPay === 0) order.payment = {...storeCredit.PAID_BY_CREDIT};
+      } else creditRef = null;
+    }
+    if (creditRef)
+      tx.set(
+        creditRef,
+        {pending: {[ref.id]: order.creditApplied}, updatedAt: FieldValue.serverTimestamp()},
+        {merge: true},
+      );
     if (voucherWrite) {
       tx.update(voucherWrite.vRef, {
         uses: FieldValue.increment(1),
@@ -857,6 +884,7 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
       ...(order.discount ? {discount: order.discount, subtotal: order.subtotal} : {}),
       ...(order.offers ? {offers: order.offers, subtotal: order.subtotal} : {}),
       ...(order.deliveryFee ? {deliveryFee: order.deliveryFee} : {}),
+      ...(order.creditApplied > 0 ? {creditApplied: order.creditApplied, toPay: order.toPay} : {}),
     };
   });
   await pingErp();
@@ -864,13 +892,19 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
   if (memberUid) await rememberPurchase(memberUid, result.lines);
   await countSales(result.lines);
   // Online payment: the bill for this order, and where the customer pays it.
-  if (payment.method === 'online' && !result.paymentUrl && result.orderId) {
+  // (Paid in full from account credit: nothing to pay online.)
+  if (
+    payment.method === 'online' &&
+    !(result.creditApplied > 0 && result.toPay === 0) &&
+    !result.paymentUrl &&
+    result.orderId
+  ) {
     const orderRef = db.doc(`orders/${result.orderId}`);
     try {
       const bill = await billplz.createBill(billCfg, {
         orderId: result.orderId,
         ref: orderRef_(result.orderId),
-        amount: result.total,
+        amount: result.creditApplied > 0 ? result.toPay : result.total,
         name: normalizedCustomer.name,
         phone: normalizedCustomer.phone,
         siteUrl: String(billCfg.siteUrl || 'https://sairahtrading.my').replace(/\/$/, ''),
@@ -1750,6 +1784,7 @@ const {cleanSignup} = require('./signup.js');
 const {photoForErp} = require('./photo.js');
 const deliveryRules = require('./delivery.js');
 const vouchers = require('./vouchers.js');
+const storeCredit = require('./store-credit.js');
 const billplz = require('./billplz.js');
 const urgentDelivery = require('./urgent.js');
 exports.registerBusiness = onCall(
@@ -1911,7 +1946,9 @@ exports.billplzCallback = onRequest({...opt, invoker: 'public'}, async (req, res
     const o = doc.data();
     const paid = fields.paid === 'true';
     const amountOk =
-      Number(fields.paid_amount || fields.amount) === Math.round(Number(o.total) * 100);
+      Number(fields.paid_amount || fields.amount) ===
+      // With account credit used, the bill is for what was left to pay.
+      Math.round(Number(Number(o.creditApplied) > 0 ? o.toPay : o.total) * 100);
     if (paid && amountOk && o.payment && o.payment.status !== 'paid')
       await doc.ref.update({
         'payment.status': 'paid',
@@ -1985,6 +2022,10 @@ exports.trackOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced},
     currency: String(o.currency || ''),
     note: String(o.erpNote || o.cancellationReason || ''),
     payment: o.payment ? {method: o.payment.method, status: o.payment.status || ''} : null,
+    // Paid from account credit, and what was left to pay.
+    ...(Number(o.creditApplied) > 0
+      ? {creditApplied: Number(o.creditApplied), toPay: Number(o.toPay) || 0}
+      : {}),
     items: (Array.isArray(o.items) ? o.items : []).slice(0, 60).map((i) => ({
       name: String(i.name || i.sku || ''),
       qty: Number(i.qty) || 0,
@@ -2279,6 +2320,27 @@ exports.orderSlotRelease = onDocumentUpdated({...opt, document: 'orders/{id}'}, 
     );
     tx.update(orderRef, {slotReleased: true});
   });
+});
+
+// A cancelled order gives back the account credit held for it (once). Credit
+// on an order the ERP already has is given back by the ERP's own balance.
+exports.orderCreditRelease = onDocumentUpdated({...opt, document: 'orders/{id}'}, async (event) => {
+  const before = event.data.before.data() || {};
+  const after = event.data.after.data() || {};
+  if (after.status !== 'Cancelled' || before.status === 'Cancelled') return;
+  if (!(Number(after.creditApplied) > 0) || !after.customerUid) return;
+  const u = await db.doc(`users/${after.customerUid}`).get();
+  const outletId = u.exists ? String(u.data().erpOutletId || '') : '';
+  if (!/^[A-Za-z0-9_-]{1,100}$/.test(outletId)) return;
+  await db
+    .doc(`customerCredit/${outletId}`)
+    .update({
+      [`pending.${event.params.id}`]: FieldValue.delete(),
+      updatedAt: FieldValue.serverTimestamp(),
+    })
+    .catch((e) => {
+      if (e.code !== 5) throw e; // no credit record: nothing held
+    });
 });
 
 exports.orderStatusPush = onDocumentUpdated({...opt, document: 'orders/{id}'}, async (event) => {

@@ -391,6 +391,14 @@ service cloud.firestore {
         && (!('remindAfter' in request.resource.data) || request.resource.data.remindAfter is timestamp);
     }
     // "Buy again": a customer's own purchase history (written by createOrder).
+    // Account credit (functions/store-credit.js): written by the ERP's server
+    // and checkout only; the customer of that ERP account and staff read it.
+    match /customerCredit/{outletId} {
+      allow read: if signed()
+        && (isStaff() || (me().role == 'customer' && me().get('signupPending', false) != true
+            && me().get('erpOutletId', '') == outletId));
+      allow write: if false;
+    }
     match /buyAgain/{uid} {
       allow read: if request.auth != null && request.auth.uid == uid;
       allow write: if false;

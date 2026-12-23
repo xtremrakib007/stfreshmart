@@ -553,5 +553,15 @@
     'Cancel': 'বাতিল',
     'Add photos': 'ছবি যোগ করুন',
     'Change photos': 'ছবি বদলান',
+    'Use my account credit': 'আমার অ্যাকাউন্ট ক্রেডিট ব্যবহার করুন',
+    '{a} available': '{a} পাওয়া যাচ্ছে',
+    'Paid in full from your account credit: nothing to pay.': 'আপনার অ্যাকাউন্ট ক্রেডিট থেকে পুরো পরিশোধ: কিছু দিতে হবে না।',
+    '💳 Account credit': '💳 অ্যাকাউন্ট ক্রেডিট',
+    'To pay': 'দিতে হবে',
+    '💳 Paid from your account credit': '💳 আপনার অ্যাকাউন্ট ক্রেডিট থেকে পরিশোধ',
+    'Paid from your account credit': 'আপনার অ্যাকাউন্ট ক্রেডিট থেকে পরিশোধ',
+    'Left to pay': 'বাকি দিতে হবে',
+    'It comes off your next order at checkout.': 'পরের অর্ডারে চেকআউটে এটি বাদ যাবে।',
+    'No credit to spend right now.': 'এখন খরচ করার মতো ক্রেডিট নেই।',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

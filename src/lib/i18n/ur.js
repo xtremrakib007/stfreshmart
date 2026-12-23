@@ -553,5 +553,15 @@
     'Cancel': 'منسوخ',
     'Add photos': 'تصاویر شامل کریں',
     'Change photos': 'تصاویر بدلیں',
+    'Use my account credit': 'میرا اکاؤنٹ کریڈٹ استعمال کریں',
+    '{a} available': '{a} دستیاب',
+    'Paid in full from your account credit: nothing to pay.': 'آپ کے اکاؤنٹ کریڈٹ سے پوری ادائیگی: کچھ ادا نہیں کرنا۔',
+    '💳 Account credit': '💳 اکاؤنٹ کریڈٹ',
+    'To pay': 'ادا کرنا ہے',
+    '💳 Paid from your account credit': '💳 آپ کے اکاؤنٹ کریڈٹ سے ادا',
+    'Paid from your account credit': 'آپ کے اکاؤنٹ کریڈٹ سے ادا',
+    'Left to pay': 'باقی ادائیگی',
+    'It comes off your next order at checkout.': 'یہ چیک آؤٹ پر آپ کے اگلے آرڈر سے کٹ جائے گا۔',
+    'No credit to spend right now.': 'ابھی خرچ کرنے کے لیے کوئی کریڈٹ نہیں۔',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -145,13 +145,16 @@ export interface Order {
   delivery?: OrderDelivery;
   /** How the customer pays: cash on delivery, or DuitNow QR with their reference and receipt photo. */
   payment?: {
-    method: 'cod' | 'qr' | 'online';
+    method: 'cod' | 'qr' | 'online' | 'credit';
     ref?: string;
     receiptPath?: string;
     status?: string;
     billId?: string;
     paidAt?: string;
   };
+  /** Paid from account credit (functions/store-credit.js), and what is left to pay. */
+  creditApplied?: number;
+  toPay?: number;
   /** A voucher used at checkout: total is after it, subtotal the goods. */
   discount?: {code: string; amount: number; label: string};
   subtotal?: number;

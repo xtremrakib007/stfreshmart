@@ -115,6 +115,23 @@ function listMap<T>(docs: {id: string; data: () => unknown}[]): ListMap<T> {
   for (const d of docs) m[d.id] = d.data() as T;
   return m;
 }
+export interface CreditEntry {
+  date: string;
+  ref: string;
+  detail: string;
+  amount: number;
+}
+export interface StoreCredit {
+  /** What can be spent now (held credit for orders on their way taken off). */
+  usable: number;
+  entries: CreditEntry[];
+}
+/** Credit in hand, less what is held for orders the ERP has not taken yet. */
+export function usableCredit(d: {available?: number; pending?: Record<string, number>} | null) {
+  if (!d) return 0;
+  const held = Object.values(d.pending || {}).reduce((s, v) => s + Math.max(0, Number(v) || 0), 0);
+  return Math.max(0, Math.round(((Number(d.available) || 0) - held) * 100) / 100);
+}
 interface Ctx {
   user: User | null;
   role: Role;
@@ -127,6 +144,8 @@ interface Ctx {
   /** Signed up on the shop; visitor prices until staff approve the business. */
   pendingApproval: boolean;
   portalUrl: string;
+  /** Account credit from the ERP (functions/store-credit.js); null when none. */
+  credit: StoreCredit | null;
   products: Product[];
   settings: Settings;
   cart: Cart;
@@ -323,6 +342,29 @@ export function Providers({children}: {children: ReactNode}) {
         ),
     );
   }, [member, uid]);
+  // Account credit (credit notes and payments beyond the bills), kept by the ERP.
+  const [credit, setCredit] = useState<StoreCredit | null>(null);
+  useEffect(() => {
+    if (!member || !uid || !outletId) {
+      setCredit(null);
+      return;
+    }
+    return onSnapshot(
+      doc(db, 'customerCredit', outletId),
+      (s) => {
+        const d = s.exists() ? s.data() : null;
+        setCredit(
+          d
+            ? {
+                usable: usableCredit(d),
+                entries: Array.isArray(d.entries) ? (d.entries as CreditEntry[]).slice(0, 20) : [],
+              }
+            : null,
+        );
+      },
+      () => setCredit(null),
+    );
+  }, [member, uid, outletId]);
   useEffect(() => {
     if (!member || !uid || !outletId) return;
     return onSnapshot(
@@ -537,6 +579,7 @@ export function Providers({children}: {children: ReactNode}) {
       mustChangePassword,
       pendingApproval,
       portalUrl,
+      credit,
       products,
       settings,
       cart,
@@ -583,6 +626,7 @@ export function Providers({children}: {children: ReactNode}) {
     mustChangePassword,
     pendingApproval,
     portalUrl,
+    credit,
     products,
     settings,
     cart,

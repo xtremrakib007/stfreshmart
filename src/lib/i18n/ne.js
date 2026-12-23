@@ -553,5 +553,15 @@
     'Cancel': 'रद्द',
     'Add photos': 'फोटो थप्नुहोस्',
     'Change photos': 'फोटो बदल्नुहोस्',
+    'Use my account credit': 'मेरो खाता क्रेडिट प्रयोग गर्नुहोस्',
+    '{a} available': '{a} उपलब्ध',
+    'Paid in full from your account credit: nothing to pay.': 'तपाईंको खाता क्रेडिटबाट पूरा भुक्तानी: केही तिर्नु पर्दैन।',
+    '💳 Account credit': '💳 खाता क्रेडिट',
+    'To pay': 'तिर्नुपर्ने',
+    '💳 Paid from your account credit': '💳 तपाईंको खाता क्रेडिटबाट भुक्तानी',
+    'Paid from your account credit': 'तपाईंको खाता क्रेडिटबाट भुक्तानी',
+    'Left to pay': 'तिर्न बाँकी',
+    'It comes off your next order at checkout.': 'यो चेकआउटमा तपाईंको अर्को अर्डरबाट घट्छ।',
+    'No credit to spend right now.': 'अहिले खर्च गर्न कुनै क्रेडिट छैन।',
   });
 })(typeof window !== 'undefined' ? window : globalThis);
