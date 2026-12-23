@@ -17,6 +17,7 @@ import {ImportTab} from './import';
 import {SettingsTab} from './settings';
 import {Chats, useChats} from './chats';
 import {ReviewsAdmin} from './reviews';
+import {ProblemsAdmin} from './problems';
 import {PushTab} from './push';
 import {Deletions} from './deletions';
 
@@ -81,6 +82,7 @@ export default function Admin() {
     'Dashboard',
     'Products',
     'Orders',
+    'Problems',
     'Chats',
     'Reviews',
     'Vouchers',
@@ -142,6 +144,7 @@ export default function Admin() {
       {shown === 'Suppliers' && role === 'admin' && <Suppliers />}
       {shown === 'Orders' && <Orders orders={orders} />}
       {shown === 'Chats' && <Chats chats={chats} error={chatsError} />}
+      {shown === 'Problems' && <ProblemsAdmin />}
       {shown === 'Reviews' && role === 'admin' && <ReviewsAdmin />}
       {shown === 'Vouchers' && role === 'admin' && <Vouchers />}
       {shown === 'Notifications' && role === 'admin' && <PushTab />}

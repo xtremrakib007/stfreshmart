@@ -9,6 +9,7 @@ import {useStore} from '@/lib/store';
 import {QR_NAME} from '@/lib/local';
 import {errorMessage, reportError} from '@/lib/errors';
 import {PageHead} from '../info';
+import {ProblemList, ReportProblem, type Problem} from './report-problem';
 
 type Tracked = {
   ref: string;
@@ -24,7 +25,17 @@ type Tracked = {
   payment: {method: string; status: string} | null;
   /** Urgent delivery by rented transport: its quote (null for a normal order). */
   urgent?: {state: string; charge: number; owed: number} | null;
-  items: {name: string; qty: number; unit: string; sku?: string; reviewed?: boolean}[];
+  items: {
+    name: string;
+    qty: number;
+    unit: string;
+    sku?: string;
+    byCarton?: boolean;
+    reviewed?: boolean;
+  }[];
+  /** Problems reported on it, and whether another can be reported now. */
+  problems?: Problem[];
+  canReport?: boolean;
 };
 
 const LAST = 'fh-track';
@@ -135,6 +146,8 @@ export default function Track() {
   const [o, setO] = useState<Tracked | null>(null);
   const [rating, setRatingFor] = useState<string>('');
   const [thanks, setThanks] = useState<string[]>([]);
+  const [reporting, setReporting] = useState(false);
+  const [reported, setReported] = useState(false);
 
   async function look(r = ref, p = phone) {
     setErr('');
@@ -325,6 +338,38 @@ export default function Track() {
               {o.total.toFixed(2)}
             </span>
           </p>
+          <ProblemList problems={o.problems || []} currency={o.currency} />
+          {reported && (
+            <p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-800">
+              Thank you. We got your report and will check it. You can see its progress here.
+            </p>
+          )}
+          {o.status === 'Delivered' &&
+            o.canReport &&
+            (reporting ? (
+              <ReportProblem
+                orderRef={o.ref}
+                phone={phone}
+                items={o.items}
+                onCancel={() => setReporting(false)}
+                onDone={() => {
+                  setReporting(false);
+                  setReported(true);
+                  look(o.ref, phone);
+                }}
+              />
+            ) : (
+              <button
+                type="button"
+                className="btn-alt w-full sm:w-auto"
+                onClick={() => {
+                  setReported(false);
+                  setReporting(true);
+                }}
+              >
+                Report a problem with this order
+              </button>
+            ))}
           {o.payment && (
             <p className="text-sm text-ink/60">
               {o.payment.method === 'qr'

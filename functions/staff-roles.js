@@ -16,8 +16,8 @@ const DEFAULT_STAFF_ROLE = 'office';
 /** Admin tabs each job role sees (admins see all). */
 const TABS = {
   sr: ['Orders', 'Chats', 'Products'],
-  office: ['Dashboard', 'Orders', 'Chats', 'Products', 'Inventory'],
-  rm: ['Dashboard', 'Orders', 'Chats', 'Products', 'Inventory'],
+  office: ['Dashboard', 'Orders', 'Problems', 'Chats', 'Products', 'Inventory'],
+  rm: ['Dashboard', 'Orders', 'Problems', 'Chats', 'Products', 'Inventory'],
   storeman: ['Dashboard', 'Orders', 'Products', 'Inventory'],
   delivery: ['Orders'],
 };
