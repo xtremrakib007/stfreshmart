@@ -1,3 +1,11 @@
+const {setGlobalOptions} = require('firebase-functions/v2');
+// Every function is its own Cloud Run service. With a whole CPU each, a
+// deploy (new copies start beside the old ones) went over the project's CPU
+// quota for the region ("Quota exceeded for total allowable CPU per project
+// per region") and functions were left half made. The 1st gen share of a CPU
+// for their memory (1/6 at 256 MB, one request at a time) is plenty for the
+// shop, and at most 10 copies of each keeps the total bounded.
+setGlobalOptions({region: 'asia-southeast1', cpu: 'gcf_gen1', maxInstances: 10});
 const {onCall, onRequest, HttpsError} = require('firebase-functions/v2/https');
 const {onSchedule} = require('firebase-functions/v2/scheduler');
 const {
