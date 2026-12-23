@@ -505,5 +505,23 @@
     'That delivery time is no longer offered. Choose another.': 'Masa penghantaran itu tidak lagi ditawarkan. Pilih yang lain.',
     'The {a} delivery time is full on that day. Choose another time or day.': 'Masa penghantaran {a} sudah penuh pada hari itu. Pilih masa atau hari lain.',
     'We do not deliver to postcode {a} yet. Choose Pickup, or call us.': 'Kami belum menghantar ke poskod {a}. Pilih Ambil sendiri, atau hubungi kami.',
+    // Shop design: header search, cart and checkout summary.
+    'Your details': 'Butiran anda',
+    'Order summary': 'Ringkasan pesanan',
+    'Your cart is empty': 'Troli anda kosong',
+    'Add products and they will appear here.': 'Tambah produk dan ia akan dipaparkan di sini.',
+    'Sale price': 'Harga jualan',
+    'Bulk price': 'Harga pukal',
+    'Subtotal': 'Jumlah kecil',
+    'Add': 'Tambah',
+    'Add {a}': 'Tambah {a}',
+    '1 product': '1 produk',
+    '{a} products': '{a} produk',
+    '({a} products)': '({a} produk)',
+    '(1 product)': '(1 produk)',
+    'Delivery fee and vouchers are worked out at checkout.': 'Caj penghantaran dan baucar dikira semasa pembayaran.',
+    'Search products, codes or barcodes': 'Cari produk, kod atau kod bar',
+    'Ask about this': 'Tanya tentang ini',
+    'Cart, {a} items': 'Troli, {a} barang',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

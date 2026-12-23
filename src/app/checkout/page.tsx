@@ -508,9 +508,9 @@ export default function Checkout() {
     );
 
   return (
-    <div className="max-w-xl space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">Checkout</h1>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-2xl font-bold tracking-tight">Checkout</h1>
         {hasSaved && (
           <span className="flex items-center gap-2 text-xs text-brine bg-brine/10 px-2.5 py-1 rounded-full font-medium">
             ✓ Details pre-filled
@@ -525,324 +525,395 @@ export default function Checkout() {
         )}
       </div>
 
-      {F('name', 'Customer name', 'text', true)}
-      {F('phone', 'Phone number', 'tel', true)}
-      {F('company', 'Company name')}
+      <div className="grid items-start gap-4 lg:grid-cols-[1fr_380px]">
+        <div className="min-w-0 space-y-4">
+          <section className="panel space-y-3">
+            <h2 className="panel-title">
+              <Step n={1} /> Your details
+            </h2>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {F('name', 'Customer name', 'text', true)}
+              {F('phone', 'Phone number', 'tel', true)}
+            </div>
+            {F('company', 'Company name')}
+          </section>
 
-      <div>
-        <span className="lbl">Delivery method *</span>
-        <div className="grid grid-cols-3 gap-2">
-          {(
-            [
-              ['standard', '🚚 Standard'],
-              ['urgent', '⚡ Urgent'],
-              ['pickup', '📦 Pickup'],
-            ] as const
-          ).map(([k, l]) => (
-            <button
-              key={k}
-              type="button"
-              onClick={() => setM(k)}
-              className={
-                'rounded-md border px-2 py-2 text-sm ' +
-                (m === k ? 'border-ink bg-ink text-white' : 'border-line bg-white')
-              }
+          <section className="panel space-y-3">
+            <h2 className="panel-title">
+              <Step n={2} /> Delivery
+            </h2>
+            <div>
+              <span className="lbl">Delivery method *</span>
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    ['standard', '🚚 Standard'],
+                    ['urgent', '⚡ Urgent'],
+                    ['pickup', '📦 Pickup'],
+                  ] as const
+                ).map(([k, l]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setM(k)}
+                    className={
+                      'rounded-lg border px-2 py-2.5 text-sm font-semibold transition-colors ' +
+                      (m === k
+                        ? 'border-brine bg-brine/10 text-brine ring-1 ring-brine'
+                        : 'border-line bg-white hover:border-brine/40')
+                    }
+                  >
+                    {l}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {m === 'urgent' && (
+              <>
+                <p className="rounded bg-label px-3 py-2 text-sm font-bold text-white">
+                  URGENT ORDER
+                </p>
+                <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                  Urgent orders go by rented transport and cost extra. We send you the charge on
+                  WhatsApp, and nothing is sent until you agree. If you say no, the order comes on
+                  the normal delivery day with no extra charge.
+                </p>
+              </>
+            )}
+            {m !== 'pickup' && (
+              <>
+                {F('address', 'Address', 'text', true)}
+                <div className="grid gap-3 sm:grid-cols-3">
+                  {F('city', 'City', 'text', true)}
+                  {F('state', 'State', 'text', true)}
+                  {F('postcode', 'Postcode', 'text', true)}
+                </div>
+              </>
+            )}
+            {m === 'standard' &&
+              (dates.length ? (
+                <div>
+                  <label className="lbl">Delivery date *</label>
+                  <select className="inp" value={f.date || ''} onChange={set('date')}>
+                    <option value="">Choose…</option>
+                    {dates.map((d) => (
+                      <option key={d} value={d}>
+                        {niceDate(d)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : (
+                F('date', 'Delivery date', 'date', true)
+              ))}
+            {m === 'standard' && slotDefs.length > 0 && (
+              <div>
+                <span className="lbl">Delivery time *</span>
+                {!f.date ? (
+                  <p className="text-sm text-ink/60">Choose the day first.</p>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {slots.map((x) => (
+                      <button
+                        key={x.id}
+                        type="button"
+                        disabled={x.full}
+                        onClick={() => setSlot(x.id)}
+                        className={
+                          'rounded-lg border px-2 py-2 text-sm font-semibold transition-colors ' +
+                          (x.full
+                            ? 'cursor-not-allowed border-line bg-frost text-ink/40 line-through'
+                            : slot === x.id
+                              ? 'border-brine bg-brine/10 text-brine ring-1 ring-brine'
+                              : 'border-line bg-white hover:border-brine/40')
+                        }
+                      >
+                        {x.label}
+                        <span className="block text-xs opacity-80">
+                          {x.full ? 'Full' : x.left <= 3 ? `${x.left} left` : ''}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+            {m !== 'pickup' && <DeliveryNote total={total} postcode={f.postcode || ''} />}
+            {m === 'urgent' && (
+              <>
+                {F('date', 'Required date', 'date', true)}
+                {F('time', 'Required time', 'time', true)}
+                {F('reason', 'Urgent reason', 'text', true)}
+              </>
+            )}
+            {m === 'pickup' && (
+              <>
+                {F('date', 'Pickup date', 'date', true)}
+                {F('time', 'Pickup time', 'time', true)}
+                {F('collector', 'Collector name', 'text', true)}
+                {F('collectorPhone', 'Collector phone', 'tel')}
+                {F('vehicle', 'Vehicle number')}
+              </>
+            )}
+            {m !== 'pickup' && F('instructions', 'Delivery instructions')}
+            {F('notes', 'Order notes')}
+            <label className="flex cursor-pointer items-center gap-2 pt-1 text-xs text-ink/70">
+              <input
+                type="checkbox"
+                checked={remember}
+                onChange={(e) => setRemember(e.target.checked)}
+                className="rounded text-brine"
+              />
+              Save my contact & delivery details on this device for future orders
+            </label>
+          </section>
+
+          <section className="panel space-y-2 text-sm">
+            <h2 className="panel-title">
+              <Step n={3} />
+              <label htmlFor="sub-all">If an item is out of stock</label>
+            </h2>
+            <select
+              id="sub-all"
+              className="inp"
+              value={subAll}
+              onChange={(e) => setSubAll(e.target.value as Substitute)}
             >
-              {l}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {m === 'urgent' && (
-        <>
-          <p className="rounded bg-label px-3 py-2 text-sm font-bold text-white">URGENT ORDER</p>
-          <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-            Urgent orders go by rented transport and cost extra. We send you the charge on WhatsApp,
-            and nothing is sent until you agree. If you say no, the order comes on the normal
-            delivery day with no extra charge.
-          </p>
-        </>
-      )}
-      {m !== 'pickup' && (
-        <>
-          {F('address', 'Address', 'text', true)}
-          {F('city', 'City', 'text', true)}
-          {F('state', 'State', 'text', true)}
-          {F('postcode', 'Postcode', 'text', true)}
-        </>
-      )}
-      {m === 'standard' &&
-        (dates.length ? (
-          <div>
-            <label className="lbl">Delivery date *</label>
-            <select className="inp" value={f.date || ''} onChange={set('date')}>
-              <option value="">Choose…</option>
-              {dates.map((d) => (
-                <option key={d} value={d}>
-                  {niceDate(d)}
+              {(Object.entries(SUBSTITUTE) as [Substitute, string][]).map(([k, l]) => (
+                <option key={k} value={k}>
+                  {l}
                 </option>
               ))}
             </select>
-          </div>
-        ) : (
-          F('date', 'Delivery date', 'date', true)
-        ))}
-      {m === 'standard' && slotDefs.length > 0 && (
-        <div>
-          <span className="lbl">Delivery time *</span>
-          {!f.date ? (
-            <p className="text-sm text-ink/60">Choose the day first.</p>
-          ) : (
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {slots.map((x) => (
+            {productIds.length > 1 && (
+              <button
+                type="button"
+                className="text-xs text-brine underline"
+                onClick={() => setSubOpen(!subOpen)}
+              >
+                {subOpen ? 'Hide items' : 'Choose for each item'}
+              </button>
+            )}
+            {subOpen &&
+              productIds.length > 1 &&
+              productIds.map((id) => {
+                const p = cartLines.find((l) => l.product.id === id)?.product;
+                return (
+                  <div key={id} className="flex items-center justify-between gap-2">
+                    <span className="min-w-0 flex-1 truncate">{p?.name || id}</span>
+                    <select
+                      className="inp w-auto"
+                      aria-label={`If ${p?.name || id} is out of stock`}
+                      value={subOne[id] || subAll}
+                      onChange={(e) => setSubOne({...subOne, [id]: e.target.value as Substitute})}
+                    >
+                      {(Object.entries(SUBSTITUTE) as [Substitute, string][]).map(([k, l]) => (
+                        <option key={k} value={k}>
+                          {l}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                );
+              })}
+          </section>
+
+          <section className="panel space-y-3">
+            <h2 className="panel-title">
+              <Step n={4} /> Payment
+            </h2>
+            <div className={'grid gap-2 ' + (onlinePay ? 'grid-cols-3' : 'grid-cols-2')}>
+              {(
+                [
+                  ['cod', m === 'pickup' ? '💵 Pay when you collect' : '💵 Cash on delivery'],
+                  ['qr', `📱 ${QR_NAME}`],
+                  ...(onlinePay ? ([['online', '🏦 Online banking (FPX)']] as const) : []),
+                ] as const
+              ).map(([k, l]) => (
                 <button
-                  key={x.id}
+                  key={k}
                   type="button"
-                  disabled={x.full}
-                  onClick={() => setSlot(x.id)}
+                  onClick={() => setPay(k)}
                   className={
-                    'rounded-md border px-2 py-2 text-sm ' +
-                    (x.full
-                      ? 'cursor-not-allowed border-line bg-frost text-ink/40 line-through'
-                      : slot === x.id
-                        ? 'border-ink bg-ink text-white'
-                        : 'border-line bg-white')
+                    'rounded-lg border px-2 py-2.5 text-sm font-semibold transition-colors ' +
+                    (pay === k
+                      ? 'border-brine bg-brine/10 text-brine ring-1 ring-brine'
+                      : 'border-line bg-white hover:border-brine/40')
                   }
                 >
-                  {x.label}
-                  <span className="block text-xs opacity-80">
-                    {x.full ? 'Full' : x.left <= 3 ? `${x.left} left` : ''}
-                  </span>
+                  {l}
                 </button>
               ))}
             </div>
-          )}
-        </div>
-      )}
-      {m !== 'pickup' && <DeliveryNote total={total} postcode={f.postcode || ''} />}
-      {m === 'urgent' && (
-        <>
-          {F('date', 'Required date', 'date', true)}
-          {F('time', 'Required time', 'time', true)}
-          {F('reason', 'Urgent reason', 'text', true)}
-        </>
-      )}
-      {m === 'pickup' && (
-        <>
-          {F('date', 'Pickup date', 'date', true)}
-          {F('time', 'Pickup time', 'time', true)}
-          {F('collector', 'Collector name', 'text', true)}
-          {F('collectorPhone', 'Collector phone', 'tel')}
-          {F('vehicle', 'Vehicle number')}
-        </>
-      )}
-      {m !== 'pickup' && F('instructions', 'Delivery instructions')}
-      {F('notes', 'Order notes')}
-      <div className="space-y-2 rounded-xl border border-line bg-white p-3 text-sm">
-        <label className="lbl" htmlFor="sub-all">
-          If an item is out of stock
-        </label>
-        <select
-          id="sub-all"
-          className="inp"
-          value={subAll}
-          onChange={(e) => setSubAll(e.target.value as Substitute)}
-        >
-          {(Object.entries(SUBSTITUTE) as [Substitute, string][]).map(([k, l]) => (
-            <option key={k} value={k}>
-              {l}
-            </option>
-          ))}
-        </select>
-        {productIds.length > 1 && (
-          <button
-            type="button"
-            className="text-xs text-brine underline"
-            onClick={() => setSubOpen(!subOpen)}
-          >
-            {subOpen ? 'Hide items' : 'Choose for each item'}
-          </button>
-        )}
-        {subOpen &&
-          productIds.length > 1 &&
-          productIds.map((id) => {
-            const p = cartLines.find((l) => l.product.id === id)?.product;
-            return (
-              <div key={id} className="flex items-center justify-between gap-2">
-                <span className="min-w-0 flex-1 truncate">{p?.name || id}</span>
-                <select
-                  className="inp w-auto"
-                  aria-label={`If ${p?.name || id} is out of stock`}
-                  value={subOne[id] || subAll}
-                  onChange={(e) => setSubOne({...subOne, [id]: e.target.value as Substitute})}
-                >
-                  {(Object.entries(SUBSTITUTE) as [Substitute, string][]).map(([k, l]) => (
-                    <option key={k} value={k}>
-                      {l}
-                    </option>
-                  ))}
-                </select>
+            {pay === 'online' && (
+              <p className="rounded-xl border border-line bg-white p-3 text-sm text-ink/70">
+                After you place the order you go to Billplz to pay with your bank (FPX), card or
+                e-wallet. We confirm the payment automatically.
+              </p>
+            )}
+            {pay === 'qr' && (
+              <div className="space-y-3 rounded-xl border border-line bg-white p-4 text-sm">
+                {settings.qrImageUrl ? (
+                  <>
+                    <p>
+                      {`Scan the QR with your banking app and pay ${settings.currency}${toPay.toFixed(2)}, then enter the reference below.`}
+                    </p>
+                    <img
+                      src={settings.qrImageUrl}
+                      alt={QR_NAME}
+                      className="mx-auto h-56 w-56 rounded-lg border border-line object-contain"
+                    />
+                  </>
+                ) : (
+                  <p>
+                    {`Pay ${settings.currency}${toPay.toFixed(2)} by bank transfer to the account below, then enter the reference.`}
+                  </p>
+                )}
+                {(settings.bankName || settings.bankAccount) && (
+                  <p className="rounded bg-frost p-2" translate="no">
+                    {[settings.bankName, settings.accountName, settings.bankAccount]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                )}
+                <div>
+                  <label className="lbl">Payment reference *</label>
+                  <input
+                    className="inp"
+                    value={payRef}
+                    maxLength={60}
+                    onChange={(e) => setPayRef(e.target.value)}
+                    placeholder="e.g. 202611221234567"
+                  />
+                </div>
+                <div>
+                  <label className="lbl">Receipt photo (optional)</label>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0] || null;
+                      setReceipt(file && file.size < 5 * 1024 * 1024 ? file : null);
+                    }}
+                  />
+                </div>
+                <p className="text-xs text-ink/60">We check your payment and confirm your order.</p>
               </div>
-            );
-          })}
-      </div>
+            )}
+          </section>
+        </div>
 
-      <label className="flex items-center gap-2 text-xs text-ink/70 cursor-pointer pt-1">
-        <input
-          type="checkbox"
-          checked={remember}
-          onChange={(e) => setRemember(e.target.checked)}
-          className="rounded text-brine"
-        />
-        Save my contact & delivery details on this device for future orders
-      </label>
-
-      {err && (
-        <p role="alert" className="text-sm text-label font-medium">
-          {err}
-        </p>
-      )}
-      <div className="space-y-2">
-        <span className="lbl">Payment *</span>
-        <div className={'grid gap-2 ' + (onlinePay ? 'grid-cols-3' : 'grid-cols-2')}>
-          {(
-            [
-              ['cod', m === 'pickup' ? '💵 Pay when you collect' : '💵 Cash on delivery'],
-              ['qr', `📱 ${QR_NAME}`],
-              ...(onlinePay ? ([['online', '🏦 Online banking (FPX)']] as const) : []),
-            ] as const
-          ).map(([k, l]) => (
-            <button
-              key={k}
-              type="button"
-              onClick={() => setPay(k)}
+        <aside className="panel space-y-3 lg:sticky lg:top-24">
+          <h2 className="panel-title mb-1">Order summary</h2>
+          <ul className="max-h-72 divide-y divide-line overflow-y-auto text-sm">
+            {cartLines.map((l) => (
+              <li key={`${l.product.id}-${l.unit}`} className="flex items-center gap-2.5 py-2">
+                <span className="h-10 w-10 shrink-0 overflow-hidden rounded-md border border-line bg-frost/50">
+                  {l.product.imageUrl && (
+                    <img
+                      src={l.product.imageUrl}
+                      alt=""
+                      className="h-full w-full object-contain p-0.5"
+                    />
+                  )}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="line-clamp-2 leading-tight">{l.product.name}</span>
+                  <span className="text-xs text-ink/55">
+                    {`${l.qty} × ${settings.currency}${l.price.toFixed(2)} / ${l.unit === CTN ? 'CTN' : l.product.unit}`}
+                  </span>
+                </span>
+                <span className="whitespace-nowrap font-semibold">
+                  {`${settings.currency}${(l.qty * l.price).toFixed(2)}`}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <dl className="space-y-1.5 border-t border-line pt-3 text-sm">
+            <div className="flex justify-between">
+              <dt className="text-ink/65">Goods</dt>
+              <dd>{`${settings.currency}${total.toFixed(2)}`}</dd>
+            </div>
+            {offerDiscount.applied.map((o) => (
+              <div key={o.id} className="flex justify-between gap-3 text-green-700">
+                <dt>{`${o.name} (${o.label})`}</dt>
+                <dd className="whitespace-nowrap">{`−${settings.currency}${o.amount.toFixed(2)}`}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className="space-y-2">
+            <div className="flex gap-2">
+              <input
+                className="inp min-w-0 flex-1 font-mono uppercase"
+                placeholder="Voucher code"
+                value={vCode}
+                onChange={(e) => setVCode(e.target.value)}
+              />
+              <button className="btn-alt" disabled={vBusy || !vCode.trim()} onClick={applyVoucher}>
+                {vBusy ? 'Checking…' : 'Apply'}
+              </button>
+            </div>
+            {vMsg && <p className="text-sm text-red-700">{vMsg}</p>}
+            {voucher && !applied && (
+              <p className="text-sm text-amber-800">Your cart changed: press Apply again.</p>
+            )}
+            {applied && (
+              <p className="flex justify-between text-sm text-green-700">
+                <span>{`Voucher ${applied.code} (${applied.label})`}</span>
+                <span>
+                  −{settings.currency}
+                  {applied.amount.toFixed(2)}
+                </span>
+              </p>
+            )}
+          </div>
+          {m !== 'pickup' && (fee.base > 0 || fee.error) && (
+            <p
               className={
-                'rounded-md border px-2 py-2 text-sm ' +
-                (pay === k ? 'border-ink bg-ink text-white' : 'border-line bg-white')
+                'flex justify-between text-sm ' + (fee.error ? 'text-red-700' : 'text-ink/80')
               }
             >
-              {l}
-            </button>
-          ))}
-        </div>
-        {pay === 'online' && (
-          <p className="rounded-xl border border-line bg-white p-3 text-sm text-ink/70">
-            After you place the order you go to Billplz to pay with your bank (FPX), card or
-            e-wallet. We confirm the payment automatically.
-          </p>
-        )}
-        {pay === 'qr' && (
-          <div className="space-y-3 rounded-xl border border-line bg-white p-4 text-sm">
-            {settings.qrImageUrl ? (
-              <>
-                <p>
-                  {`Scan the QR with your banking app and pay ${settings.currency}${toPay.toFixed(2)}, then enter the reference below.`}
-                </p>
-                <img
-                  src={settings.qrImageUrl}
-                  alt={QR_NAME}
-                  className="mx-auto h-56 w-56 rounded-lg border border-line object-contain"
-                />
-              </>
-            ) : (
-              <p>
-                {`Pay ${settings.currency}${toPay.toFixed(2)} by bank transfer to the account below, then enter the reference.`}
-              </p>
-            )}
-            {(settings.bankName || settings.bankAccount) && (
-              <p className="rounded bg-frost p-2" translate="no">
-                {[settings.bankName, settings.accountName, settings.bankAccount]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </p>
-            )}
-            <div>
-              <label className="lbl">Payment reference *</label>
-              <input
-                className="inp"
-                value={payRef}
-                maxLength={60}
-                onChange={(e) => setPayRef(e.target.value)}
-                placeholder="e.g. 202611221234567"
-              />
-            </div>
-            <div>
-              <label className="lbl">Receipt photo (optional)</label>
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                onChange={(e) => {
-                  const file = e.target.files?.[0] || null;
-                  setReceipt(file && file.size < 5 * 1024 * 1024 ? file : null);
-                }}
-              />
-            </div>
-            <p className="text-xs text-ink/60">We check your payment and confirm your order.</p>
-          </div>
-        )}
-      </div>
-      {offerDiscount.applied.length > 0 && (
-        <div className="space-y-1 rounded-xl border border-green-200 bg-green-50 p-3 text-sm text-green-800">
-          {offerDiscount.applied.map((o) => (
-            <p key={o.id} className="flex justify-between">
-              <span>{`🎁 ${o.name} (${o.label})`}</span>
-              <span>
-                −{settings.currency}
-                {o.amount.toFixed(2)}
-              </span>
+              {fee.error ? (
+                <span>{fee.error}</span>
+              ) : (
+                <>
+                  <span className="text-ink/65">{`Delivery${fee.zone ? ` (${fee.zone})` : ''}`}</span>
+                  <span>{fee.free ? 'Free' : `${settings.currency}${fee.fee.toFixed(2)}`}</span>
+                </>
+              )}
             </p>
-          ))}
-        </div>
-      )}
-      <div className="space-y-2 rounded-xl border border-line bg-white p-3">
-        <div className="flex gap-2">
-          <input
-            className="inp flex-1 font-mono uppercase"
-            placeholder="Voucher code"
-            value={vCode}
-            onChange={(e) => setVCode(e.target.value)}
-          />
-          <button className="btn-alt" disabled={vBusy || !vCode.trim()} onClick={applyVoucher}>
-            {vBusy ? 'Checking…' : 'Apply'}
-          </button>
-        </div>
-        {vMsg && <p className="text-sm text-red-700">{vMsg}</p>}
-        {voucher && !applied && (
-          <p className="text-sm text-amber-800">Your cart changed: press Apply again.</p>
-        )}
-        {applied && (
-          <p className="flex justify-between text-sm text-green-700">
-            <span>{`Voucher ${applied.code} (${applied.label})`}</span>
+          )}
+          <p className="flex items-baseline justify-between border-t border-line pt-3 text-lg font-bold">
+            <span>Estimated total</span>
             <span>
-              −{settings.currency}
-              {applied.amount.toFixed(2)}
+              {settings.currency}
+              {toPay.toFixed(2)}
             </span>
           </p>
-        )}
-      </div>
-      {m !== 'pickup' && (fee.base > 0 || fee.error) && (
-        <p
-          className={'flex justify-between text-sm ' + (fee.error ? 'text-red-700' : 'text-ink/80')}
-        >
-          {fee.error ? (
-            <span>{fee.error}</span>
-          ) : (
-            <>
-              <span>{`🚚 Delivery${fee.zone ? ` (${fee.zone})` : ''}`}</span>
-              <span>{fee.free ? 'Free' : `${settings.currency}${fee.fee.toFixed(2)}`}</span>
-            </>
+          <TermsCheck checked={agree} onChange={setAgree} />
+          {err && (
+            <p
+              role="alert"
+              className="rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-label"
+            >
+              {err}
+            </p>
           )}
-        </p>
-      )}
-      <p className="text-lg font-bold">
-        Estimated total {settings.currency}
-        {toPay.toFixed(2)}
-      </p>
-      <TermsCheck checked={agree} onChange={setAgree} />
-      <button className="btn w-full" disabled={busy || !agree} onClick={submit}>
-        {busy ? 'Placing order…' : 'Place order'}
-      </button>
+          <button className="btn w-full py-3 text-base" disabled={busy || !agree} onClick={submit}>
+            {busy ? 'Placing order…' : 'Place order'}
+          </button>
+        </aside>
+      </div>
     </div>
+  );
+}
+
+/** The number in front of a checkout section's title. */
+function Step({n}: {n: number}) {
+  return (
+    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brine text-xs font-bold text-white">
+      {n}
+    </span>
   );
 }

@@ -505,5 +505,23 @@
     'That delivery time is no longer offered. Choose another.': 'वह डिलीवरी समय अब उपलब्ध नहीं है। कोई दूसरा चुनें।',
     'The {a} delivery time is full on that day. Choose another time or day.': 'उस दिन {a} का डिलीवरी समय भर गया है। कोई दूसरा समय या दिन चुनें।',
     'We do not deliver to postcode {a} yet. Choose Pickup, or call us.': 'हम अभी पिनकोड {a} पर डिलीवरी नहीं करते। पिकअप चुनें, या हमें फ़ोन करें।',
+    // Shop design: header search, cart and checkout summary.
+    'Your details': 'आपका विवरण',
+    'Order summary': 'ऑर्डर सारांश',
+    'Your cart is empty': 'आपका कार्ट खाली है',
+    'Add products and they will appear here.': 'सामान जोड़ें, वे यहाँ दिखेंगे।',
+    'Sale price': 'सेल कीमत',
+    'Bulk price': 'थोक कीमत',
+    'Subtotal': 'उप-योग',
+    'Add': 'जोड़ें',
+    'Add {a}': '{a} जोड़ें',
+    '1 product': '1 सामान',
+    '{a} products': '{a} सामान',
+    '({a} products)': '({a} सामान)',
+    '(1 product)': '(1 सामान)',
+    'Delivery fee and vouchers are worked out at checkout.': 'डिलीवरी शुल्क और वाउचर चेकआउट पर जोड़े जाते हैं।',
+    'Search products, codes or barcodes': 'सामान, कोड या बारकोड खोजें',
+    'Ask about this': 'इसके बारे में पूछें',
+    'Cart, {a} items': 'कार्ट, {a} सामान',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

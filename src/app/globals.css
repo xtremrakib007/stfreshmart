@@ -9,16 +9,30 @@ body {
   outline-offset: 2px;
 }
 .btn {
-  @apply inline-flex items-center justify-center rounded-md bg-brine px-4 py-2 text-sm font-semibold text-white disabled:opacity-40;
+  @apply inline-flex items-center justify-center rounded-lg bg-brine px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#184a50] active:bg-[#143f44] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-brine;
 }
 .btn-alt {
-  @apply inline-flex items-center justify-center rounded-md border border-line bg-white px-4 py-2 text-sm font-semibold;
+  @apply inline-flex items-center justify-center rounded-lg border border-line bg-white px-4 py-2 text-sm font-semibold transition-colors hover:border-brine/50 hover:bg-frost/60 disabled:cursor-not-allowed disabled:opacity-40;
 }
 .inp {
-  @apply w-full rounded-md border border-line bg-white px-3 py-2 text-sm;
+  @apply w-full rounded-lg border border-line bg-white px-3 py-2.5 text-sm outline-none transition placeholder:text-ink/35 focus:border-brine focus:ring-2 focus:ring-brine/15;
 }
 .lbl {
-  @apply mb-1 block text-sm font-medium;
+  @apply mb-1 block text-sm font-medium text-ink/80;
+}
+/* A white panel with a title: checkout and cart sections. */
+.panel {
+  @apply rounded-2xl border border-line bg-white p-4 shadow-sm sm:p-5;
+}
+.panel-title {
+  @apply mb-3 flex items-center gap-2 text-base font-bold tracking-tight;
+}
+/* Sideways product rows: no scrollbar, still scrollable. */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 @media print {

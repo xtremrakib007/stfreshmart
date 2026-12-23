@@ -16,67 +16,98 @@ export default function CartPage() {
   );
   if (!items.length)
     return (
-      <p className="py-16 text-center">
-        Your cart is empty.{' '}
-        <Link href="/" className="font-semibold underline">
+      <div className="mx-auto max-w-md py-16 text-center">
+        <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-brine/10 text-brine">
+          <svg
+            viewBox="0 0 24 24"
+            className="h-8 w-8"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            aria-hidden
+          >
+            <path d="M3 4h2l2.4 11.2a1.5 1.5 0 0 0 1.5 1.2h8.6a1.5 1.5 0 0 0 1.5-1.1L21 8H6.2" />
+            <circle cx="9.5" cy="20" r="1.2" />
+            <circle cx="17.5" cy="20" r="1.2" />
+          </svg>
+        </div>
+        <h1 className="text-xl font-bold">Your cart is empty</h1>
+        <p className="mt-1 text-sm text-ink/60">Add products and they will appear here.</p>
+        <Link href="/" className="btn mt-5">
           Browse products
         </Link>
-      </p>
-    );
-  return (
-    <div className="max-w-2xl">
-      <h1 className="mb-4 text-2xl font-bold">Cart</h1>
-      {items.map((it) => (
-        <CartRow key={it.product.id} it={it} />
-      ))}
-      {offerDiscount.applied.length > 0 && (
-        <div className="mt-4 space-y-1 text-right text-sm">
-          <p className="text-ink/70">
-            Goods {settings.currency}
-            {goods.toFixed(2)}
-          </p>
-          {offerDiscount.applied.map((o) => (
-            <p key={o.id} className="text-green-700">
-              {`🎁 ${o.name} (${o.label}): −${settings.currency}${o.amount.toFixed(2)}`}
-            </p>
-          ))}
-        </div>
-      )}
-      <p className="mt-2 text-right text-xl font-bold">
-        Total {settings.currency}
-        {total.toFixed(2)}
-      </p>
-      <CartOfferHints />
-      <div className="mt-4">
-        <DeliveryNote total={total} />
       </div>
-      {short.length > 0 && (
-        <div
-          role="alert"
-          className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
-        >
-          <p className="font-semibold">Below the minimum order:</p>
-          <ul className="list-disc pl-5">
-            {short.map((it) => (
-              <li key={it.product.id}>
-                <span translate="no">{it.product.name}</span>
-                {`: at least ${it.product.minQty} ${it.product.unit || 'PCS'} (you have ${it.pieces})`}
-              </li>
+    );
+  const count = items.length;
+  return (
+    <div className="space-y-4">
+      <h1 className="text-2xl font-bold tracking-tight">
+        Cart{' '}
+        <span className="text-base font-medium text-ink/50">{`(${count} ${count === 1 ? 'product' : 'products'})`}</span>
+      </h1>
+      <div className="grid items-start gap-4 lg:grid-cols-[1fr_360px]">
+        <div className="space-y-4">
+          <div className="panel divide-y divide-line py-1 sm:py-1">
+            {items.map((it) => (
+              <CartRow key={it.product.id} it={it} />
             ))}
-          </ul>
+          </div>
+          <CartOfferHints />
+          {short.length > 0 && (
+            <div
+              role="alert"
+              className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+            >
+              <p className="font-semibold">Below the minimum order:</p>
+              <ul className="list-disc pl-5">
+                {short.map((it) => (
+                  <li key={it.product.id}>
+                    <span translate="no">{it.product.name}</span>
+                    {`: at least ${it.product.minQty} ${it.product.unit || 'PCS'} (you have ${it.pieces})`}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
-      )}
-      <div className="mt-4 flex flex-wrap items-center justify-end gap-3">
-        <Link href="/quick-order" className="text-sm font-semibold text-brine underline">
-          ⚡ Save as a usual list
-        </Link>
-        {short.length ? (
-          <span className="btn pointer-events-none opacity-40">Checkout</span>
-        ) : (
-          <Link href="/checkout" className="btn">
-            Checkout
+        <aside className="panel space-y-3 lg:sticky lg:top-24">
+          <h2 className="panel-title mb-1">Order summary</h2>
+          <dl className="space-y-1.5 text-sm">
+            <div className="flex justify-between">
+              <dt className="text-ink/65">Goods</dt>
+              <dd>{`${settings.currency}${goods.toFixed(2)}`}</dd>
+            </div>
+            {offerDiscount.applied.map((o) => (
+              <div key={o.id} className="flex justify-between gap-3 text-green-700">
+                <dt>{`${o.name} (${o.label})`}</dt>
+                <dd className="whitespace-nowrap">{`−${settings.currency}${o.amount.toFixed(2)}`}</dd>
+              </div>
+            ))}
+            <div className="flex justify-between border-t border-line pt-2 text-base font-bold">
+              <dt>Total</dt>
+              <dd>{`${settings.currency}${total.toFixed(2)}`}</dd>
+            </div>
+          </dl>
+          <p className="text-xs text-ink/55">
+            Delivery fee and vouchers are worked out at checkout.
+          </p>
+          <DeliveryNote total={total} />
+          {short.length ? (
+            <span className="btn pointer-events-none w-full py-3 text-base opacity-40">
+              Checkout
+            </span>
+          ) : (
+            <Link href="/checkout" className="btn w-full py-3 text-base">
+              Checkout
+            </Link>
+          )}
+          <Link
+            href="/quick-order"
+            className="block text-center text-sm font-semibold text-brine hover:underline"
+          >
+            Save as a usual list
           </Link>
-        )}
+        </aside>
       </div>
     </div>
   );
@@ -93,9 +124,11 @@ function CartRow({it}: {it: CartItem}) {
   // Lower than the list price for that unit: a slab, promo or customer price.
   const discounted = (unit: Unit, unitPrice: number) =>
     tier !== 'staff' && unitPrice < (unit === CTN ? price(p, 1, CTN) : p.retailPrice);
+  // Why the price is lower: the sale price, the wholesale list, or a bulk step.
+  const onSale = !!p.promoPrice && p.promoPrice > 0 && p.promoPrice < p.retailPrice;
   const tag = (
-    <span className="ml-1.5 whitespace-nowrap rounded bg-blue-100 text-blue-800 px-1.5 py-0.5 text-[10px] font-bold">
-      {tier === 'wholesale' ? 'Wholesale rate' : 'Tier rate'}
+    <span className="ml-1.5 whitespace-nowrap rounded bg-green-50 px-1.5 py-0.5 text-[10px] font-bold text-green-800">
+      {tier === 'wholesale' ? 'Wholesale rate' : onSale ? 'Sale price' : 'Bulk price'}
     </span>
   );
   const qtyBox = (unit: Unit, qty: number, label: string) => (
@@ -115,10 +148,28 @@ function CartRow({it}: {it: CartItem}) {
     </label>
   );
   return (
-    <div className="border-b border-line py-3">
+    <div className="py-3">
       <div className="flex items-start gap-3">
-        <div className="flex-1">
-          <p className="font-medium">{p.name}</p>
+        <Link
+          href={`/product?id=${p.id}`}
+          className="h-14 w-14 shrink-0 overflow-hidden rounded-lg border border-line bg-frost/50"
+        >
+          {p.imageUrl && (
+            <img
+              src={p.imageUrl}
+              alt=""
+              className="h-full w-full object-contain p-1"
+              loading="lazy"
+            />
+          )}
+        </Link>
+        <div className="min-w-0 flex-1">
+          <Link
+            href={`/product?id=${p.id}`}
+            className="font-semibold leading-tight hover:text-brine"
+          >
+            {p.name}
+          </Link>
           <p className="text-xs text-ink/60">
             {it.ctnQty > 0 && (
               <>
@@ -136,12 +187,12 @@ function CartRow({it}: {it: CartItem}) {
             )}
           </p>
         </div>
-        <p className="w-24 text-right font-semibold">
+        <p className="w-20 shrink-0 text-right font-bold">
           {settings.currency}
           {it.total.toFixed(2)}
         </p>
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-3">
+      <div className="mt-2 flex flex-wrap items-center gap-3 pl-[4.25rem]">
         {showCtn && qtyBox(CTN, it.ctnQty, `CTN (${size} ${p.unit})`)}
         {showCtn && showPcs && <span className="text-ink/50">+</span>}
         {showPcs && qtyBox(PCS, it.pcsQty, p.unit)}
@@ -150,7 +201,7 @@ function CartRow({it}: {it: CartItem}) {
             setQty(p.id, 0, CTN);
             setQty(p.id, 0, PCS);
           }}
-          className="ml-auto text-sm text-label"
+          className="ml-auto text-sm font-medium text-label hover:underline"
         >
           Remove
         </button>

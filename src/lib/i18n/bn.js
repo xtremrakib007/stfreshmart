@@ -505,5 +505,23 @@
     'That delivery time is no longer offered. Choose another.': 'ওই ডেলিভারির সময় আর নেই। অন্যটি বেছে নিন।',
     'The {a} delivery time is full on that day. Choose another time or day.': 'সেই দিনে {a} ডেলিভারির সময় পূর্ণ। অন্য সময় বা দিন বেছে নিন।',
     'We do not deliver to postcode {a} yet. Choose Pickup, or call us.': 'আমরা এখনও {a} পোস্টকোডে ডেলিভারি দিই না। পিকআপ বেছে নিন, বা আমাদের ফোন করুন।',
+    // Shop design: header search, cart and checkout summary.
+    'Your details': 'আপনার তথ্য',
+    'Order summary': 'অর্ডারের সারসংক্ষেপ',
+    'Your cart is empty': 'আপনার কার্ট খালি',
+    'Add products and they will appear here.': 'পণ্য যোগ করুন, সেগুলো এখানে দেখাবে।',
+    'Sale price': 'সেল মূল্য',
+    'Bulk price': 'পাইকারি মূল্য',
+    'Subtotal': 'উপমোট',
+    'Add': 'যোগ করুন',
+    'Add {a}': '{a} যোগ করুন',
+    '1 product': '১টি পণ্য',
+    '{a} products': '{a}টি পণ্য',
+    '({a} products)': '({a}টি পণ্য)',
+    '(1 product)': '(১টি পণ্য)',
+    'Delivery fee and vouchers are worked out at checkout.': 'ডেলিভারি চার্জ ও ভাউচার চেকআউটে হিসাব হয়।',
+    'Search products, codes or barcodes': 'পণ্য, কোড বা বারকোড খুঁজুন',
+    'Ask about this': 'এ বিষয়ে জিজ্ঞাসা করুন',
+    'Cart, {a} items': 'কার্ট, {a}টি পণ্য',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

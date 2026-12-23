@@ -1,6 +1,6 @@
 'use client';
 import {matcher, related} from '@/lib/search';
-import {ScanButton} from './scan';
+import {URL_EVENT} from './header-search';
 import {useState, useMemo, useEffect} from 'react';
 import {doc, onSnapshot} from 'firebase/firestore';
 import {db} from '@/lib/firebase';
@@ -12,29 +12,8 @@ import {ReviewCard, useReviews} from './reviews-lib';
 import Link from 'next/link';
 import {CTN, PCS, type Unit} from '@/lib/pricing';
 
-const CAT_EMOJIS: Record<string, string> = {
-  FROZEN: '❄️',
-  'SOFT DRINKS': '🥤',
-  DRINKS: '🥤',
-  BEVERAGE: '🧃',
-  DRY: '🌾',
-  RUNCHIT: '🛒',
-  SPICES: '🌶️',
-  FRESH: '🥦',
-  FRUITS: '🍎',
-  COSMETICS: '✨',
-  TOBACCO: '🍂',
-  MINYAK: '🛢️',
-  BEEF: '🥩',
-  MUTTON: '🐑',
-  FISH: '🐟',
-  POULTRY: '🐔',
-  GENERAL: '📦',
-};
-
 /** Categories match whatever their case or surrounding spaces ("Beef", "BEEF "). */
 const catKey = (c: string | undefined) => (c || '').trim().toLowerCase();
-const emojiFor = (c: string) => CAT_EMOJIS[c.trim().toUpperCase()] || '📦';
 /** Each category tile has its own colour, the same every time (from its name). */
 const TILE_COLORS = [
   'bg-gradient-to-br from-teal-600 to-teal-800',
@@ -69,47 +48,8 @@ function setUrl(params: Record<string, string>, push: boolean) {
   const url = window.location.pathname + (q.toString() ? `?${q.toString()}` : '');
   if (push) window.history.pushState(null, '', url);
   else window.history.replaceState(null, '', url);
-}
-
-function SearchBox({
-  value,
-  onChange,
-  big,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  big?: boolean;
-}) {
-  return (
-    <div className="relative w-full">
-      <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink/40">
-        🔍
-      </span>
-      <input
-        className={
-          'w-full rounded-xl border border-line bg-white pl-10 pr-16 shadow-sm outline-none focus:border-brine ' +
-          (big ? 'py-3.5 text-base' : 'py-2.5 text-sm')
-        }
-        placeholder="Search by name, code or barcode"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        aria-label="Search products"
-        type="search"
-      />
-      <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1">
-        {value && (
-          <button
-            className="px-1 text-ink/40 hover:text-ink"
-            onClick={() => onChange('')}
-            aria-label="Clear search"
-          >
-            ✕
-          </button>
-        )}
-        <ScanButton onCode={onChange} />
-      </div>
-    </div>
-  );
+  // The header's search box follows the address.
+  window.dispatchEvent(new Event(URL_EVENT));
 }
 
 function SectionHead({title, action}: {title: string; action?: React.ReactNode}) {
@@ -121,12 +61,18 @@ function SectionHead({title, action}: {title: string; action?: React.ReactNode})
   );
 }
 
+/** "1 product", "12 products". */
+const productCount = (n: number) => (n === 1 ? '1 product' : `${n} products`);
+
 /** A row of product cards that scrolls sideways (home page). */
 function Row({items, from}: {items: Product[]; from: string}) {
   return (
-    <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0">
+    <div className="no-scrollbar -mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0">
       {items.map((p) => (
-        <div key={p.id} className="w-[44%] shrink-0 snap-start sm:w-48 lg:w-52">
+        <div
+          key={p.id}
+          className="w-[44%] shrink-0 snap-start sm:w-[calc((100%-1.5rem)/3)] md:w-[calc((100%-2.25rem)/4)] lg:w-[calc((100%-3rem)/5)] xl:w-[calc((100%-3.75rem)/6)]"
+        >
           <ProductCard p={p} from={from} />
         </div>
       ))}
@@ -207,11 +153,6 @@ export default function Home() {
     setPage(1);
     setUrl({cat: c, q: '', page: ''}, true);
     window.scrollTo({top: 0, behavior: 'smooth'});
-  };
-  const search = (v: string) => {
-    setQ(v);
-    setPage(1);
-    setUrl({q: v, page: ''}, false);
   };
   const goPage = (n: number) => {
     setPage(n);
@@ -335,9 +276,7 @@ export default function Home() {
                       : 'hover:bg-frost')
                   }
                 >
-                  <span className="truncate">
-                    {emojiFor(c.name)} {c.name}
-                  </span>
+                  <span className="truncate">{c.name}</span>
                   <span className="ml-2 text-xs opacity-60">{c.count}</span>
                 </button>
               ))}
@@ -347,15 +286,10 @@ export default function Home() {
             <div className="flex flex-col gap-3 rounded-xl border border-line bg-white p-3 sm:p-4">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h1 className="text-xl font-extrabold tracking-tight sm:text-2xl">
-                  {cat
-                    ? `${emojiFor(catName)} ${catName}`
-                    : q.trim()
-                      ? `Results for “${q.trim()}”`
-                      : 'All products'}
+                  {cat ? catName : q.trim() ? `Results for “${q.trim()}”` : 'All products'}
                 </h1>
-                <p className="text-sm text-ink/60">{`${list.length} products`}</p>
+                <p className="text-sm text-ink/60">{productCount(list.length)}</p>
               </div>
-              <SearchBox value={q} onChange={search} />
               <div className="flex flex-wrap items-center gap-3 text-sm">
                 <label className="flex items-center gap-2">
                   <span className="text-ink/60">Sort by</span>
@@ -440,7 +374,7 @@ export default function Home() {
                   <option value="">{`All Categories (${visible.length})`}</option>
                   {categories.map((c) => (
                     <option key={c.name} value={c.name}>
-                      {`${emojiFor(c.name)} ${c.name} (${c.count})`}
+                      {`${c.name} (${c.count})`}
                     </option>
                   ))}
                 </select>
@@ -516,11 +450,21 @@ export default function Home() {
 
   // ── Home: a storefront, not every product at once ──
   const wa = String(settings.whatsappNumber || '').replace(/\D/g, '');
+  // Line icons (24×24 paths), one per promise.
   const perks: [string, string][] = [
-    ['🚚', 'Delivery to your shop'],
-    ['🏷️', 'Wholesale prices'],
-    ['💵', 'Pay on delivery'],
-    ['💬', 'Help on WhatsApp'],
+    [
+      'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-.01M17 19a2 2 0 1 0 0-.01',
+      'Delivery to your shop',
+    ],
+    [
+      'M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8ZM7.5 7.5h.01',
+      'Wholesale prices',
+    ],
+    [
+      'M2 7h20v10H2zM12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM6 10v.01M18 14v.01',
+      'Pay on delivery',
+    ],
+    ['M21 12a8 8 0 0 1-11.8 7L4 20l1.1-4.6A8 8 0 1 1 21 12Z', 'Help on WhatsApp'],
   ];
   const rows = [...categories].sort((a, b) => b.count - a.count).slice(0, 8);
   // Buy again: products still sold, most bought first; the last order in one tap.
@@ -544,47 +488,54 @@ export default function Home() {
     <div className="space-y-10">
       <section className="space-y-4">
         <BannerCarousel />
-        <div className="flex flex-col gap-3 rounded-2xl bg-gradient-to-br from-brine to-ink px-4 py-4 text-white sm:flex-row sm:items-center sm:gap-6 sm:px-6">
-          <div className="sm:w-1/2">
-            <h1 className="text-lg font-extrabold leading-tight tracking-tight sm:text-2xl">
+        <div className="flex flex-col gap-4 rounded-2xl border border-line bg-white px-4 py-4 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <h1 className="text-lg font-extrabold leading-tight tracking-tight text-ink sm:text-2xl">
               Wholesale ordering, made easy
             </h1>
-            <p className="text-xs text-white/80 sm:text-sm">
+            <p className="mt-0.5 text-sm text-ink/65">
               Order online at wholesale prices and we deliver to your shop.
             </p>
           </div>
-          <div className="text-ink sm:w-1/2">
-            <SearchBox value={q} onChange={search} />
-          </div>
+          <ul className="grid grid-cols-2 gap-x-4 gap-y-2.5 text-[13px] font-semibold text-ink/80 sm:grid-cols-4 lg:flex lg:gap-6">
+            {perks.map(([icon, text]) => (
+              <li key={text} className="flex items-center gap-2">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brine/10 text-brine">
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="h-4 w-4"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden
+                  >
+                    <path d={icon} />
+                  </svg>
+                </span>
+                {text === 'Help on WhatsApp' && wa ? (
+                  <a
+                    href={`https://wa.me/${wa}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hover:text-brine"
+                  >
+                    {text}
+                  </a>
+                ) : (
+                  <span>{text}</span>
+                )}
+              </li>
+            ))}
+          </ul>
         </div>
-        <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {perks.map(([icon, text]) => (
-            <li
-              key={text}
-              className="flex items-center gap-2 rounded-xl border border-line bg-white px-3 py-2.5 text-sm font-semibold"
-            >
-              <span className="text-xl">{icon}</span>
-              {text === 'Help on WhatsApp' && wa ? (
-                <a
-                  href={`https://wa.me/${wa}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hover:text-brine"
-                >
-                  {text}
-                </a>
-              ) : (
-                <span>{text}</span>
-              )}
-            </li>
-          ))}
-        </ul>
       </section>
 
       {buyAgain.length > 0 && (
         <section>
           <SectionHead
-            title="🔁 Buy again"
+            title="Buy again"
             action={
               lastOrder.length > 0 ? (
                 <button className="btn shrink-0 px-3 py-1.5 text-xs sm:text-sm" onClick={reorder}>
@@ -613,19 +564,33 @@ export default function Home() {
               <button
                 key={c.name}
                 onClick={() => goCategory(c.name)}
-                className={
-                  'group relative flex min-h-[104px] flex-col justify-between gap-2 overflow-hidden rounded-xl p-3 text-left sm:aspect-[4/3] sm:min-h-0 text-white shadow-sm transition-transform hover:-translate-y-0.5 hover:shadow-lg sm:p-4 ' +
-                  tileColor(c.name)
-                }
+                className="group flex flex-col overflow-hidden rounded-xl border border-line bg-white text-left transition hover:-translate-y-0.5 hover:border-brine/40 hover:shadow-md"
               >
-                <span className="text-xl opacity-90 sm:text-3xl">{emojiFor(c.name)}</span>
-                <span>
-                  <span className="block break-words text-[13px] font-extrabold uppercase leading-tight tracking-tight sm:text-lg">
+                <span
+                  className={
+                    'relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden ' +
+                    (c.image ? 'bg-frost/50' : tileColor(c.name))
+                  }
+                >
+                  {c.image ? (
+                    <img
+                      src={c.image}
+                      alt=""
+                      loading="lazy"
+                      className="h-full w-full object-contain p-2 transition-transform duration-300 group-hover:scale-105"
+                    />
+                  ) : (
+                    <span className="text-2xl font-extrabold text-white/90">
+                      {c.name.trim().charAt(0).toUpperCase()}
+                    </span>
+                  )}
+                </span>
+                <span className="flex flex-1 flex-col justify-between gap-0.5 px-2.5 py-2">
+                  <span className="line-clamp-2 text-[13px] font-bold leading-tight text-ink sm:text-sm">
                     {c.name}
                   </span>
-                  <span className="text-[11px] text-white/75 sm:text-xs">{`${c.count} products`}</span>
+                  <span className="text-[11px] text-ink/55">{productCount(c.count)}</span>
                 </span>
-                <span className="absolute -right-6 -top-6 h-20 w-20 rounded-full bg-white/10" />
               </button>
             ))}
           </div>
@@ -634,7 +599,7 @@ export default function Home() {
 
       {onSale.length > 0 && (
         <section>
-          <SectionHead title="🔥 On sale" />
+          <SectionHead title="On sale" />
           <Row items={onSale} from="" />
         </section>
       )}
@@ -642,7 +607,7 @@ export default function Home() {
       {reviews.length > 0 && (
         <section>
           <SectionHead
-            title="⭐ What customers say"
+            title="What customers say"
             action={
               <Link
                 href="/reviews"
@@ -663,7 +628,7 @@ export default function Home() {
       {rows.map((c) => (
         <section key={c.name}>
           <SectionHead
-            title={`${emojiFor(c.name)} ${c.name}`}
+            title={c.name}
             action={
               <button
                 className="shrink-0 text-sm font-semibold text-brine hover:underline"

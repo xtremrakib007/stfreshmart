@@ -505,5 +505,23 @@
     'That delivery time is no longer offered. Choose another.': 'ไม่มีเวลาจัดส่งนั้นแล้ว เลือกเวลาอื่น',
     'The {a} delivery time is full on that day. Choose another time or day.': 'เวลาจัดส่ง {a} ของวันนั้นเต็มแล้ว เลือกเวลาหรือวันอื่น',
     'We do not deliver to postcode {a} yet. Choose Pickup, or call us.': 'เรายังไม่จัดส่งไปรหัสไปรษณีย์ {a} เลือกรับเอง หรือโทรหาเรา',
+    // Shop design: header search, cart and checkout summary.
+    'Your details': 'ข้อมูลของคุณ',
+    'Order summary': 'สรุปคำสั่งซื้อ',
+    'Your cart is empty': 'ตะกร้าของคุณว่างเปล่า',
+    'Add products and they will appear here.': 'เพิ่มสินค้าแล้วจะแสดงที่นี่',
+    'Sale price': 'ราคาลด',
+    'Bulk price': 'ราคาส่ง',
+    'Subtotal': 'ยอดรวมย่อย',
+    'Add': 'เพิ่ม',
+    'Add {a}': 'เพิ่ม {a}',
+    '1 product': '1 สินค้า',
+    '{a} products': '{a} สินค้า',
+    '({a} products)': '({a} สินค้า)',
+    '(1 product)': '(1 สินค้า)',
+    'Delivery fee and vouchers are worked out at checkout.': 'ค่าจัดส่งและบัตรกำนัลคำนวณตอนชำระเงิน',
+    'Search products, codes or barcodes': 'ค้นหาสินค้า รหัส หรือบาร์โค้ด',
+    'Ask about this': 'สอบถามเกี่ยวกับสินค้านี้',
+    'Cart, {a} items': 'ตะกร้า {a} รายการ',
   });
 })(typeof window !== 'undefined' ? window : globalThis);
