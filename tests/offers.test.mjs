@@ -166,7 +166,10 @@ test('wiring: checkout, rules, pages', () => {
   const idx = read('functions/index.js');
   assert.match(idx, /const offerResult = shopOffers\.apply\(/);
   assert.match(idx, /subtotal: afterOffers,/, 'a voucher counts on what is left after the offers');
-  assert.match(idx, /order\.total = Math\.round\(\(afterOffers - d\.amount\) \* 100\) \/ 100;/);
+  assert.match(
+    idx,
+    /order\.total = (withFee\()?Math\.round\(\(afterOffers - d\.amount\) \* 100\) \/ 100\)?;/,
+  );
   assert.match(
     read('firestore.rules'),
     /match \/offers\/\{offerId\} \{\s*allow read: if true;\s*allow write: if false;/,

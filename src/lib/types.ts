@@ -86,6 +86,14 @@ export interface Settings {
   minOrder?: number;
   deliveryDays?: number[];
   cutoffHour?: number;
+  /** Delivery time slots for Standard delivery; max = orders a slot takes per day (0 = no limit). */
+  deliverySlots?: {from: string; to: string; max?: number}[];
+  /** Delivery fee, by postcode area (feeZones, first match), free above freeDeliveryOver. */
+  deliveryFee?: number;
+  freeDeliveryOver?: number;
+  feeZones?: {name?: string; postcodes: string; fee: number}[];
+  /** Only deliver to the postcodes in feeZones. */
+  zonesOnly?: boolean;
   /** Languages customers may choose (besides English), once a native speaker checked them. */
   languages?: string[];
 }
@@ -105,6 +113,8 @@ export interface OrderItem {
   byCarton?: boolean;
   ctnSize?: number;
   pieces?: number;
+  /** If out of stock: replace with similar, call first, or leave out. */
+  substitute?: 'similar' | 'call' | 'refund';
 }
 
 /** Delivery or pickup details, as cleaned by the createOrder function. */
@@ -124,6 +134,8 @@ export interface OrderDelivery {
   instructions?: string;
   notes?: string;
   reason?: string;
+  /** The delivery time slot id (e.g. '0900-1200'); time then holds its label. */
+  slot?: string;
 }
 
 export interface Order {
@@ -143,6 +155,8 @@ export interface Order {
   /** A voucher used at checkout: total is after it, subtotal the goods. */
   discount?: {code: string; amount: number; label: string};
   subtotal?: number;
+  /** The delivery fee in the total (amount 0 when free delivery applied). */
+  deliveryFee?: {amount: number; zone?: string; free?: boolean};
   items: OrderItem[];
   total: number;
   currency?: string;

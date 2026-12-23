@@ -7,6 +7,7 @@ import {getDownloadURL, ref as storageRef} from 'firebase/storage';
 import {useStore} from '@/lib/store';
 import {LOC} from '@/lib/country';
 import {QR_NAME} from '@/lib/local';
+import {SUBSTITUTE} from '@/lib/delivery';
 import {errorMessage, reportError} from '@/lib/errors';
 import type {Order, OrderItem} from '@/lib/types';
 
@@ -54,6 +55,8 @@ export function Orders({orders}: {orders: Order[]}) {
   const can = (to: string) => !!user && canMoveOrder({role, staffRole, active: true}, to);
   const [err, setErr] = useState('');
   const [flt, setFlt] = useState('Active');
+  // Delivery day and time slot, to see and prepare one slot's orders together.
+  const [slotFlt, setSlotFlt] = useState('');
   const [invOrder, setInvOrder] = useState<Order | null>(null);
 
   async function move(o: Order, to: string) {
@@ -95,6 +98,9 @@ export function Orders({orders}: {orders: Order[]}) {
       `*ITEMS ORDERED:*`,
       linesText,
       `--------------------------------`,
+      o.deliveryFee
+        ? `*Delivery:* ${o.deliveryFee.free ? 'Free' : `${settings.currency}${Number(o.deliveryFee.amount).toFixed(2)}`}`
+        : '',
       `*TOTAL: ${settings.currency}${o.total.toFixed(2)}*`,
       `--------------------------------`,
       `*Method:* ${o.method}`,
@@ -114,11 +120,17 @@ export function Orders({orders}: {orders: Order[]}) {
     window.open(url, '_blank');
   }
 
-  const list = orders.filter(
+  const slotKey = (o: Order) =>
+    o.delivery?.slot && o.delivery.date ? `${o.delivery.date} ${o.delivery.time || ''}` : '';
+  const byStatus = orders.filter(
     (o) =>
       flt === 'All' ||
       (flt === 'Active' ? !['Delivered', 'Cancelled'].includes(o.status) : o.status === flt),
   );
+  const slotKeys = [...new Set(byStatus.map(slotKey).filter(Boolean))].sort();
+  const list = byStatus
+    .filter((o) => !slotFlt || slotKey(o) === slotFlt)
+    .sort((a, b) => (slotFlt || !slotKeys.length ? 0 : slotKey(a).localeCompare(slotKey(b))));
 
   return (
     <div>
@@ -128,6 +140,21 @@ export function Orders({orders}: {orders: Order[]}) {
             {x}
           </button>
         ))}
+        {slotKeys.length > 0 && (
+          <select
+            className="inp w-auto"
+            aria-label="Delivery time"
+            value={slotKeys.includes(slotFlt) ? slotFlt : ''}
+            onChange={(e) => setSlotFlt(e.target.value)}
+          >
+            <option value="">All delivery times</option>
+            {slotKeys.map((k) => (
+              <option key={k} value={k}>
+                {`🕘 ${k} (${byStatus.filter((o) => slotKey(o) === k).length})`}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
 
       {err && (
@@ -166,7 +193,9 @@ export function Orders({orders}: {orders: Order[]}) {
                 <span className="rounded bg-frost px-2 py-0.5 font-medium">{o.status}</span>
               </div>
               <p className="text-ink/70 mt-1">
-                {o.method} · {settings.currency}
+                {o.method}
+                {o.delivery?.slot && ` · 🕘 ${o.delivery.date} ${o.delivery.time || ''}`} ·{' '}
+                {settings.currency}
                 {o.total.toFixed(2)} · {o.createdAt?.toDate?.().toLocaleString(LOC.locale)} · by{' '}
                 {o.placedBy}
               </p>
@@ -213,11 +242,21 @@ export function Orders({orders}: {orders: Order[]}) {
                       {`Voucher ${o.discount.code} (${o.discount.label}): −${settings.currency}${o.discount.amount.toFixed(2)} · goods ${settings.currency}${(o.subtotal ?? o.total).toFixed(2)}`}
                     </p>
                   )}
+                  {o.deliveryFee && (
+                    <p>
+                      {`🚚 Delivery${o.deliveryFee.zone ? ` (${o.deliveryFee.zone})` : ''}: ${o.deliveryFee.free ? 'free' : `${settings.currency}${Number(o.deliveryFee.amount).toFixed(2)}`}`}
+                    </p>
+                  )}
                   <ul className="list-disc pl-5 pt-1 space-y-0.5">
                     {o.items.map((i) => (
-                      <li key={i.sku}>
+                      <li key={`${i.sku}-${i.byCarton ? 'c' : 'p'}`}>
                         {i.name} x {i.qty} {i.unit} @ {settings.currency}
                         {i.price}
+                        {i.substitute && (
+                          <span className="ml-1 rounded bg-amber-50 px-1.5 text-xs text-amber-900">
+                            {`If out of stock: ${SUBSTITUTE[i.substitute]}`}
+                          </span>
+                        )}
                       </li>
                     ))}
                   </ul>

@@ -1,13 +1,24 @@
 'use client';
 import {useState, useEffect} from 'react';
 import {httpsCallable} from 'firebase/functions';
-import {fns, storage} from '@/lib/firebase';
+import {db, fns, storage} from '@/lib/firebase';
+import {doc, onSnapshot} from 'firebase/firestore';
 import {ref as storageRef, uploadBytes} from 'firebase/storage';
 import Link from 'next/link';
 import {useStore} from '@/lib/store';
 import {CTN} from '@/lib/pricing';
 import {errorMessage, reportError} from '@/lib/errors';
-import {checkOrder, deliveryDates} from '@/lib/delivery';
+import {
+  SUBSTITUTE,
+  type Substitute,
+  checkOrder,
+  deliveryDates,
+  deliveryFee,
+  feeConfig,
+  slotList,
+  slotProblem,
+  slotsLeft,
+} from '@/lib/delivery';
 import {DeliveryNote, niceDate, useDelivery} from '../delivery-note';
 import {TermsCheck} from '../terms-check';
 import {track} from '@/lib/analytics';
@@ -32,6 +43,17 @@ const SAVED_KEYS = [
   'vehicle',
   'instructions',
 ];
+
+/** A request id when the browser has no crypto.randomUUID. */
+function randomId() {
+  return (
+    Date.now().toString(36) +
+    '-' +
+    Math.random().toString(36).slice(2) +
+    '-' +
+    Math.random().toString(36).slice(2)
+  );
+}
 
 export default function Checkout() {
   const {lines: cartLines, settings, clear, offerDiscount} = useStore();
@@ -61,6 +83,7 @@ export default function Checkout() {
     lines: {name: string; qtyText: string; amount: number}[];
     total: number;
     discount?: {code: string; amount: number; label: string} | null;
+    fee?: {amount: number; zone?: string; free?: boolean} | null;
     offers: {id: string; name: string; label: string; amount: number}[];
     note?: string;
     currency: string;
@@ -107,7 +130,35 @@ export default function Checkout() {
   const afterOffers = Math.max(0, Math.round((total - offerDiscount.amount) * 100) / 100);
   // A voucher counts only for the cart value it was checked on.
   const applied = voucher && Math.abs(voucher.forTotal - afterOffers) < 0.005 ? voucher : null;
-  const toPay = Math.max(0, afterOffers - (applied?.amount || 0));
+  // Delivery fee by postcode area, free above an amount (Admin → Settings → Delivery).
+  const fee = deliveryFee(feeConfig(settings), {
+    method: M[m],
+    goods: afterOffers,
+    postcode: f.postcode || '',
+  });
+  const toPay = Math.max(0, afterOffers - (applied?.amount || 0)) + fee.fee;
+  // Delivery times for Standard delivery, with the places left on the chosen day.
+  const slotDefs = slotList(settings);
+  const [slot, setSlot] = useState('');
+  const [taken, setTaken] = useState<{date: string; counts: Record<string, number>}>({
+    date: '',
+    counts: {},
+  });
+  const slotDate = m === 'standard' && slotDefs.length ? f.date || '' : '';
+  useEffect(() => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(slotDate)) return;
+    return onSnapshot(
+      doc(db, 'deliverySlots', slotDate),
+      (snap) => setTaken({date: slotDate, counts: (snap.exists() && snap.data().counts) || {}}),
+      () => setTaken({date: slotDate, counts: {}}),
+    );
+  }, [slotDate]);
+  const slots = slotsLeft(slotDefs, taken.date === slotDate ? taken.counts : {});
+  // If an item is out of stock: one choice for the order, changeable per item.
+  const [subAll, setSubAll] = useState<Substitute>('call');
+  const [subOne, setSubOne] = useState<Record<string, Substitute>>({});
+  const [subOpen, setSubOpen] = useState(false);
+  const productIds = [...new Set(cartLines.map((l) => l.product.id))];
   async function applyVoucher() {
     setVMsg('');
     setVBusy(true);
@@ -170,8 +221,9 @@ export default function Checkout() {
       hour: dl.hour,
       currency: settings.currency,
     });
-    if (rule) {
-      setErr(rule);
+    const timeRule = slotProblem(slots, M[m], slot);
+    if (rule || fee.error || timeRule) {
+      setErr(rule || fee.error || timeRule);
       return;
     }
     if (pay === 'qr' && payRef.trim().length < 4) {
@@ -209,8 +261,9 @@ export default function Checkout() {
     const payload = {
       customer: {name: f.name.trim(), phone: f.phone.trim(), company: (f.company || '').trim()},
       method: M[m],
-      delivery: f,
+      delivery: m === 'standard' && slotDefs.length ? {...f, slot} : f,
       acceptTerms: true,
+      substitutions: Object.fromEntries(productIds.map((id) => [id, subOne[id] || subAll])),
       ...(applied ? {voucher: applied.code} : {}),
       payment:
         pay === 'qr'
@@ -238,20 +291,11 @@ export default function Checkout() {
         requestId =
           typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
             ? crypto.randomUUID()
-            : Date.now().toString(36) +
-              '-' +
-              Math.random().toString(36).slice(2) +
-              '-' +
-              Math.random().toString(36).slice(2);
+            : randomId();
         sessionStorage.setItem('fh-checkout-request', JSON.stringify({fingerprint, requestId}));
       }
     } catch {
-      requestId =
-        Date.now().toString(36) +
-        '-' +
-        Math.random().toString(36).slice(2) +
-        '-' +
-        Math.random().toString(36).slice(2);
+      requestId = randomId();
     }
 
     try {
@@ -269,6 +313,7 @@ export default function Checkout() {
         };
         paymentUrl?: string;
         paymentError?: string;
+        deliveryFee?: {amount: number; zone?: string; free?: boolean};
       };
       // The server prices cartons and pieces as separate lines; show one per product.
       const bySku = new Map<string, {name: string; parts: string[]; amount: number}>();
@@ -286,7 +331,10 @@ export default function Checkout() {
         amount: g.amount,
       }));
       const address = m === 'pickup' ? '' : [f.address, f.city, f.state, f.postcode].join(', ');
-      const when = [f.date, f.time].filter(Boolean).join(' ');
+      const slotLabel = slots.find((x) => x.id === slot)?.label;
+      const when = [f.date, m === 'standard' && slotLabel ? slotLabel : f.time]
+        .filter(Boolean)
+        .join(' ');
       try {
         sessionStorage.removeItem('fh-checkout-request');
       } catch {}
@@ -315,6 +363,7 @@ export default function Checkout() {
         lines: verifiedLines,
         total: verified.total,
         discount: verified.discount || null,
+        fee: verified.deliveryFee || null,
         offers: verified.offers?.applied || [],
         currency: verified.currency || settings.currency,
         method: M[m],
@@ -324,7 +373,7 @@ export default function Checkout() {
       });
       // Online payment: on to Billplz to pay (they come back to /pay).
       if (verified.paymentUrl) {
-        window.location.href = verified.paymentUrl;
+        window.location.assign(verified.paymentUrl);
         return;
       }
       window.scrollTo(0, 0);
@@ -416,6 +465,16 @@ export default function Checkout() {
               <span>
                 −{done.currency}
                 {done.discount.amount.toFixed(2)}
+              </span>
+            </p>
+          )}
+          {done.fee && (
+            <p className="mt-3 flex justify-between border-t border-line pt-3">
+              <span>{`🚚 Delivery${done.fee.zone ? ` (${done.fee.zone})` : ''}`}</span>
+              <span>
+                {done.fee.free
+                  ? 'Free'
+                  : `${done.currency}${Number(done.fee.amount || 0).toFixed(2)}`}
               </span>
             </p>
           )}
@@ -529,7 +588,39 @@ export default function Checkout() {
         ) : (
           F('date', 'Delivery date', 'date', true)
         ))}
-      {m !== 'pickup' && <DeliveryNote total={total} />}
+      {m === 'standard' && slotDefs.length > 0 && (
+        <div>
+          <span className="lbl">Delivery time *</span>
+          {!f.date ? (
+            <p className="text-sm text-ink/60">Choose the day first.</p>
+          ) : (
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {slots.map((x) => (
+                <button
+                  key={x.id}
+                  type="button"
+                  disabled={x.full}
+                  onClick={() => setSlot(x.id)}
+                  className={
+                    'rounded-md border px-2 py-2 text-sm ' +
+                    (x.full
+                      ? 'cursor-not-allowed border-line bg-frost text-ink/40 line-through'
+                      : slot === x.id
+                        ? 'border-ink bg-ink text-white'
+                        : 'border-line bg-white')
+                  }
+                >
+                  {x.label}
+                  <span className="block text-xs opacity-80">
+                    {x.full ? 'Full' : x.left <= 3 ? `${x.left} left` : ''}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      {m !== 'pickup' && <DeliveryNote total={total} postcode={f.postcode || ''} />}
       {m === 'urgent' && (
         <>
           {F('date', 'Required date', 'date', true)}
@@ -548,6 +639,54 @@ export default function Checkout() {
       )}
       {m !== 'pickup' && F('instructions', 'Delivery instructions')}
       {F('notes', 'Order notes')}
+      <div className="space-y-2 rounded-xl border border-line bg-white p-3 text-sm">
+        <label className="lbl" htmlFor="sub-all">
+          If an item is out of stock
+        </label>
+        <select
+          id="sub-all"
+          className="inp"
+          value={subAll}
+          onChange={(e) => setSubAll(e.target.value as Substitute)}
+        >
+          {(Object.entries(SUBSTITUTE) as [Substitute, string][]).map(([k, l]) => (
+            <option key={k} value={k}>
+              {l}
+            </option>
+          ))}
+        </select>
+        {productIds.length > 1 && (
+          <button
+            type="button"
+            className="text-xs text-brine underline"
+            onClick={() => setSubOpen(!subOpen)}
+          >
+            {subOpen ? 'Hide items' : 'Choose for each item'}
+          </button>
+        )}
+        {subOpen &&
+          productIds.length > 1 &&
+          productIds.map((id) => {
+            const p = cartLines.find((l) => l.product.id === id)?.product;
+            return (
+              <div key={id} className="flex items-center justify-between gap-2">
+                <span className="min-w-0 flex-1 truncate">{p?.name || id}</span>
+                <select
+                  className="inp w-auto"
+                  aria-label={`If ${p?.name || id} is out of stock`}
+                  value={subOne[id] || subAll}
+                  onChange={(e) => setSubOne({...subOne, [id]: e.target.value as Substitute})}
+                >
+                  {(Object.entries(SUBSTITUTE) as [Substitute, string][]).map(([k, l]) => (
+                    <option key={k} value={k}>
+                      {l}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            );
+          })}
+      </div>
 
       <label className="flex items-center gap-2 text-xs text-ink/70 cursor-pointer pt-1">
         <input
@@ -682,6 +821,20 @@ export default function Checkout() {
           </p>
         )}
       </div>
+      {m !== 'pickup' && (fee.base > 0 || fee.error) && (
+        <p
+          className={'flex justify-between text-sm ' + (fee.error ? 'text-red-700' : 'text-ink/80')}
+        >
+          {fee.error ? (
+            <span>{fee.error}</span>
+          ) : (
+            <>
+              <span>{`🚚 Delivery${fee.zone ? ` (${fee.zone})` : ''}`}</span>
+              <span>{fee.free ? 'Free' : `${settings.currency}${fee.fee.toFixed(2)}`}</span>
+            </>
+          )}
+        </p>
+      )}
       <p className="text-lg font-bold">
         Estimated total {settings.currency}
         {toPay.toFixed(2)}

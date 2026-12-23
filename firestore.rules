@@ -86,6 +86,12 @@ service cloud.firestore {
       allow read: if true;
       allow write: if isAdmin();
     }
+    // Places taken in each delivery time slot, per day: counted by createOrder,
+    // given back by orderSlotRelease. Checkout reads them to show full slots.
+    match /deliverySlots/{date} {
+      allow read: if true;
+      allow write: if false;
+    }
     // Registered-customer prices (synced from the ERP); hidden from guests.
     match /memberPrices/{id} {
       // Not yet for a business that signed up on the shop and waits for approval.

@@ -289,6 +289,7 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
     'instructions',
     'notes',
     'reason',
+    'slot',
   ]) {
     if (
       delivery[key] !== undefined &&
@@ -303,6 +304,8 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
     (!delivery.address || !delivery.city || !delivery.state || !delivery.postcode)
   )
     throw new HttpsError('invalid-argument', 'Delivery address details are required.');
+  if (delivery.slot !== undefined && !/^\d{4}-\d{4}$/.test(delivery.slot))
+    throw new HttpsError('invalid-argument', 'Invalid delivery time.');
   if (method === 'STANDARD DELIVERY' && !delivery.date)
     throw new HttpsError('invalid-argument', 'Delivery date is required.');
   if (method === 'URGENT DELIVERY' && (!delivery.date || !delivery.time || !delivery.reason))
@@ -328,6 +331,12 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
       requestedLines.push({sku: normalized, unit, qty});
     }
   }
+  // What to do when an item is out of stock: {SKU: similar | call | refund}.
+  const subs = deliveryRules.cleanSubstitutions(
+    data.substitutions,
+    requestedLines.map((l) => l.sku),
+  );
+  if (!subs) throw new HttpsError('invalid-argument', 'Invalid out-of-stock choices.');
   const cleanDelivery = {};
   for (const key of [
     'name',
@@ -345,6 +354,7 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
     'instructions',
     'notes',
     'reason',
+    'slot',
   ])
     if (typeof delivery[key] === 'string') cleanDelivery[key] = delivery[key].trim().slice(0, 500);
   const normalizedCustomer = {
@@ -415,6 +425,10 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
                 .map(([sku, qty]) => ({sku: sku.toUpperCase(), qty}))
                 .sort((a, b) => a.sku.localeCompare(b.sku)),
             }
+          : {}),
+        // Only when chosen, so earlier fingerprints stay the same.
+        ...(Object.keys(subs).length
+          ? {subs: Object.entries(subs).sort((a, b) => a[0].localeCompare(b[0]))}
           : {}),
       }),
     )
@@ -518,6 +532,7 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
       ...(byCarton ? {byCarton: true, ctnSize: pricing.cartonSize(p), pieces} : {}),
     });
   }
+  for (const line of lines) if (subs[line.sku]) line.substitute = subs[line.sku];
   // Each product's minimum order (Admin → Products), in pieces; cartons count
   // as the pieces they hold. Staff and the Sales App catalogue are not limited.
   if (role === 'customer' || role === 'catalogue') {
@@ -570,6 +585,31 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
     {tier, date: LOC.dayStr(new Date()), currency},
   );
   const afterOffers = Math.round((total - offerResult.amount) * 100) / 100;
+  // Delivery fee by postcode area, free above an amount; delivery time slots
+  // (Admin → Settings → Delivery). Slot places are counted in the transaction.
+  const shopSettings = currencySnap.exists ? currencySnap.data() : {};
+  const fee = deliveryRules.deliveryFee(deliveryRules.feeConfig(shopSettings), {
+    method,
+    goods: afterOffers,
+    postcode: cleanDelivery.postcode,
+  });
+  if (fee.error) throw new HttpsError('failed-precondition', fee.error);
+  const slots = deliveryRules.slotList(shopSettings);
+  const useSlot = method === 'STANDARD DELIVERY' && slots.length > 0;
+  {
+    const problem = deliveryRules.slotProblem(
+      deliveryRules.slotsLeft(slots, {}),
+      method,
+      cleanDelivery.slot,
+    );
+    if (problem) throw new HttpsError('failed-precondition', problem);
+    if (useSlot && !/^\d{4}-\d{2}-\d{2}$/.test(cleanDelivery.date || ''))
+      throw new HttpsError('invalid-argument', 'Delivery date is required.');
+  }
+  const slot = useSlot ? slots.find((x) => x.id === cleanDelivery.slot) : null;
+  const orderDelivery = slot ? {...cleanDelivery, time: slot.label} : {...cleanDelivery};
+  if (!useSlot) delete orderDelivery.slot;
+  const withFee = (v) => Math.round((v + fee.fee) * 100) / 100;
   const message = [
     method === 'URGENT DELIVERY' ? 'URGENT ORDER' : 'NEW ORDER REQUEST',
     `Customer: ${customer.name.trim()}`,
@@ -579,19 +619,31 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
     method === 'SELF PICKUP'
       ? `Collector: ${cleanDelivery.collector || ''}`
       : `Address: ${[cleanDelivery.address, cleanDelivery.city, cleanDelivery.state, cleanDelivery.postcode].filter(Boolean).join(', ')}`,
-    `When: ${[cleanDelivery.date, cleanDelivery.time].filter(Boolean).join(' ')}`,
+    `When: ${[orderDelivery.date, orderDelivery.time].filter(Boolean).join(' ')}`,
     payment.method === 'qr'
       ? `Payment: ${QR_NAME}, ref ${payment.ref}`
       : payment.method === 'online'
         ? 'Payment: online banking (Billplz), waiting for payment'
         : 'Payment: cash on delivery',
     'Items:',
-    ...lines.map((l) => `${l.name} x ${l.qty} ${l.unit} @ ${currency}${l.price.toFixed(2)}`),
+    ...lines.map(
+      (l) =>
+        `${l.name} x ${l.qty} ${l.unit} @ ${currency}${l.price.toFixed(2)}` +
+        (l.substitute ? ` [if out of stock: ${deliveryRules.SUBSTITUTE[l.substitute]}]` : ''),
+    ),
     `Verified total: ${currency}${total.toFixed(2)}`,
     ...offerResult.applied.map(
       (o) => `Offer ${o.name} (${o.label}): -${currency}${o.amount.toFixed(2)}`,
     ),
     offerResult.amount > 0 ? `After offers: ${currency}${afterOffers.toFixed(2)}` : '',
+    fee.base > 0
+      ? fee.free
+        ? 'Delivery: free'
+        : `Delivery fee${fee.zone ? ` (${fee.zone})` : ''}: ${currency}${fee.fee.toFixed(2)}`
+      : '',
+    fee.fee > 0 && !voucherCode
+      ? `Total to pay: ${currency}${withFee(afterOffers).toFixed(2)}`
+      : '',
     cleanDelivery.instructions || cleanDelivery.notes || '',
   ]
     .filter(Boolean)
@@ -599,11 +651,14 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
   const order = {
     customer: normalizedCustomer,
     method,
-    delivery: cleanDelivery,
+    delivery: orderDelivery,
     payment,
     ...(data.acceptTerms === true ? {termsAccepted: TERMS_VERSION} : {}),
     items: lines,
-    total: afterOffers,
+    total: withFee(afterOffers),
+    ...(fee.base > 0
+      ? {deliveryFee: {amount: fee.fee, ...(fee.zone ? {zone: fee.zone} : {}), free: fee.free}}
+      : {}),
     ...(offerResult.amount > 0
       ? {subtotal: total, offers: {amount: offerResult.amount, applied: offerResult.applied}}
       : {}),
@@ -727,6 +782,19 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
         qty: pieces,
       });
     }
+    // The delivery slot: still a place on that day (read before any write).
+    let slotRef = null;
+    if (slot && slot.max) {
+      slotRef = db.doc(`deliverySlots/${orderDelivery.date}`);
+      const slotSnap = await tx.get(slotRef);
+      const counts = (slotSnap.exists && slotSnap.data().counts) || {};
+      const problem = deliveryRules.slotProblem(
+        deliveryRules.slotsLeft([slot], counts),
+        method,
+        slot.id,
+      );
+      if (problem) throw new HttpsError('failed-precondition', problem);
+    } else if (slot) slotRef = db.doc(`deliverySlots/${orderDelivery.date}`);
     // The voucher: read before any write, then counted with the order.
     let voucherWrite = null;
     if (voucherCode) {
@@ -743,7 +811,7 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
       if (d.error) throw new HttpsError('failed-precondition', d.error);
       order.subtotal = total;
       order.discount = {code: voucherCode, amount: d.amount, label: d.label};
-      order.total = Math.round((afterOffers - d.amount) * 100) / 100;
+      order.total = withFee(Math.round((afterOffers - d.amount) * 100) / 100);
       order.message += `\nVoucher ${voucherCode} (${d.label}): -${currency}${d.amount.toFixed(2)}\nTotal to pay: ${currency}${order.total.toFixed(2)}`;
       voucherWrite = {vRef, useRef};
     }
@@ -758,6 +826,12 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
         at: FieldValue.serverTimestamp(),
       });
     }
+    if (slotRef)
+      tx.set(
+        slotRef,
+        {counts: {[slot.id]: FieldValue.increment(1)}, updatedAt: FieldValue.serverTimestamp()},
+        {merge: true},
+      );
     for (const reservation of reservations) {
       tx.update(reservation.ref, {stock: reservation.to});
       tx.set(db.collection('inventoryHistory').doc(), {
@@ -782,6 +856,7 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
       message: order.message,
       ...(order.discount ? {discount: order.discount, subtotal: order.subtotal} : {}),
       ...(order.offers ? {offers: order.offers, subtotal: order.subtotal} : {}),
+      ...(order.deliveryFee ? {deliveryFee: order.deliveryFee} : {}),
     };
   });
   await pingErp();
@@ -2073,6 +2148,30 @@ async function pushChatReply(chatId, m) {
 
 // An order moved on (in the shop's admin, the ERP or Billplz): tell the
 // devices that follow it, and the customer's own devices when logged in.
+// A cancelled order gives its delivery slot place back (once).
+exports.orderSlotRelease = onDocumentUpdated({...opt, document: 'orders/{id}'}, async (event) => {
+  const before = event.data.before.data() || {};
+  const after = event.data.after.data() || {};
+  const d = after.delivery || {};
+  if (after.status !== 'Cancelled' || before.status === 'Cancelled' || after.slotReleased) return;
+  if (
+    !/^\d{4}-\d{4}$/.test(String(d.slot || '')) ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(String(d.date || ''))
+  )
+    return;
+  const orderRef = event.data.after.ref;
+  await db.runTransaction(async (tx) => {
+    const o = await tx.get(orderRef);
+    if (!o.exists || o.data().slotReleased) return;
+    tx.set(
+      db.doc(`deliverySlots/${d.date}`),
+      {counts: {[d.slot]: FieldValue.increment(-1)}, updatedAt: FieldValue.serverTimestamp()},
+      {merge: true},
+    );
+    tx.update(orderRef, {slotReleased: true});
+  });
+});
+
 exports.orderStatusPush = onDocumentUpdated({...opt, document: 'orders/{id}'}, async (event) => {
   const before = event.data.before.data() || {};
   const after = event.data.after.data() || {};
