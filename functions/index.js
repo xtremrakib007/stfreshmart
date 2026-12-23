@@ -414,6 +414,8 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
   // Pay with account credit (customerCredit, functions/store-credit.js): taken
   // off in the transaction, for business customers with an ERP account.
   const useCredit = data.useCredit === true;
+  // Spend loyalty points (functions/loyalty.js): worked out in the transaction.
+  const usePoints = data.usePoints === true;
   // A voucher code (Admin → Vouchers), checked and applied in the transaction.
   const voucherCode = vouchers.cleanCode(data.voucher);
   if (data.voucher && !voucherCode)
@@ -424,6 +426,7 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
       JSON.stringify({
         ...(voucherCode ? {voucher: voucherCode} : {}),
         ...(useCredit ? {credit: true} : {}),
+        ...(usePoints ? {points: true} : {}),
         customer: normalizedCustomer,
         method,
         delivery: cleanDelivery,
@@ -732,6 +735,7 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
         ...(existing.creditApplied > 0
           ? {creditApplied: existing.creditApplied, toPay: existing.toPay}
           : {}),
+        ...(existing.points ? {points: existing.points} : {}),
       };
     }
     // Re-read every product inside the idempotency transaction, then reserve stock
@@ -830,6 +834,27 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
       order.message += `\nVoucher ${voucherCode} (${d.label}): -${currency}${d.amount.toFixed(2)}\nTotal to pay: ${currency}${order.total.toFixed(2)}`;
       voucherWrite = {vRef, useRef};
     }
+    // Loyalty points: all the customer can spend (up to the share of the
+    // goods set in Admin), held for this order until it is delivered.
+    let pointsRef = null;
+    if (usePoints && memberUid) {
+      const lcfg = loyalty.config(shopSettings);
+      if (lcfg.enabled) {
+        pointsRef = db.doc(`loyalty/${memberUid}`);
+        const pSnap = await tx.get(pointsRef);
+        const r = loyalty.redeem(
+          lcfg,
+          pSnap.exists ? pSnap.data() : null,
+          Math.round((order.total - fee.fee) * 100) / 100,
+        );
+        if (r.points > 0) {
+          order.points = {used: r.points, value: r.value};
+          if (order.subtotal == null) order.subtotal = total;
+          order.total = Math.round((order.total - r.value) * 100) / 100;
+          order.message += `\n${loyalty.pointsLine(r.points, r.value, currency)}\nTotal to pay: ${currency}${order.total.toFixed(2)}`;
+        } else pointsRef = null;
+      }
+    }
     // Account credit: what is in hand, less credit held for other orders not
     // yet in the ERP; it is held for this order until the ERP has it.
     let creditRef = null;
@@ -848,6 +873,12 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
       tx.set(
         creditRef,
         {pending: {[ref.id]: order.creditApplied}, updatedAt: FieldValue.serverTimestamp()},
+        {merge: true},
+      );
+    if (pointsRef)
+      tx.set(
+        pointsRef,
+        {held: {[ref.id]: order.points.used}, updatedAt: FieldValue.serverTimestamp()},
         {merge: true},
       );
     if (voucherWrite) {
@@ -893,6 +924,7 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
       ...(order.offers ? {offers: order.offers, subtotal: order.subtotal} : {}),
       ...(order.deliveryFee ? {deliveryFee: order.deliveryFee} : {}),
       ...(order.creditApplied > 0 ? {creditApplied: order.creditApplied, toPay: order.toPay} : {}),
+      ...(order.points ? {points: order.points} : {}),
     };
   });
   await pingErp();
@@ -1793,6 +1825,7 @@ const {photoForErp} = require('./photo.js');
 const deliveryRules = require('./delivery.js');
 const vouchers = require('./vouchers.js');
 const storeCredit = require('./store-credit.js');
+const loyalty = require('./loyalty.js');
 const billplz = require('./billplz.js');
 const urgentDelivery = require('./urgent.js');
 exports.registerBusiness = onCall(
@@ -2030,6 +2063,11 @@ exports.trackOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced},
     currency: String(o.currency || ''),
     note: String(o.erpNote || o.cancellationReason || ''),
     payment: o.payment ? {method: o.payment.method, status: o.payment.status || ''} : null,
+    // Loyalty points used on it, and earned once delivered.
+    ...(o.points && o.points.used > 0
+      ? {points: {used: Number(o.points.used), value: Number(o.points.value)}}
+      : {}),
+    ...(Number(o.loyaltyEarned) > 0 ? {pointsEarned: Number(o.loyaltyEarned)} : {}),
     // Paid from account credit, and what was left to pay.
     ...(Number(o.creditApplied) > 0
       ? {creditApplied: Number(o.creditApplied), toPay: Number(o.toPay) || 0}
@@ -2349,6 +2387,110 @@ exports.orderCreditRelease = onDocumentUpdated({...opt, document: 'orders/{id}'}
     .catch((e) => {
       if (e.code !== 5) throw e; // no credit record: nothing held
     });
+});
+
+// Loyalty points (functions/loyalty.js): a delivered order takes off the
+// points it used and adds what it earns (once); a cancelled one gives its
+// held points back.
+exports.orderLoyalty = onDocumentUpdated({...opt, document: 'orders/{id}'}, async (event) => {
+  const before = event.data.before.data() || {};
+  const after = event.data.after.data() || {};
+  const uid = after.customerUid;
+  if (!uid || before.status === after.status) return;
+  const id = event.params.id;
+  const pRef = db.doc(`loyalty/${uid}`);
+  if (after.status === 'Cancelled') {
+    if (!(after.points && after.points.used > 0)) return;
+    await pRef
+      .update({[`held.${id}`]: FieldValue.delete(), updatedAt: FieldValue.serverTimestamp()})
+      .catch((e) => {
+        if (e.code !== 5) throw e;
+      });
+    return;
+  }
+  if (after.status !== 'Delivered' || after.loyaltyDone) return;
+  const settingsSnap = await db.doc('settings/main').get();
+  const cfg = loyalty.config(settingsSnap.exists ? settingsSnap.data() : {});
+  const orderRef = event.data.after.ref;
+  await db.runTransaction(async (tx) => {
+    const [o, p] = await Promise.all([tx.get(orderRef), tx.get(pRef)]);
+    if (!o.exists || o.data().loyaltyDone) return;
+    const cur = p.exists ? p.data() : {};
+    const spent = Math.max(0, Math.floor(Number((cur.held || {})[id]) || 0));
+    const earned = loyalty.earnFor(cfg, o.data());
+    const ref = o.data().ref || id;
+    if (spent || earned) {
+      tx.set(
+        pRef,
+        {
+          balance: Math.max(0, Math.floor(Number(cur.balance) || 0) - spent + earned),
+          held: {[id]: FieldValue.delete()},
+          updatedAt: FieldValue.serverTimestamp(),
+        },
+        {merge: true},
+      );
+      const at = FieldValue.serverTimestamp();
+      if (spent)
+        tx.set(pRef.collection('history').doc(`spend_${id}`), {
+          type: 'spend',
+          points: -spent,
+          orderId: id,
+          ref,
+          at,
+        });
+      if (earned)
+        tx.set(pRef.collection('history').doc(`earn_${id}`), {
+          type: 'earn',
+          points: earned,
+          orderId: id,
+          ref,
+          at,
+        });
+    }
+    tx.update(orderRef, {loyaltyDone: true, loyaltyEarned: earned});
+  });
+});
+
+// Admin → Settings → Loyalty points: give or take a customer's points, with a reason.
+exports.adjustPoints = onCall(opt, async (req) => {
+  await guard(req);
+  const digits = normalizePhone(req.data?.phone);
+  const points = Number(req.data?.points);
+  const note = typeof req.data?.note === 'string' ? req.data.note.trim() : '';
+  if (!digits) throw new HttpsError('invalid-argument', "Enter the customer's mobile number.");
+  if (!Number.isSafeInteger(points) || points === 0 || Math.abs(points) > 1000000)
+    throw new HttpsError('invalid-argument', 'Enter the points to add (or minus to take off).');
+  if (note.length < 3 || note.length > 200)
+    throw new HttpsError('invalid-argument', 'Give a reason (3–200 characters).');
+  const uid = 'm' + digits;
+  const u = await db.doc(`users/${uid}`).get();
+  if (!u.exists || u.data().role !== 'customer')
+    throw new HttpsError('not-found', 'No customer account has this mobile number.');
+  const pRef = db.doc(`loyalty/${uid}`);
+  return db.runTransaction(async (tx) => {
+    const p = await tx.get(pRef);
+    const cur = p.exists ? p.data() : {};
+    const next = Math.floor(Number(cur.balance) || 0) + points;
+    if (next < 0)
+      throw new HttpsError('failed-precondition', `They have ${cur.balance || 0} points.`);
+    if (
+      points < 0 &&
+      next < Math.max(0, Math.floor(Number(cur.balance) || 0) - loyalty.usable(cur))
+    )
+      throw new HttpsError(
+        'failed-precondition',
+        'Some of these points are held for orders on their way.',
+      );
+    tx.set(pRef, {balance: next, updatedAt: FieldValue.serverTimestamp()}, {merge: true});
+    tx.set(pRef.collection('history').doc(), {
+      type: 'adjust',
+      points,
+      note,
+      by: req.auth.uid,
+      at: FieldValue.serverTimestamp(),
+    });
+    return {balance: next, name: String(u.data().name || '')};
+  });
 });
 
 exports.orderStatusPush = onDocumentUpdated({...opt, document: 'orders/{id}'}, async (event) => {

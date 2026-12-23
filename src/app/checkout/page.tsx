@@ -25,6 +25,7 @@ import {track} from '@/lib/analytics';
 import {ONLINE_BANKING, QR_NAME} from '@/lib/local';
 import {linkPush} from '@/lib/push';
 import {PushPrompt} from '../push-prompt';
+import {config as loyaltyConfig, redeem, earnFor} from '@/lib/loyalty';
 const M = {
   standard: 'STANDARD DELIVERY',
   urgent: 'URGENT DELIVERY',
@@ -56,7 +57,10 @@ function randomId() {
 }
 
 export default function Checkout() {
-  const {lines: cartLines, settings, clear, offerDiscount, credit} = useStore();
+  const {lines: cartLines, settings, clear, offerDiscount, credit, points} = useStore();
+  // Loyalty points: used unless unticked (Admin → Settings → Loyalty points).
+  const lcfg = loyaltyConfig(settings);
+  const [usePts, setUsePts] = useState(true);
   // Account credit (credit notes and payments beyond the bills): used unless unticked.
   const [useCred, setUseCred] = useState(true);
   const [m, setM] = useState<keyof typeof M>('standard');
@@ -87,6 +91,8 @@ export default function Checkout() {
     discount?: {code: string; amount: number; label: string} | null;
     fee?: {amount: number; zone?: string; free?: boolean} | null;
     offers: {id: string; name: string; label: string; amount: number}[];
+    /** Loyalty points used, and what they took off. */
+    points?: {used: number; value: number} | null;
     /** Paid from account credit, and what is left to pay. */
     creditApplied?: number;
     toPay?: number;
@@ -141,7 +147,16 @@ export default function Checkout() {
     goods: afterOffers,
     postcode: f.postcode || '',
   });
-  const toPay = Math.max(0, afterOffers - (applied?.amount || 0)) + fee.fee;
+  const goodsToPay = Math.max(0, afterOffers - (applied?.amount || 0));
+  // Points come off the goods (up to the share set in Admin); createOrder works it out again.
+  const canPoints = lcfg.enabled && !!points && points.usable >= Math.max(1, lcfg.minRedeem);
+  const ptsUse =
+    canPoints && usePts && points ? redeem(lcfg, {balance: points.usable}, goodsToPay) : null;
+  const ptsValue = ptsUse && ptsUse.points > 0 ? ptsUse.value : 0;
+  const toPay = Math.round((goodsToPay - ptsValue + fee.fee) * 100) / 100;
+  // What this order earns once delivered (goods paid for, not points or delivery).
+  const willEarn =
+    lcfg.enabled && points ? earnFor(lcfg, {total: toPay, deliveryFee: {amount: fee.fee}}) : 0;
   // Account credit comes off last; the server works it out again.
   const creditUse =
     useCred && credit && credit.usable > 0
@@ -278,6 +293,7 @@ export default function Checkout() {
       substitutions: Object.fromEntries(productIds.map((id) => [id, subOne[id] || subAll])),
       ...(applied ? {voucher: applied.code} : {}),
       ...(creditUse > 0 ? {useCredit: true} : {}),
+      ...(ptsValue > 0 ? {usePoints: true} : {}),
       payment: allCredit
         ? {method: 'cod'}
         : pay === 'qr'
@@ -330,6 +346,7 @@ export default function Checkout() {
         deliveryFee?: {amount: number; zone?: string; free?: boolean};
         creditApplied?: number;
         toPay?: number;
+        points?: {used: number; value: number};
       };
       // The server prices cartons and pieces as separate lines; show one per product.
       const bySku = new Map<string, {name: string; parts: string[]; amount: number}>();
@@ -386,6 +403,7 @@ export default function Checkout() {
         when,
         address,
         note: verified.paymentError || '',
+        points: verified.points || null,
         ...(verified.creditApplied
           ? {creditApplied: verified.creditApplied, toPay: verified.toPay || 0}
           : {}),
@@ -485,6 +503,12 @@ export default function Checkout() {
                 −{done.currency}
                 {done.discount.amount.toFixed(2)}
               </span>
+            </p>
+          )}
+          {done.points && (
+            <p className="mt-3 flex justify-between border-t border-line pt-3 text-green-700">
+              <span>{`⭐ ${done.points.used} points`}</span>
+              <span>{`−${done.currency}${done.points.value.toFixed(2)}`}</span>
             </p>
           )}
           {done.fee && (
@@ -754,6 +778,24 @@ export default function Checkout() {
             <h2 className="panel-title">
               <Step n={4} /> Payment
             </h2>
+            {canPoints && points && (
+              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-4 w-4 accent-brine"
+                  checked={usePts}
+                  onChange={(e) => setUsePts(e.target.checked)}
+                />
+                <span>
+                  <span className="font-semibold">Use my points</span>
+                  <span className="block text-ink/65">
+                    {ptsUse && ptsUse.points > 0
+                      ? `${ptsUse.points} of ${points.usable} points = ${settings.currency}${ptsUse.value.toFixed(2)} off`
+                      : `${points.usable} points`}
+                  </span>
+                </span>
+              </label>
+            )}
             {credit && credit.usable > 0 && (
               <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-brine/30 bg-brine/5 p-3 text-sm">
                 <input
@@ -925,6 +967,12 @@ export default function Checkout() {
               </p>
             )}
           </div>
+          {ptsValue > 0 && ptsUse && (
+            <p className="flex justify-between text-sm text-green-700">
+              <span>{`⭐ ${ptsUse.points} points`}</span>
+              <span>{`−${settings.currency}${ptsValue.toFixed(2)}`}</span>
+            </p>
+          )}
           {m !== 'pickup' && (fee.base > 0 || fee.error) && (
             <p
               className={
@@ -959,6 +1007,9 @@ export default function Checkout() {
                 <span>{`${settings.currency}${payNow.toFixed(2)}`}</span>
               </p>
             </>
+          )}
+          {willEarn > 0 && (
+            <p className="text-sm text-amber-800">{`⭐ You earn ${willEarn} points when it is delivered`}</p>
           )}
           <TermsCheck checked={agree} onChange={setAgree} />
           {err && (

@@ -23,6 +23,9 @@ type Tracked = {
   currency: string;
   note: string;
   payment: {method: string; status: string} | null;
+  /** Loyalty points used on it, and earned once delivered. */
+  points?: {used: number; value: number};
+  pointsEarned?: number;
   /** Paid from account credit, and what was left to pay. */
   creditApplied?: number;
   toPay?: number;
@@ -341,6 +344,15 @@ export default function Track() {
               {o.total.toFixed(2)}
             </span>
           </p>
+          {o.points && (
+            <p className="flex justify-between text-sm text-green-700">
+              <span>{`⭐ Paid with ${o.points.used} points`}</span>
+              <span>{`−${o.currency}${o.points.value.toFixed(2)}`}</span>
+            </p>
+          )}
+          {!!o.pointsEarned && (
+            <p className="text-sm text-amber-800">{`⭐ You earned ${o.pointsEarned} points`}</p>
+          )}
           {!!o.creditApplied && (
             <>
               <p className="flex justify-between text-sm text-green-700">

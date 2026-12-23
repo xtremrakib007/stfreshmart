@@ -6,7 +6,9 @@ import {
   collection,
   doc,
   getDoc,
+  limit,
   onSnapshot,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -18,6 +20,7 @@ import {takeSsoTicket, redeemSso} from './sso';
 import {reportError} from './errors';
 import {track} from './analytics';
 import {LOC} from './country';
+import {usable as loyaltyUsable} from './loyalty';
 import {
   CTN,
   PCS,
@@ -126,6 +129,19 @@ export interface StoreCredit {
   usable: number;
   entries: CreditEntry[];
 }
+export interface PointsEntry {
+  type: 'earn' | 'spend' | 'adjust';
+  points: number;
+  ref?: string;
+  note?: string;
+  at?: string;
+}
+export interface Points {
+  balance: number;
+  /** What can be spent now (points held for orders on their way taken off). */
+  usable: number;
+  history: PointsEntry[];
+}
 /** Credit in hand, less what is held for orders the ERP has not taken yet. */
 export function usableCredit(d: {available?: number; pending?: Record<string, number>} | null) {
   if (!d) return 0;
@@ -146,6 +162,8 @@ interface Ctx {
   portalUrl: string;
   /** Account credit from the ERP (functions/store-credit.js); null when none. */
   credit: StoreCredit | null;
+  /** Loyalty points (functions/loyalty.js); null when not logged in as a customer. */
+  points: Points | null;
   products: Product[];
   settings: Settings;
   cart: Cart;
@@ -342,6 +360,52 @@ export function Providers({children}: {children: ReactNode}) {
         ),
     );
   }, [member, uid]);
+  // Loyalty points: the balance and the latest changes.
+  const [points, setPoints] = useState<Points | null>(null);
+  useEffect(() => {
+    if (!uid || role !== 'customer') {
+      setPoints(null);
+      return;
+    }
+    let history: PointsEntry[] = [];
+    let main: {balance?: number; held?: Record<string, number>} | null = null;
+    const show = () =>
+      setPoints({
+        balance: Math.max(0, Math.floor(Number(main?.balance) || 0)),
+        usable: loyaltyUsable(main),
+        history,
+      });
+    const offMain = onSnapshot(
+      doc(db, 'loyalty', uid),
+      (s) => {
+        main = s.exists() ? (s.data() as typeof main) : null;
+        show();
+      },
+      () => setPoints(null),
+    );
+    const offHistory = onSnapshot(
+      query(collection(db, 'loyalty', uid, 'history'), orderBy('at', 'desc'), limit(10)),
+      (s) => {
+        history = s.docs.map((d) => {
+          const x = d.data();
+          const at = x.at && typeof x.at.toDate === 'function' ? x.at.toDate() : null;
+          return {
+            type: x.type,
+            points: Number(x.points) || 0,
+            ref: x.ref,
+            note: x.note,
+            at: at ? LOC.dayStr(at) : '',
+          };
+        });
+        show();
+      },
+      () => {},
+    );
+    return () => {
+      offMain();
+      offHistory();
+    };
+  }, [uid, role]);
   // Account credit (credit notes and payments beyond the bills), kept by the ERP.
   const [credit, setCredit] = useState<StoreCredit | null>(null);
   useEffect(() => {
@@ -580,6 +644,7 @@ export function Providers({children}: {children: ReactNode}) {
       pendingApproval,
       portalUrl,
       credit,
+      points,
       products,
       settings,
       cart,
@@ -627,6 +692,7 @@ export function Providers({children}: {children: ReactNode}) {
     pendingApproval,
     portalUrl,
     credit,
+    points,
     products,
     settings,
     cart,
