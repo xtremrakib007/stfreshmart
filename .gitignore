@@ -2,6 +2,8 @@
 node_modules/
 .next/
 out/
+# Copied from node_modules by scripts/copy-scanner.mjs
+public/scanner/
 *.tsbuildinfo
 
 # Local environment files and secrets
