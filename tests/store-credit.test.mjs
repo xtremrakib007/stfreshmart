@@ -34,7 +34,7 @@ test('wiring: checkout, the hold, its release, online payment, pages and rules',
   // Read and held in the order's transaction; only for an ERP account.
   assert.match(
     idx,
-    /if \(useCredit && memberUid && \/\^\[A-Za-z0-9_-\]\{1,100\}\$\/\.test\(outletId\)\)/,
+    /if \(useCredit && memberUid && !buyer && \/\^\[A-Za-z0-9_-\]\{1,100\}\$\/\.test\(outletId\)\)/,
   );
   assert.match(idx, /const creditSnap = await tx\.get\(creditRef\);/);
   assert.match(idx, /\{pending: \{\[ref\.id\]: order\.creditApplied\}/);

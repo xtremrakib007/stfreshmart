@@ -416,6 +416,10 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
   const useCredit = data.useCredit === true;
   // Spend loyalty points (functions/loyalty.js): worked out in the transaction.
   const usePoints = data.usePoints === true;
+  // A buyer's order over their limit: the owner's approval (functions/buyers.js).
+  const approvalId = /^[A-Za-z0-9]{10,40}$/.test(String(data.approvalId || ''))
+    ? String(data.approvalId)
+    : '';
   // A voucher code (Admin → Vouchers), checked and applied in the transaction.
   const voucherCode = vouchers.cleanCode(data.voucher);
   if (data.voucher && !voucherCode)
@@ -427,6 +431,7 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
         ...(voucherCode ? {voucher: voucherCode} : {}),
         ...(useCredit ? {credit: true} : {}),
         ...(usePoints ? {points: true} : {}),
+        ...(approvalId ? {approval: approvalId} : {}),
         customer: normalizedCustomer,
         method,
         delivery: cleanDelivery,
@@ -487,6 +492,8 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
   let tier = 'visitor';
   // The customer's ERP outlet: its own price list (customerPrices) when it has one.
   let outletId = '';
+  // A buyer of a business account (functions/buyers.js): its limit and owner.
+  let buyer = null;
   if (req.auth) {
     const userSnap = await db.doc(`users/${req.auth.uid}`).get();
     const u = userSnap.exists ? userSnap.data() : null;
@@ -508,6 +515,15 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
       tier =
         u.signupPending === true ? 'visitor' : u.priceTier === 'wholesale' ? 'wholesale' : 'member';
       if (tier !== 'visitor') outletId = String(u.erpOutletId || '');
+      if (u.buyerOf)
+        buyer = {
+          uid: req.auth.uid,
+          buyerOf: String(u.buyerOf),
+          orderLimit: u.orderLimit == null ? null : Number(u.orderLimit),
+          name: String(u.name || '').slice(0, 80),
+          phone: String(u.phone || ''),
+          businessName: String(u.businessName || '').slice(0, 120),
+        };
     }
   }
   const lines = [];
@@ -858,7 +874,8 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
     // Account credit: what is in hand, less credit held for other orders not
     // yet in the ERP; it is held for this order until the ERP has it.
     let creditRef = null;
-    if (useCredit && memberUid && /^[A-Za-z0-9_-]{1,100}$/.test(outletId)) {
+    // Buyers do not spend the business's credit (only the owner does).
+    if (useCredit && memberUid && !buyer && /^[A-Za-z0-9_-]{1,100}$/.test(outletId)) {
       creditRef = db.doc(`customerCredit/${outletId}`);
       const creditSnap = await tx.get(creditRef);
       const c = storeCredit.applyCredit(creditSnap.exists ? creditSnap.data() : null, order.total);
@@ -879,6 +896,39 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
       );
       if (!g.ok) throw new HttpsError('failed-precondition', g.message);
     }
+    // A buyer's order over their limit needs the owner's approval, used once.
+    let approvalRef = null;
+    if (buyer) {
+      order.buyer = {uid: buyer.uid, name: buyer.name, phone: buyer.phone, ownerUid: buyer.buyerOf};
+      order.message += `\nOrdered by: ${buyer.name || buyer.phone} (buyer)`;
+      if (buyers.needsApproval(buyer, order.total)) {
+        const over = `Orders over ${currency}${Number(buyer.orderLimit).toFixed(2)} need approval from ${
+          buyer.businessName || 'the business owner'
+        }. Use “Ask for approval” at checkout.`;
+        if (!approvalId) throw new HttpsError('failed-precondition', over);
+        approvalRef = db.doc(`orderApprovals/${approvalId}`);
+        const aSnap = await tx.get(approvalRef);
+        if (
+          !buyers.approvalCovers(
+            aSnap.exists ? aSnap.data() : null,
+            buyer.uid,
+            order.total,
+            Date.now(),
+          )
+        )
+          throw new HttpsError(
+            'failed-precondition',
+            `This order is more than was approved, or the approval has expired. ${over}`,
+          );
+        order.approvalId = approvalId;
+      }
+    }
+    if (approvalRef)
+      tx.update(approvalRef, {
+        status: 'used',
+        usedBy: ref.id,
+        usedAt: FieldValue.serverTimestamp(),
+      });
     if (creditRef)
       tx.set(
         creditRef,
@@ -1932,6 +1982,7 @@ const loyalty = require('./loyalty.js');
 const referrals = require('./referrals.js');
 const reorder = require('./reorder.js');
 const listOrders = require('./list-orders.js');
+const buyers = require('./buyers.js');
 const payGuard = require('./pay-guard.js');
 const billplz = require('./billplz.js');
 const urgentDelivery = require('./urgent.js');
@@ -2483,6 +2534,201 @@ exports.prepareOrderList = onCall(opt, async (req) => {
     console.warn('[list push]', e.message);
   }
   return {ok: true, path: out.path};
+});
+
+// ═══ Several buyers per business (functions/buyers.js) ═══
+async function ownerOf(req) {
+  if (!req.auth) throw new HttpsError('unauthenticated', 'Log in first.');
+  const snap = await db.doc(`users/${req.auth.uid}`).get();
+  const u = snap.exists ? {...snap.data(), uid: snap.id} : null;
+  if (!buyers.canHaveBuyers(u))
+    throw new HttpsError(
+      'permission-denied',
+      'Only the business account (the outlet’s own login) can manage buyers.',
+    );
+  return u;
+}
+
+// The owner adds a buyer: a login for their mobile number, at the business's prices.
+exports.addBuyer = onCall(opt, async (req) => {
+  const owner = await ownerOf(req);
+  const name = String(req.data?.name || '').trim();
+  if (name.length < 2) throw new HttpsError('invalid-argument', 'Enter the buyer’s name.');
+  const phone = normalizePhone(req.data?.phone);
+  if (!phone) throw new HttpsError('invalid-argument', 'Enter the buyer’s mobile number.');
+  const limit = buyers.cleanLimit(req.data?.limit);
+  if (limit === undefined)
+    throw new HttpsError('invalid-argument', 'The order limit is not valid.');
+  const mine = await db
+    .collection('users')
+    .where('buyerOf', '==', owner.uid)
+    .limit(buyers.MAX_BUYERS + 1)
+    .get();
+  if (mine.size >= buyers.MAX_BUYERS)
+    throw new HttpsError('resource-exhausted', `Up to ${buyers.MAX_BUYERS} buyers.`);
+  const uid = 'm' + phone;
+  const ref = db.doc(`users/${uid}`);
+  if ((await ref.get()).exists)
+    throw new HttpsError('already-exists', 'This mobile number already has a shop account.');
+  try {
+    await admin.auth().createUser({
+      uid,
+      email: `${phone}@${CUSTOMER_EMAIL_DOMAIN}`,
+      password: crypto.randomBytes(24).toString('base64url'),
+      displayName: name.slice(0, 80),
+    });
+  } catch (e) {
+    if (e.code === 'auth/uid-already-exists' || e.code === 'auth/email-already-exists')
+      throw new HttpsError('already-exists', 'This mobile number already has a shop account.');
+    throw e;
+  }
+  await db.doc(`deletedAccounts/${uid}`).delete();
+  await ref.create(buyers.buyerDoc(owner, {name, phone, limit}, new Date().toISOString()));
+  return {ok: true, uid, phone};
+});
+
+// The owner changes a buyer's limit, pauses them, or removes them.
+exports.updateBuyer = onCall(opt, async (req) => {
+  const owner = await ownerOf(req);
+  const uid = String(req.data?.uid || '');
+  if (!/^m[0-9]{6,20}$/.test(uid)) throw new HttpsError('invalid-argument', 'Which buyer?');
+  const ref = db.doc(`users/${uid}`);
+  const b = await ref.get();
+  if (!b.exists || b.data().buyerOf !== owner.uid)
+    throw new HttpsError('not-found', 'This buyer is not on your account.');
+  if (req.data?.remove === true) {
+    await admin
+      .auth()
+      .deleteUser(uid)
+      .catch((e) => {
+        if (e.code !== 'auth/user-not-found') throw e;
+      });
+    await ref.delete();
+    return {ok: true, removed: true};
+  }
+  const patch = {updatedAt: new Date().toISOString()};
+  if ('limit' in (req.data || {})) {
+    const limit = buyers.cleanLimit(req.data.limit);
+    if (limit === undefined)
+      throw new HttpsError('invalid-argument', 'The order limit is not valid.');
+    patch.orderLimit = limit;
+  }
+  if (typeof req.data?.active === 'boolean') {
+    patch.active = req.data.active;
+    await admin
+      .auth()
+      .updateUser(uid, {disabled: !req.data.active})
+      .catch(() => {});
+  }
+  await ref.update(patch);
+  return {ok: true};
+});
+
+// A buyer asks the owner to approve an order over their limit.
+exports.askOrderApproval = onCall(opt, async (req) => {
+  if (!req.auth) throw new HttpsError('unauthenticated', 'Log in first.');
+  const u = await db.doc(`users/${req.auth.uid}`).get();
+  const b = u.exists ? u.data() : null;
+  if (!b || !b.buyerOf || b.active !== true)
+    throw new HttpsError('permission-denied', 'Only buyers ask for approval.');
+  const asked = buyers.cleanAskLines(req.data?.lines);
+  if (!asked.length) throw new HttpsError('invalid-argument', 'Your cart is empty.');
+  const total = Math.round(Number(req.data?.total) * 100) / 100;
+  if (!(total > 0) || total > 10000000)
+    throw new HttpsError('invalid-argument', 'The total is not valid.');
+  const waiting = await db
+    .collection('orderApprovals')
+    .where('buyerUid', '==', req.auth.uid)
+    .where('status', '==', 'waiting')
+    .limit(3)
+    .get();
+  if (waiting.size >= 3)
+    throw new HttpsError('resource-exhausted', 'You already have orders waiting for approval.');
+  const snaps = await db.getAll(...asked.map((l) => db.doc(`products/${l.sku}`)));
+  const lines = asked
+    .map((l, i) =>
+      snaps[i].exists ? {...l, name: String(snaps[i].data().name || '').slice(0, 120)} : null,
+    )
+    .filter(Boolean);
+  if (!lines.length) throw new HttpsError('invalid-argument', 'Your cart is empty.');
+  const ref = db.collection('orderApprovals').doc();
+  await ref.create({
+    ownerUid: b.buyerOf,
+    buyerUid: req.auth.uid,
+    buyerName: String(b.name || '').slice(0, 80),
+    lines,
+    total,
+    note: String(req.data?.note || '')
+      .trim()
+      .slice(0, 300),
+    status: 'waiting',
+    createdAt: FieldValue.serverTimestamp(),
+  });
+  try {
+    const shopSettings = (await db.doc('settings/shop').get()).data() || {};
+    const devices = await devicesOf(b.buyerOf);
+    if (devices.length)
+      await sendToDevices(devices, buyers.askPush(b.name, total, shopSettings.currency || 'RM'));
+  } catch (e) {
+    console.warn('[approval push]', e.message);
+  }
+  return {id: ref.id};
+});
+
+// The owner approves or declines a buyer's order.
+exports.answerOrderApproval = onCall(opt, async (req) => {
+  const owner = await ownerOf(req);
+  const id = String(req.data?.id || '');
+  if (!/^[A-Za-z0-9]{10,40}$/.test(id)) throw new HttpsError('invalid-argument', 'Which order?');
+  const approve = req.data?.approve === true;
+  const reply = String(req.data?.reply || '')
+    .trim()
+    .slice(0, 300);
+  const ref = db.doc(`orderApprovals/${id}`);
+  const a = await db.runTransaction(async (tx) => {
+    const s = await tx.get(ref);
+    if (!s.exists || s.data().ownerUid !== owner.uid)
+      throw new HttpsError('not-found', 'No such order.');
+    if (s.data().status !== 'waiting')
+      throw new HttpsError('failed-precondition', 'This order was already answered.');
+    tx.update(ref, {
+      status: approve ? 'approved' : 'declined',
+      reply,
+      answeredAt: FieldValue.serverTimestamp(),
+    });
+    return s.data();
+  });
+  try {
+    const shopSettings = (await db.doc('settings/shop').get()).data() || {};
+    const devices = await devicesOf(a.buyerUid);
+    if (devices.length)
+      await sendToDevices(
+        devices,
+        buyers.answerPush(approve, a.total, shopSettings.currency || 'RM', reply),
+      );
+  } catch (e) {
+    console.warn('[approval push]', e.message);
+  }
+  return {ok: true};
+});
+
+// Buyers follow their business account: its outlet, prices and whether it is open.
+exports.buyersFollowOwner = onDocumentWritten({...opt, document: 'users/{uid}'}, async (event) => {
+  const before = event.data.before.exists ? event.data.before.data() : null;
+  const after = event.data.after.exists ? event.data.after.data() : null;
+  if ((before && before.buyerOf) || (after && after.buyerOf)) return;
+  const keys = ['erpOutletId', 'priceTier', 'name', 'active'];
+  if (before && after && keys.every((k) => String(before[k]) === String(after[k]))) return;
+  const list = await db
+    .collection('users')
+    .where('buyerOf', '==', event.params.uid)
+    .limit(50)
+    .get();
+  for (const b of list.docs) {
+    const patch = buyers.followOwner(after, b.data());
+    if (Object.keys(patch).length)
+      await b.ref.update({...patch, updatedAt: new Date().toISOString()});
+  }
 });
 
 // The product's rating from its approved reviews (productRatings/{productId}).
