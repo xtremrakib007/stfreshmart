@@ -404,6 +404,13 @@ service cloud.firestore {
     // Refer a business (functions/referrals.js): the customer who referred
     // and staff read them; only sign-up, delivery and admins' cancelReferral
     // write them. Codes (referralCodes) are for functions only.
+    // Reorder reminders (functions/reorder.js): the customer reads their own
+    // (whether reminders are on); only functions write. reorderNudges (the
+    // ERP's WhatsApp queue) has no rule: functions only.
+    match /reorderWatch/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if false;
+    }
     match /referrals/{id} {
       allow read: if request.auth != null
         && (isStaff() || resource.data.referrer == request.auth.uid);

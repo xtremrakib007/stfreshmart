@@ -244,6 +244,30 @@ export function SettingsTab() {
           <DeliveryExtras f={f} setF={setF} />
         </div>
         <LoyaltySettings f={f} setF={setF} />
+        <div className="space-y-2 rounded-lg border border-line p-3">
+          <p className="font-semibold">🔔 Reorder reminders</p>
+          <p className="text-xs text-ink/60">
+            From its third order, the shop learns how often each business orders. When one is late
+            by a fifth of its usual gap, it gets one reminder at 10 am with its last order ready to
+            add to the cart. Customers can turn them off on My account.
+          </p>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={f.reorder?.enabled !== false}
+              onChange={(e) => setF({...f, reorder: {...f.reorder, enabled: e.target.checked}})}
+            />
+            Send reorder reminders (notification on their phone)
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={f.reorder?.whatsapp === true}
+              onChange={(e) => setF({...f, reorder: {...f.reorder, whatsapp: e.target.checked}})}
+            />
+            Also by WhatsApp (sent by the ERP, when its WhatsApp is set up)
+          </label>
+        </div>
         {langs.length > 0 && (
           <div>
             <label className="lbl">Languages customers can choose</label>

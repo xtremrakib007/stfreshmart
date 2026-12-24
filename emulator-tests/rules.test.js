@@ -1349,6 +1349,23 @@ describe('referrals (functions/referrals.js)', () => {
   });
 });
 
+describe('reorder reminders (functions/reorder.js)', () => {
+  test('a customer reads only their own watch; nobody writes it; nudges are hidden', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const d = ctx.firestore();
+      await setDoc(doc(d, 'users/reoA'), {role: 'customer', active: true});
+      await setDoc(doc(d, 'users/reoB'), {role: 'customer', active: true});
+      await setDoc(doc(d, 'reorderWatch/reoA'), {gap: 7, dueAt: 1});
+      await setDoc(doc(d, 'reorderNudges/reoA_1'), {uid: 'reoA', phone: '60123'});
+    });
+    await assertSucceeds(getDoc(doc(as('reoA'), 'reorderWatch/reoA')));
+    await assertFails(getDoc(doc(as('reoB'), 'reorderWatch/reoA')));
+    await assertFails(updateDoc(doc(as('reoA'), 'reorderWatch/reoA'), {off: true}));
+    await assertFails(getDoc(doc(as('reoA'), 'reorderNudges/reoA_1')));
+    await assertFails(getDoc(doc(as('admin'), 'reorderNudges/reoA_1')));
+  });
+});
+
 describe('order by photo or voice note (functions/list-orders.js)', () => {
   const image = new Uint8Array([137, 80, 78, 71]);
   test('the customer who sent a list and staff read it; nobody writes it', async () => {
