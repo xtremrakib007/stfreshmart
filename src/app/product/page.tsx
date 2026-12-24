@@ -10,7 +10,7 @@ import {ProductReviews} from '../reviews-lib';
 import {ProductOffers} from '../offer-hints';
 import {CTN, PCS, cartonSize, sellsCartons, sellsPieces} from '@/lib/pricing';
 export default function ProductPage() {
-  const {products, price, breaks, stockState, qtyOf, setQty, settings, tier} = useStore();
+  const {products, price, ownPrice, breaks, stockState, qtyOf, setQty, settings, tier} = useStore();
   const [id, setId] = useState('');
   // Cartons and pieces typed in; null = the default (1 piece, or 1 carton when carton-only).
   const [entered, setEntered] = useState<{ctn: number | null; pcs: number | null}>({
@@ -90,8 +90,16 @@ export default function ProductPage() {
   const piecesLeft = p.stock - inCartPcs - inCartCtn * size;
   const wanted = ctnQ * size + pcsQ;
   const fits = wanted <= piecesLeft;
-  const tierNote =
-    tier === 'wholesale' ? ' (your wholesale prices)' : tier === 'member' ? ' (your prices)' : '';
+  // The business's own ERP price list sets this price.
+  const own =
+    ownPrice(p, Math.max(pcsQ, 1), PCS) || (cartons && ownPrice(p, Math.max(ctnQ, 1), CTN));
+  const tierNote = own
+    ? ' (your own prices)'
+    : tier === 'wholesale'
+      ? ' (your wholesale prices)'
+      : tier === 'member'
+        ? ' (your prices)'
+        : '';
 
   return (
     <div className="space-y-4">

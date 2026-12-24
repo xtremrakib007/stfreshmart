@@ -1,4 +1,5 @@
 'use client';
+import {DocumentsCard, MyPricesCard} from './documents';
 import Link from 'next/link';
 import {useStore, StoreCredit, Points} from '@/lib/store';
 import {config as loyaltyConfig, valueOf} from '@/lib/loyalty';
@@ -313,6 +314,7 @@ export default function Account() {
           shop.
         </p>
         <CreditCard credit={credit} currency={settings.currency} />
+        <MyPricesCard />
         <PointsCard points={points} settings={settings} />
         {user && <ReferCard uid={user.uid} settings={settings} />}
         {user && <ReorderCard uid={user.uid} settings={settings} />}
@@ -327,11 +329,15 @@ export default function Account() {
           Open in a new tab
         </a>
       </div>
+      <DocumentsCard portalUrl={portalUrl} />
       <CreditCard credit={credit} currency={settings.currency} />
+      <MyPricesCard />
       <PointsCard points={points} settings={settings} />
       {user && <ReferCard uid={user.uid} settings={settings} />}
       {user && <ReorderCard uid={user.uid} settings={settings} />}
-      <p className="text-sm text-ink/70">Your orders, deliveries, invoices and balance.</p>
+      <p id="my-orders" className="scroll-mt-24 text-sm text-ink/70">
+        Your orders, deliveries, invoices and balance.
+      </p>
       <iframe
         src={portalUrl}
         title="My orders, deliveries and balance"

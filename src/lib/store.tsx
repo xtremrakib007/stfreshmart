@@ -185,6 +185,10 @@ interface Ctx {
   items: CartItem[];
   /** Price of one piece (or one carton) at a quantity; the cart's quantity when left out. */
   price: (p: Product, qty?: number, unit?: Unit) => number;
+  /** Whether the price comes from the customer's own ERP price list (lower than without it). */
+  ownPrice: (p: Product, qty?: number, unit?: Unit) => boolean;
+  /** The customer's own ERP prices, by SKU, with the price list's name. */
+  ownPrices: Record<string, {price: number; ctnPrice?: number; listName: string}>;
   /** Where the price changes with quantity, for this visitor: [{minQty, price}]. */
   breaks: (p: Product, unit?: Unit) => {minQty: number; price: number}[];
   stockState: (p: Product) => 'In Stock' | 'Low Stock' | 'Out Of Stock';
@@ -241,9 +245,11 @@ export function Providers({children}: {children: ReactNode}) {
   } | null>(null);
   // The customer's own ERP price list (customerPrices for their outlet), by SKU.
   const [outletId, setOutletId] = useState('');
-  const [customerData, setCustomerData] = useState<{uid: string; lists: ListMap<PriceList>} | null>(
-    null,
-  );
+  const [customerData, setCustomerData] = useState<{
+    uid: string;
+    lists: ListMap<PriceList>;
+    names: Record<string, string>;
+  } | null>(null);
   const [problemMap, setProblemMap] = useState<Partial<Record<ProblemKey, string>>>({});
   const fail = (key: ProblemKey, message: string, error: unknown) => {
     reportError(`store:${key}`, error);
@@ -452,11 +458,15 @@ export function Providers({children}: {children: ReactNode}) {
       (s) => {
         recover('customerPrices');
         const m: ListMap<PriceList> = {};
+        const names: Record<string, string> = {};
         for (const d of s.docs) {
-          const x = d.data() as PriceList & {sku?: string};
-          if (x.sku) m[x.sku] = {price: x.price, ctnPrice: x.ctnPrice};
+          const x = d.data() as PriceList & {sku?: string; listName?: string};
+          if (x.sku) {
+            m[x.sku] = {price: x.price, ctnPrice: x.ctnPrice};
+            names[x.sku] = String(x.listName || '');
+          }
         }
-        setCustomerData({uid, lists: m});
+        setCustomerData({uid, lists: m, names});
       },
       (e) =>
         fail(
@@ -667,6 +677,23 @@ export function Providers({children}: {children: ReactNode}) {
       lines,
       items,
       price,
+      ownPrice: (p, q, unit = PCS) => {
+        if (!customerLists[p.id]) return false;
+        const qty = q ?? (qtyOf(p.id, unit) || 1);
+        const own = unitPrice({...args(p), unit, qty});
+        const without = unitPrice({...args(p), customer: null, unit, qty});
+        return Number.isFinite(own) && own < without;
+      },
+      ownPrices: Object.fromEntries(
+        Object.entries(customerLists).map(([sku, l]) => [
+          sku,
+          {
+            price: Number(l.price),
+            ...(l.ctnPrice ? {ctnPrice: Number(l.ctnPrice)} : {}),
+            listName: (customerData?.names || {})[sku] || '',
+          },
+        ]),
+      ),
       breaks: (p, unit = PCS) => priceBreaks({...args(p), unit}),
       stockState: (p) =>
         p.stock <= 0
@@ -716,6 +743,7 @@ export function Providers({children}: {children: ReactNode}) {
     memberLists,
     wholesaleLists,
     customerLists,
+    customerData,
     problems,
     offers,
   ]);

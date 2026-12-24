@@ -159,7 +159,7 @@ export function ProductBadges({
 }
 
 export function ProductCard({p, from = ''}: {p: Product; from?: string}) {
-  const {price, breaks, stockState, setQty, qtyOf, settings, tier, offers} = useStore();
+  const {price, ownPrice, breaks, stockState, setQty, qtyOf, settings, tier, offers} = useStore();
   // In a shop offer (ERP → Shop offers): quantity steps or mix and match.
   const offer = offers.find((o) => o.skus.includes(p.id));
   const s = stockState(p);
@@ -168,6 +168,8 @@ export function ProductCard({p, from = ''}: {p: Product; from?: string}) {
   const cartons = sellsCartons(p);
   const mainUnit = pieces ? undefined : CTN;
   const shown = price(p, 1, mainUnit);
+  // The business's own ERP price list sets this price.
+  const own = ownPrice(p, 1, mainUnit);
   const hasPromo =
     tier !== 'staff' && !!p.promoPrice && p.promoPrice > 0 && p.promoPrice < p.retailPrice;
   const listPrice = pieces ? p.retailPrice : (p.ctnPrice ?? shown);
@@ -240,6 +242,7 @@ export function ProductCard({p, from = ''}: {p: Product; from?: string}) {
             </span>
             <span className="text-[11px] text-ink/55">/{pieces ? p.unit : `CTN of ${size}`}</span>
           </p>
+          {own && <p className="text-[11px] font-semibold text-brine">✓ Your price</p>}
           {lower && <p className="text-[11px] text-ink/45 line-through">{money(listPrice)}</p>}
           {pcsBreaks.length > 1 && (
             <p className="text-[11px] font-semibold text-brine">
