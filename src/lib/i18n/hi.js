@@ -597,5 +597,12 @@
     'You can refer businesses once your account is approved.': 'खाता स्वीकृत होने के बाद आप व्यवसायों को रेफ़र कर सकते हैं।',
     'Welcome: referred by {a}': 'स्वागत है: {a} ने रेफ़र किया',
     'You referred {a}': 'आपने {a} को रेफ़र किया',
+    'You have bills past their due date: {a} (oldest from {b}). Cash on delivery comes back once they are paid. Please pay this order now, online or by QR.': 'आपके कुछ बिल की तारीख निकल चुकी है: {a} ({b} से सबसे पुराना)। भुगतान होने पर कैश ऑन डिलीवरी फिर से मिलेगी। कृपया इस ऑर्डर का भुगतान अभी ऑनलाइन या QR से करें।',
+    'You have bills past their due date: {a}. Cash on delivery comes back once they are paid. Please pay this order now, online or by QR.': 'आपके कुछ बिल की तारीख निकल चुकी है: {a}। भुगतान होने पर कैश ऑन डिलीवरी फिर से मिलेगी। कृपया इस ऑर्डर का भुगतान अभी ऑनलाइन या QR से करें।',
+    'You have bills past their due date. Cash on delivery comes back once they are paid. Please pay this order now, online or by QR.': 'आपके कुछ बिल की तारीख निकल चुकी है। भुगतान होने पर कैश ऑन डिलीवरी फिर से मिलेगी। कृपया इस ऑर्डर का भुगतान अभी ऑनलाइन या QR से करें।',
+    'Orders on your account need approval from our accounts team. Please pay this order now, online or by QR.': 'आपके खाते के ऑर्डर को हमारी अकाउंट्स टीम की मंज़ूरी चाहिए। कृपया इस ऑर्डर का भुगतान अभी ऑनलाइन या QR से करें।',
+    'Your credit account is not approved yet. Please pay this order now, online or by QR.': 'आपका क्रेडिट खाता अभी स्वीकृत नहीं हुआ है। कृपया इस ऑर्डर का भुगतान अभी ऑनलाइन या QR से करें।',
+    'Your account needs attention from our accounts team. Please pay this order now, online or by QR.': 'आपके खाते पर हमारी अकाउंट्स टीम का ध्यान चाहिए। कृपया इस ऑर्डर का भुगतान अभी ऑनलाइन या QR से करें।',
+    'This order would take your account past its credit limit ({a} left). Please pay this order now, online or by QR.': 'यह ऑर्डर आपके खाते की क्रेडिट सीमा से ऊपर चला जाएगा ({a} बचा)। कृपया इस ऑर्डर का भुगतान अभी ऑनलाइन या QR से करें।',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

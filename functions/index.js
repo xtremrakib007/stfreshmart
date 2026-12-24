@@ -869,6 +869,16 @@ exports.createOrder = onCall({...opt, enforceAppCheck: checkoutAppCheckEnforced}
         if (c.toPay === 0) order.payment = {...storeCredit.PAID_BY_CREDIT};
       } else creditRef = null;
     }
+    // Cash on delivery only while the ERP account allows it (functions/pay-guard.js).
+    if (memberUid && order.payment.method === 'cod' && /^[A-Za-z0-9_-]{1,100}$/.test(outletId)) {
+      const accSnap = await tx.get(db.doc(`customerCredit/${outletId}`));
+      const g = payGuard.codAllowed(
+        accSnap.exists ? accSnap.data().account : null,
+        order.creditApplied > 0 ? order.toPay : order.total,
+        currency,
+      );
+      if (!g.ok) throw new HttpsError('failed-precondition', g.message);
+    }
     if (creditRef)
       tx.set(
         creditRef,
@@ -1827,6 +1837,7 @@ const vouchers = require('./vouchers.js');
 const storeCredit = require('./store-credit.js');
 const loyalty = require('./loyalty.js');
 const referrals = require('./referrals.js');
+const payGuard = require('./pay-guard.js');
 const billplz = require('./billplz.js');
 const urgentDelivery = require('./urgent.js');
 exports.registerBusiness = onCall(

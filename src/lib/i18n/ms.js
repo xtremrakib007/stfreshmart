@@ -597,5 +597,12 @@
     'You can refer businesses once your account is approved.': 'Anda boleh merujuk perniagaan setelah akaun anda diluluskan.',
     'Welcome: referred by {a}': 'Selamat datang: dirujuk oleh {a}',
     'You referred {a}': 'Anda merujuk {a}',
+    'You have bills past their due date: {a} (oldest from {b}). Cash on delivery comes back once they are paid. Please pay this order now, online or by QR.': 'Anda ada bil yang melepasi tarikh akhir: {a} (tertua dari {b}). Bayaran semasa penghantaran akan dibuka semula setelah ia dibayar. Sila bayar pesanan ini sekarang, dalam talian atau melalui QR.',
+    'You have bills past their due date: {a}. Cash on delivery comes back once they are paid. Please pay this order now, online or by QR.': 'Anda ada bil yang melepasi tarikh akhir: {a}. Bayaran semasa penghantaran akan dibuka semula setelah ia dibayar. Sila bayar pesanan ini sekarang, dalam talian atau melalui QR.',
+    'You have bills past their due date. Cash on delivery comes back once they are paid. Please pay this order now, online or by QR.': 'Anda ada bil yang melepasi tarikh akhir. Bayaran semasa penghantaran akan dibuka semula setelah ia dibayar. Sila bayar pesanan ini sekarang, dalam talian atau melalui QR.',
+    'Orders on your account need approval from our accounts team. Please pay this order now, online or by QR.': 'Pesanan pada akaun anda memerlukan kelulusan pasukan akaun kami. Sila bayar pesanan ini sekarang, dalam talian atau melalui QR.',
+    'Your credit account is not approved yet. Please pay this order now, online or by QR.': 'Akaun kredit anda belum diluluskan. Sila bayar pesanan ini sekarang, dalam talian atau melalui QR.',
+    'Your account needs attention from our accounts team. Please pay this order now, online or by QR.': 'Akaun anda memerlukan perhatian pasukan akaun kami. Sila bayar pesanan ini sekarang, dalam talian atau melalui QR.',
+    'This order would take your account past its credit limit ({a} left). Please pay this order now, online or by QR.': 'Pesanan ini akan melebihi had kredit akaun anda (baki {a}). Sila bayar pesanan ini sekarang, dalam talian atau melalui QR.',
   });
 })(typeof window !== 'undefined' ? window : globalThis);
