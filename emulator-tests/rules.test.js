@@ -595,7 +595,13 @@ describe('storage', () => {
 });
 
 describe('chat with us', () => {
-  const ID = 'k3j9x8w7v6u5t4s3r2q1p0aa';
+  // A fresh chat per test: chatMessageCreated can still be writing the last
+  // test's chat after the data is cleared, which would turn a create into an update.
+  let ID = '';
+  let n = 0;
+  beforeEach(() => {
+    ID = `k3j9x8w7v6u5t4s3r2q1p0${String(n++).padStart(2, '0')}`;
+  });
   const chatDoc = (uid = '') => ({
     name: 'Ah Seng',
     phone: '0123456789',
