@@ -57,6 +57,8 @@ export interface Product {
   minQty?: number;
 }
 export interface Settings {
+  /** Reorder reminders (functions/reorder.js): push on unless off; WhatsApp through the ERP. */
+  reorder?: {enabled?: boolean; whatsapp?: boolean};
   /** Loyalty points (functions/loyalty.js): earn on delivered orders, spend at checkout. */
   loyalty?: {
     enabled?: boolean;

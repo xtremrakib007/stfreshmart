@@ -1034,7 +1034,100 @@ async function rememberPurchase(uid, lines) {
   } catch (e) {
     console.warn('[buy again]', e.message);
   }
+  // Reorder reminders (functions/reorder.js): this order, and when the next is due.
+  try {
+    const wRef = db.doc(`reorderWatch/${uid}`);
+    const w = await wRef.get();
+    const orders = reorder.addOrder(w.exists ? w.data().orders : [], Date.now());
+    const gap = reorder.usualGap(orders);
+    await wRef.set(
+      {
+        orders,
+        gap: gap || null,
+        dueAt: reorder.dueAt(orders, gap),
+        last: (lines || []).slice(0, 80).map((l) => ({
+          sku: l.sku,
+          unit: l.byCarton ? 'CTN' : 'PCS',
+          qty: Number(l.qty) || 1,
+        })),
+        updatedAt: FieldValue.serverTimestamp(),
+      },
+      {merge: true},
+    );
+  } catch (e) {
+    console.warn('[reorder]', e.message);
+  }
 }
+
+// Once a day at 10 am: businesses that are late for their usual order get one
+// reminder (push, and WhatsApp through the ERP when switched on).
+exports.reorderReminders = onSchedule(
+  {
+    schedule: 'every day 10:00',
+    timeZone: LOC.timeZone,
+    region: 'asia-southeast1',
+    maxInstances: 1,
+  },
+  async () => {
+    const sSnap = await db.doc('settings/main').get();
+    const cfg = reorder.config(sSnap.exists ? sSnap.data() : {});
+    if (!cfg.enabled) return;
+    const now = Date.now();
+    const due = await db.collection('reorderWatch').where('dueAt', '<=', now).limit(300).get();
+    for (const d of due.docs) {
+      const w = d.data();
+      const last = (w.orders || [])[(w.orders || []).length - 1] || 0;
+      try {
+        // Long past due (more than three of their gaps): they stopped ordering; no reminder.
+        const stale = now > last + Number(w.gap || 0) * 3 * reorder.DAY;
+        const u = await db.doc(`users/${d.id}`).get();
+        const ok =
+          !stale &&
+          w.off !== true &&
+          w.remindedFor !== last &&
+          u.exists &&
+          u.data().role === 'customer' &&
+          u.data().active === true;
+        if (ok) {
+          const path = reorder.reorderPath(w.last);
+          const devices = await devicesOf(d.id);
+          if (devices.length) await sendToDevices(devices, reorder.reorderPush(w.gap, path));
+          if (cfg.whatsapp && u.data().phone)
+            await db
+              .doc(`reorderNudges/${d.id}_${last}`)
+              .create({
+                uid: d.id,
+                phone: String(u.data().phone),
+                name: String(u.data().name || ''),
+                path,
+                days: Math.round(Number(w.gap) || 0),
+                status: 'new',
+                createdAt: FieldValue.serverTimestamp(),
+              })
+              .catch((e) => {
+                if (e.code !== 6) throw e;
+              });
+        }
+        await d.ref.update({
+          dueAt: null,
+          ...(ok ? {remindedFor: last, remindedAt: FieldValue.serverTimestamp()} : {}),
+        });
+      } catch (e) {
+        console.warn('[reorder reminder]', d.id, e.message);
+      }
+    }
+  },
+);
+
+// My account → Reorder reminders: the customer turns them off or on.
+exports.setReorderReminders = onCall(opt, async (req) => {
+  if (!req.auth) throw new HttpsError('unauthenticated', 'Log in first.');
+  const on = req.data?.on === true;
+  await db
+    .doc(`reorderWatch/${req.auth.uid}`)
+    .set({off: !on, updatedAt: FieldValue.serverTimestamp()}, {merge: true});
+  return {on};
+});
 
 // The price lists a customer type may use for a SKU (see pricing.js).
 // `get` is ref.get() outside a transaction and tx.get(ref) inside one.
@@ -1837,6 +1930,7 @@ const vouchers = require('./vouchers.js');
 const storeCredit = require('./store-credit.js');
 const loyalty = require('./loyalty.js');
 const referrals = require('./referrals.js');
+const reorder = require('./reorder.js');
 const payGuard = require('./pay-guard.js');
 const billplz = require('./billplz.js');
 const urgentDelivery = require('./urgent.js');
