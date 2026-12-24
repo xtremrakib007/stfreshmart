@@ -26,6 +26,7 @@ import {ONLINE_BANKING, QR_NAME} from '@/lib/local';
 import {linkPush} from '@/lib/push';
 import {PushPrompt} from '../push-prompt';
 import {config as loyaltyConfig, redeem, earnFor} from '@/lib/loyalty';
+import {codAllowed} from '@/lib/pay-guard';
 const M = {
   standard: 'STANDARD DELIVERY',
   urgent: 'URGENT DELIVERY',
@@ -209,6 +210,13 @@ export default function Checkout() {
   const [receipt, setReceipt] = useState<File | null>(null);
   // Online banking (Billplz, FPX) only for Malaysian shops that set it up.
   const onlinePay = !!settings.onlinePay && ONLINE_BANKING;
+  // Cash on delivery only while the ERP account allows it; otherwise pay now.
+  const codCheck = codAllowed(
+    credit?.account ?? null,
+    Math.max(0, toPay - creditUse),
+    settings.currency,
+  );
+  const payChoice = !codCheck.ok && pay === 'cod' ? (onlinePay ? 'online' : 'qr') : pay;
   const dates = dl.cfg.days.length ? deliveryDates(dl.cfg, dl.today, dl.hour, 12) : [];
   const F = (k: string, l: string, type = 'text', req = false) => (
     <div key={k}>
@@ -253,7 +261,7 @@ export default function Checkout() {
       setErr(rule || fee.error || timeRule);
       return;
     }
-    if (pay === 'qr' && !allCredit && payRef.trim().length < 4) {
+    if (payChoice === 'qr' && !allCredit && payRef.trim().length < 4) {
       setErr('Enter the payment reference from your banking app (at least 4 characters).');
       return;
     }
@@ -272,7 +280,7 @@ export default function Checkout() {
 
     // The receipt photo goes up first; the order keeps where it is (staff can see it).
     let receiptPath = '';
-    if (pay === 'qr' && !allCredit && receipt) {
+    if (payChoice === 'qr' && !allCredit && receipt) {
       try {
         const ext = (receipt.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
         const id = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) =>
@@ -296,9 +304,9 @@ export default function Checkout() {
       ...(ptsValue > 0 ? {usePoints: true} : {}),
       payment: allCredit
         ? {method: 'cod'}
-        : pay === 'qr'
+        : payChoice === 'qr'
           ? {method: 'qr', ref: payRef.trim(), ...(receiptPath ? {receiptPath} : {})}
-          : pay === 'online'
+          : payChoice === 'online'
             ? {method: 'online'}
             : {method: 'cod'},
       // Pieces and cartons by product, as createOrder expects.
@@ -818,10 +826,34 @@ export default function Checkout() {
               </p>
             ) : (
               <>
-                <div className={'grid gap-2 ' + (onlinePay ? 'grid-cols-3' : 'grid-cols-2')}>
+                {!codCheck.ok && (
+                  <p
+                    role="alert"
+                    className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+                  >
+                    {codCheck.message}
+                  </p>
+                )}
+                <div
+                  className={
+                    'grid gap-2 ' +
+                    ((onlinePay ? 1 : 0) + (codCheck.ok ? 1 : 0) === 2
+                      ? 'grid-cols-3'
+                      : (onlinePay ? 1 : 0) + (codCheck.ok ? 1 : 0) === 1
+                        ? 'grid-cols-2'
+                        : 'grid-cols-1')
+                  }
+                >
                   {(
                     [
-                      ['cod', m === 'pickup' ? '💵 Pay when you collect' : '💵 Cash on delivery'],
+                      ...(codCheck.ok
+                        ? ([
+                            [
+                              'cod',
+                              m === 'pickup' ? '💵 Pay when you collect' : '💵 Cash on delivery',
+                            ],
+                          ] as const)
+                        : []),
                       ['qr', `📱 ${QR_NAME}`],
                       ...(onlinePay ? ([['online', '🏦 Online banking (FPX)']] as const) : []),
                     ] as const
@@ -832,7 +864,7 @@ export default function Checkout() {
                       onClick={() => setPay(k)}
                       className={
                         'rounded-lg border px-2 py-2.5 text-sm font-semibold transition-colors ' +
-                        (pay === k
+                        (payChoice === k
                           ? 'border-brine bg-brine/10 text-brine ring-1 ring-brine'
                           : 'border-line bg-white hover:border-brine/40')
                       }
@@ -841,13 +873,13 @@ export default function Checkout() {
                     </button>
                   ))}
                 </div>
-                {pay === 'online' && (
+                {payChoice === 'online' && (
                   <p className="rounded-xl border border-line bg-white p-3 text-sm text-ink/70">
                     After you place the order you go to Billplz to pay with your bank (FPX), card or
                     e-wallet. We confirm the payment automatically.
                   </p>
                 )}
-                {pay === 'qr' && (
+                {payChoice === 'qr' && (
                   <div className="space-y-3 rounded-xl border border-line bg-white p-4 text-sm">
                     {settings.qrImageUrl ? (
                       <>

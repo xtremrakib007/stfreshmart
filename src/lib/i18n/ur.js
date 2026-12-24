@@ -603,5 +603,12 @@
     'We learn how often you order after your third order.': 'تیسرے آرڈر کے بعد ہم جان لیتے ہیں کہ آپ کتنی بار آرڈر کرتے ہیں۔',
     'Time to restock?': 'اسٹاک بھرنے کا وقت؟',
     'You usually order every {n} days. Your last order is ready: tap to check it and order again.': 'آپ عام طور پر ہر {n} دن میں آرڈر کرتے ہیں۔ آپ کا پچھلا آرڈر تیار ہے: چیک کرنے اور دوبارہ آرڈر کرنے کے لیے ٹیپ کریں۔',
+    'You have bills past their due date: {a} (oldest from {b}). Cash on delivery comes back once they are paid. Please pay this order now, online or by QR.': 'آپ کے کچھ بلوں کی تاریخ گزر چکی ہے: {a} ({b} سے سب سے پرانا)۔ ادائیگی کے بعد کیش آن ڈیلیوری دوبارہ دستیاب ہوگی۔ براہ کرم اس آرڈر کی ادائیگی ابھی آن لائن یا QR سے کریں۔',
+    'You have bills past their due date: {a}. Cash on delivery comes back once they are paid. Please pay this order now, online or by QR.': 'آپ کے کچھ بلوں کی تاریخ گزر چکی ہے: {a}۔ ادائیگی کے بعد کیش آن ڈیلیوری دوبارہ دستیاب ہوگی۔ براہ کرم اس آرڈر کی ادائیگی ابھی آن لائن یا QR سے کریں۔',
+    'You have bills past their due date. Cash on delivery comes back once they are paid. Please pay this order now, online or by QR.': 'آپ کے کچھ بلوں کی تاریخ گزر چکی ہے۔ ادائیگی کے بعد کیش آن ڈیلیوری دوبارہ دستیاب ہوگی۔ براہ کرم اس آرڈر کی ادائیگی ابھی آن لائن یا QR سے کریں۔',
+    'Orders on your account need approval from our accounts team. Please pay this order now, online or by QR.': 'آپ کے اکاؤنٹ کے آرڈرز کو ہماری اکاؤنٹس ٹیم کی منظوری درکار ہے۔ براہ کرم اس آرڈر کی ادائیگی ابھی آن لائن یا QR سے کریں۔',
+    'Your credit account is not approved yet. Please pay this order now, online or by QR.': 'آپ کا کریڈٹ اکاؤنٹ ابھی منظور نہیں ہوا۔ براہ کرم اس آرڈر کی ادائیگی ابھی آن لائن یا QR سے کریں۔',
+    'Your account needs attention from our accounts team. Please pay this order now, online or by QR.': 'آپ کے اکاؤنٹ پر ہماری اکاؤنٹس ٹیم کی توجہ درکار ہے۔ براہ کرم اس آرڈر کی ادائیگی ابھی آن لائن یا QR سے کریں۔',
+    'This order would take your account past its credit limit ({a} left). Please pay this order now, online or by QR.': 'یہ آرڈر آپ کے اکاؤنٹ کی کریڈٹ حد سے تجاوز کر جائے گا ({a} باقی)۔ براہ کرم اس آرڈر کی ادائیگی ابھی آن لائن یا QR سے کریں۔',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

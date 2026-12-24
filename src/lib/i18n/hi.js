@@ -603,5 +603,12 @@
     'We learn how often you order after your third order.': 'तीसरे ऑर्डर के बाद हम जान लेते हैं कि आप कितनी बार ऑर्डर करते हैं।',
     'Time to restock?': 'स्टॉक भरने का समय?',
     'You usually order every {n} days. Your last order is ready: tap to check it and order again.': 'आप आमतौर पर हर {n} दिन में ऑर्डर करते हैं। आपका पिछला ऑर्डर तैयार है: जांचने और दोबारा ऑर्डर करने के लिए टैप करें।',
+    'You have bills past their due date: {a} (oldest from {b}). Cash on delivery comes back once they are paid. Please pay this order now, online or by QR.': 'आपके कुछ बिल की तारीख निकल चुकी है: {a} ({b} से सबसे पुराना)। भुगतान होने पर कैश ऑन डिलीवरी फिर से मिलेगी। कृपया इस ऑर्डर का भुगतान अभी ऑनलाइन या QR से करें।',
+    'You have bills past their due date: {a}. Cash on delivery comes back once they are paid. Please pay this order now, online or by QR.': 'आपके कुछ बिल की तारीख निकल चुकी है: {a}। भुगतान होने पर कैश ऑन डिलीवरी फिर से मिलेगी। कृपया इस ऑर्डर का भुगतान अभी ऑनलाइन या QR से करें।',
+    'You have bills past their due date. Cash on delivery comes back once they are paid. Please pay this order now, online or by QR.': 'आपके कुछ बिल की तारीख निकल चुकी है। भुगतान होने पर कैश ऑन डिलीवरी फिर से मिलेगी। कृपया इस ऑर्डर का भुगतान अभी ऑनलाइन या QR से करें।',
+    'Orders on your account need approval from our accounts team. Please pay this order now, online or by QR.': 'आपके खाते के ऑर्डर को हमारी अकाउंट्स टीम की मंज़ूरी चाहिए। कृपया इस ऑर्डर का भुगतान अभी ऑनलाइन या QR से करें।',
+    'Your credit account is not approved yet. Please pay this order now, online or by QR.': 'आपका क्रेडिट खाता अभी स्वीकृत नहीं हुआ है। कृपया इस ऑर्डर का भुगतान अभी ऑनलाइन या QR से करें।',
+    'Your account needs attention from our accounts team. Please pay this order now, online or by QR.': 'आपके खाते पर हमारी अकाउंट्स टीम का ध्यान चाहिए। कृपया इस ऑर्डर का भुगतान अभी ऑनलाइन या QR से करें।',
+    'This order would take your account past its credit limit ({a} left). Please pay this order now, online or by QR.': 'यह ऑर्डर आपके खाते की क्रेडिट सीमा से ऊपर चला जाएगा ({a} बचा)। कृपया इस ऑर्डर का भुगतान अभी ऑनलाइन या QR से करें।',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

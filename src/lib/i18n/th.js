@@ -603,5 +603,12 @@
     'We learn how often you order after your third order.': 'เราจะรู้รอบการสั่งซื้อของคุณหลังคำสั่งซื้อที่สาม',
     'Time to restock?': 'ถึงเวลาเติมสต็อกแล้วหรือยัง?',
     'You usually order every {n} days. Your last order is ready: tap to check it and order again.': 'ปกติคุณสั่งซื้อทุก {n} วัน คำสั่งซื้อล่าสุดของคุณพร้อมแล้ว: แตะเพื่อตรวจสอบและสั่งซื้ออีกครั้ง',
+    'You have bills past their due date: {a} (oldest from {b}). Cash on delivery comes back once they are paid. Please pay this order now, online or by QR.': 'คุณมีบิลที่เลยกำหนดชำระ: {a} (เก่าสุดตั้งแต่ {b}) เก็บเงินปลายทางจะใช้ได้อีกครั้งเมื่อชำระแล้ว โปรดชำระคำสั่งซื้อนี้ตอนนี้ ทางออนไลน์หรือ QR',
+    'You have bills past their due date: {a}. Cash on delivery comes back once they are paid. Please pay this order now, online or by QR.': 'คุณมีบิลที่เลยกำหนดชำระ: {a} เก็บเงินปลายทางจะใช้ได้อีกครั้งเมื่อชำระแล้ว โปรดชำระคำสั่งซื้อนี้ตอนนี้ ทางออนไลน์หรือ QR',
+    'You have bills past their due date. Cash on delivery comes back once they are paid. Please pay this order now, online or by QR.': 'คุณมีบิลที่เลยกำหนดชำระ เก็บเงินปลายทางจะใช้ได้อีกครั้งเมื่อชำระแล้ว โปรดชำระคำสั่งซื้อนี้ตอนนี้ ทางออนไลน์หรือ QR',
+    'Orders on your account need approval from our accounts team. Please pay this order now, online or by QR.': 'คำสั่งซื้อในบัญชีของคุณต้องได้รับอนุมัติจากฝ่ายบัญชี โปรดชำระคำสั่งซื้อนี้ตอนนี้ ทางออนไลน์หรือ QR',
+    'Your credit account is not approved yet. Please pay this order now, online or by QR.': 'บัญชีเครดิตของคุณยังไม่ได้รับอนุมัติ โปรดชำระคำสั่งซื้อนี้ตอนนี้ ทางออนไลน์หรือ QR',
+    'Your account needs attention from our accounts team. Please pay this order now, online or by QR.': 'บัญชีของคุณต้องได้รับการตรวจสอบจากฝ่ายบัญชี โปรดชำระคำสั่งซื้อนี้ตอนนี้ ทางออนไลน์หรือ QR',
+    'This order would take your account past its credit limit ({a} left). Please pay this order now, online or by QR.': 'คำสั่งซื้อนี้จะเกินวงเงินเครดิตของบัญชีคุณ (เหลือ {a}) โปรดชำระคำสั่งซื้อนี้ตอนนี้ ทางออนไลน์หรือ QR',
   });
 })(typeof window !== 'undefined' ? window : globalThis);
