@@ -15,9 +15,9 @@ const DEFAULT_STAFF_ROLE = 'office';
 
 /** Admin tabs each job role sees (admins see all). */
 const TABS = {
-  sr: ['Orders', 'Chats', 'Products'],
-  office: ['Dashboard', 'Orders', 'Problems', 'Chats', 'Products', 'Inventory'],
-  rm: ['Dashboard', 'Orders', 'Problems', 'Chats', 'Products', 'Inventory'],
+  sr: ['Orders', 'Lists', 'Chats', 'Products'],
+  office: ['Dashboard', 'Orders', 'Lists', 'Problems', 'Chats', 'Products', 'Inventory'],
+  rm: ['Dashboard', 'Orders', 'Lists', 'Problems', 'Chats', 'Products', 'Inventory'],
   storeman: ['Dashboard', 'Orders', 'Products', 'Inventory'],
   delivery: ['Orders'],
 };
@@ -60,7 +60,15 @@ function canChat(profile) {
   return TABS[staffRoleOf(profile)]?.includes('Chats') === true;
 }
 
+/** Whether this profile turns customers' photo and voice lists into orders (functions/list-orders.js). */
+function canPrepareLists(profile) {
+  if (!profile || profile.active !== true) return false;
+  if (profile.role === 'admin') return true;
+  return profile.role === 'staff' && TABS[staffRoleOf(profile)]?.includes('Lists') === true;
+}
+
 module.exports = {
+  canPrepareLists,
   STAFF_ROLES,
   DEFAULT_STAFF_ROLE,
   staffRoleOf,

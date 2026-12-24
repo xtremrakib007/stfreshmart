@@ -416,6 +416,13 @@ service cloud.firestore {
         && (isStaff() || resource.data.referrer == request.auth.uid);
       allow write: if false;
     }
+    // Order by photo or voice note (functions/list-orders.js): the customer
+    // who sent it and staff read it; only sendOrderList / prepareOrderList write.
+    match /listOrders/{id} {
+      allow read: if request.auth != null
+        && (isStaff() || resource.data.uid == request.auth.uid);
+      allow write: if false;
+    }
     match /loyalty/{uid} {
       allow read: if request.auth != null && (request.auth.uid == uid || isStaff());
       allow write: if false;

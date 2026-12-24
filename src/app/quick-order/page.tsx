@@ -166,6 +166,16 @@ export default function QuickOrder() {
         title="Quick order"
         sub="Type or paste your order, or reorder one of your lists in one tap."
       />
+      <Link
+        href="/send-list"
+        className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-white p-4 text-sm hover:border-brine/40"
+      >
+        <span>
+          <span className="font-semibold">📸 Send a photo or voice note of your list</span>
+          <span className="block text-ink/65">We turn it into an order for you to check.</span>
+        </span>
+        <span aria-hidden="true">→</span>
+      </Link>
 
       {/* Standing orders (src/lib/standing-orders.ts) */}
       {user && plans.length > 0 && (

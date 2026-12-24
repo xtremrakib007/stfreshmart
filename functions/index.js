@@ -1931,6 +1931,7 @@ const storeCredit = require('./store-credit.js');
 const loyalty = require('./loyalty.js');
 const referrals = require('./referrals.js');
 const reorder = require('./reorder.js');
+const listOrders = require('./list-orders.js');
 const payGuard = require('./pay-guard.js');
 const billplz = require('./billplz.js');
 const urgentDelivery = require('./urgent.js');
@@ -2369,6 +2370,120 @@ exports.orderProblemPush = onDocumentUpdated(
     }
   },
 );
+
+// ═══ Order by photo or voice note (functions/list-orders.js) ═══
+// A logged-in customer sends photos of a list or a voice note.
+exports.sendOrderList = onCall(opt, async (req) => {
+  if (!req.auth) throw new HttpsError('unauthenticated', 'Log in to send your list.');
+  const uid = req.auth.uid;
+  const u = await db.doc(`users/${uid}`).get();
+  if (!u.exists || u.data().role !== 'customer' || u.data().active !== true)
+    throw new HttpsError('permission-denied', 'Log in with your shop account to send your list.');
+  const checked = listOrders.checkSend(req.data || {});
+  if (checked.error) throw new HttpsError('invalid-argument', checked.error);
+  const open = await db
+    .collection('listOrders')
+    .where('uid', '==', uid)
+    .where('status', '==', 'new')
+    .limit(listOrders.MAX_OPEN)
+    .get();
+  if (open.size >= listOrders.MAX_OPEN)
+    throw new HttpsError(
+      'resource-exhausted',
+      'You have lists we have not prepared yet. Please wait for them.',
+    );
+  // Only files uploaded for this (lists/…, a photo or an audio), with a link staff can open.
+  const bucket = admin.storage().bucket();
+  const files = [];
+  for (const path of checked.paths) {
+    const file = bucket.file(path);
+    const [meta] = await file.getMetadata().catch(() => [null]);
+    const kind = meta ? listOrders.kindOf(meta.contentType) : '';
+    if (!kind) throw new HttpsError('invalid-argument', 'A file did not upload. Try again.');
+    files.push({path, kind, url: await getDownloadURL(file)});
+  }
+  const ref = db.collection('listOrders').doc();
+  const code = listOrders.listRef(ref.id);
+  const name = String(u.data().name || '').slice(0, 120);
+  await ref.create({
+    uid,
+    name,
+    phone: String(u.data().phone || ''),
+    ref: code,
+    files,
+    note: checked.note,
+    status: 'new',
+    createdAt: FieldValue.serverTimestamp(),
+  });
+  try {
+    const staff = await db
+      .collection('users')
+      .where('role', 'in', ['admin', 'staff'])
+      .limit(40)
+      .get();
+    const uids = staff.docs.filter((x) => staffRoles.canPrepareLists(x.data())).map((x) => x.id);
+    const devices = (await Promise.all(uids.map((x) => devicesOf(x)))).flat();
+    if (devices.length) await sendToDevices(devices, listOrders.staffPush(name, code));
+  } catch (e) {
+    console.warn('[list push]', e.message);
+  }
+  return {id: ref.id, ref: code};
+});
+
+// Staff send the products back (ready), or say why they cannot (closed).
+exports.prepareOrderList = onCall(opt, async (req) => {
+  if (!req.auth) throw new HttpsError('unauthenticated', 'Log in first.');
+  const me = await db.doc(`users/${req.auth.uid}`).get();
+  if (!me.exists || !staffRoles.canPrepareLists(me.data()))
+    throw new HttpsError('permission-denied', 'Your job role cannot prepare order lists.');
+  const id = String(req.data?.id || '');
+  if (!/^[A-Za-z0-9]{10,40}$/.test(id)) throw new HttpsError('invalid-argument', 'Which list?');
+  const reply = String(req.data?.reply || '')
+    .trim()
+    .slice(0, 300);
+  const close = req.data?.action === 'close';
+  let lines = [];
+  if (!close) {
+    const asked = Array.isArray(req.data?.lines) ? req.data.lines : [];
+    const skus = [...new Set(asked.map((l) => String((l && l.sku) || '')).filter(Boolean))].slice(
+      0,
+      80,
+    );
+    const snaps = skus.length ? await db.getAll(...skus.map((x) => db.doc(`products/${x}`))) : [];
+    const known = new Set(snaps.filter((x) => x.exists).map((x) => x.id));
+    lines = listOrders.cleanLines(asked, known);
+    if (!lines.length) throw new HttpsError('invalid-argument', 'Add at least one product.');
+  } else if (reply.length < 3) throw new HttpsError('invalid-argument', 'Tell the customer why.');
+  const ref = db.doc(`listOrders/${id}`);
+  const out = await db.runTransaction(async (tx) => {
+    const l = await tx.get(ref);
+    if (!l.exists) throw new HttpsError('not-found', 'No such list.');
+    if (l.data().status !== 'new')
+      throw new HttpsError('failed-precondition', 'Someone already answered this list.');
+    const path = close ? '' : listOrders.listPath(lines, l.data().ref);
+    tx.update(ref, {
+      status: close ? 'closed' : 'ready',
+      lines,
+      reply,
+      path,
+      preparedBy: req.auth.uid,
+      preparedByName: String(me.data().name || '').slice(0, 80),
+      preparedAt: FieldValue.serverTimestamp(),
+    });
+    return {uid: l.data().uid, code: l.data().ref, path};
+  });
+  try {
+    const devices = await devicesOf(out.uid);
+    if (devices.length)
+      await sendToDevices(
+        devices,
+        close ? listOrders.closedPush(out.code, reply) : listOrders.readyPush(out.code, out.path),
+      );
+  } catch (e) {
+    console.warn('[list push]', e.message);
+  }
+  return {ok: true, path: out.path};
+});
 
 // The product's rating from its approved reviews (productRatings/{productId}).
 exports.productReviewWritten = onDocumentWritten(

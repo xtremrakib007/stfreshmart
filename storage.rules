@@ -59,6 +59,17 @@ service firebase.storage {
       allow read: if isActiveStaff();
       allow update, delete: if false;
     }
+    // Order by photo or voice note: a logged-in customer adds photos of a
+    // list or a voice note (never replaced); only active staff open them.
+    match /lists/{file} {
+      allow create: if request.auth != null
+        && resource == null
+        && file.matches('[A-Za-z0-9_-]{10,60}[.](jpg|jpeg|png|webp|heic|heif|m4a|mp3|aac|ogg|webm|wav|mp4)')
+        && request.resource.size > 0 && request.resource.size < 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp|heic|heif)|audio/(mpeg|mp4|aac|ogg|webm|wav|x-m4a)');
+      allow read: if isActiveStaff();
+      allow update, delete: if false;
+    }
     // Payment receipts customers add at checkout: anyone may add one (an image,
     // never replaced); only active staff and admins can see them.
     match /receipts/{file} {
