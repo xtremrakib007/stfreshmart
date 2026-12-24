@@ -1418,3 +1418,42 @@ describe('order by photo or voice note (functions/list-orders.js)', () => {
     );
   });
 });
+
+describe('several buyers per business (functions/buyers.js)', () => {
+  test('the owner reads their buyers and approvals; buyers do not see the credit', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const d = ctx.firestore();
+      await setDoc(doc(d, 'users/byOwner'), {role: 'customer', active: true, erpOutletId: 'BO1'});
+      await setDoc(doc(d, 'users/byBuyer'), {
+        role: 'customer',
+        active: true,
+        erpOutletId: 'BO1',
+        buyerOf: 'byOwner',
+      });
+      await setDoc(doc(d, 'users/byOther'), {role: 'customer', active: true, erpOutletId: 'BO2'});
+      await setDoc(doc(d, 'customerCredit/BO1'), {balance: 50});
+      await setDoc(doc(d, 'orderApprovals/a1'), {
+        ownerUid: 'byOwner',
+        buyerUid: 'byBuyer',
+        status: 'waiting',
+        total: 900,
+      });
+    });
+    await assertSucceeds(getDoc(doc(as('byOwner'), 'users/byBuyer')));
+    await assertSucceeds(
+      getDocs(query(collection(as('byOwner'), 'users'), where('buyerOf', '==', 'byOwner'))),
+    );
+    await assertFails(getDoc(doc(as('byOther'), 'users/byBuyer')));
+    await assertFails(getDoc(doc(as('byBuyer'), 'users/byOwner')));
+    await assertSucceeds(getDoc(doc(as('byOwner'), 'customerCredit/BO1')));
+    await assertFails(getDoc(doc(as('byBuyer'), 'customerCredit/BO1')), 'no balance for buyers');
+    await assertSucceeds(getDoc(doc(as('byOwner'), 'orderApprovals/a1')));
+    await assertSucceeds(getDoc(doc(as('byBuyer'), 'orderApprovals/a1')));
+    await assertFails(getDoc(doc(as('byOther'), 'orderApprovals/a1')));
+    await assertFails(updateDoc(doc(as('byOwner'), 'orderApprovals/a1'), {status: 'approved'}));
+    await assertFails(updateDoc(doc(as('byOwner'), 'users/byBuyer'), {orderLimit: 1}));
+    await assertFails(
+      setDoc(doc(as('byOwner'), 'users/byNew'), {role: 'customer', buyerOf: 'byOwner'}),
+    );
+  });
+});
