@@ -1,4 +1,5 @@
 'use client';
+import {DocumentsCard, MyPricesCard} from './documents';
 import {BuyerCard, BuyersCard} from './buyers';
 import Link from 'next/link';
 import {useStore, StoreCredit, Points} from '@/lib/store';
@@ -325,6 +326,7 @@ export default function Account() {
           limit={buyer.limit}
           currency={settings.currency}
         />
+        <MyPricesCard />
         <PointsCard points={points} settings={settings} />
         {user && <ReorderCard uid={user.uid} settings={settings} />}
       </div>
@@ -338,6 +340,7 @@ export default function Account() {
           shop.
         </p>
         <CreditCard credit={credit} currency={settings.currency} />
+        <MyPricesCard />
         <PointsCard points={points} settings={settings} />
         {user && <ReferCard uid={user.uid} settings={settings} />}
         {user && <ReorderCard uid={user.uid} settings={settings} />}
@@ -352,12 +355,16 @@ export default function Account() {
           Open in a new tab
         </a>
       </div>
+      <DocumentsCard portalUrl={portalUrl} />
       <CreditCard credit={credit} currency={settings.currency} />
+      <MyPricesCard />
       <PointsCard points={points} settings={settings} />
       {user && <BuyersCard uid={user.uid} currency={settings.currency} />}
       {user && <ReferCard uid={user.uid} settings={settings} />}
       {user && <ReorderCard uid={user.uid} settings={settings} />}
-      <p className="text-sm text-ink/70">Your orders, deliveries, invoices and balance.</p>
+      <p id="my-orders" className="scroll-mt-24 text-sm text-ink/70">
+        Your orders, deliveries, invoices and balance.
+      </p>
       <iframe
         src={portalUrl}
         title="My orders, deliveries and balance"
