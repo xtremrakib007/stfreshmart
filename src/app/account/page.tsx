@@ -1,4 +1,5 @@
 'use client';
+import {BuyerCard, BuyersCard} from './buyers';
 import Link from 'next/link';
 import {useStore, StoreCredit, Points} from '@/lib/store';
 import {config as loyaltyConfig, valueOf} from '@/lib/loyalty';
@@ -264,8 +265,17 @@ function DeleteLink() {
 // progress, invoices, payments and balance. It is the same page as the
 // link STSB sends them on WhatsApp, shown inside the shop.
 export default function Account() {
-  const {user, member, mustChangePassword, pendingApproval, portalUrl, credit, settings, points} =
-    useStore();
+  const {
+    user,
+    member,
+    mustChangePassword,
+    pendingApproval,
+    portalUrl,
+    credit,
+    settings,
+    points,
+    buyer,
+  } = useStore();
   if (user && pendingApproval && !mustChangePassword)
     return (
       <div className="mx-auto max-w-sm space-y-3 py-10 text-center">
@@ -304,6 +314,21 @@ export default function Account() {
         </Link>
       </div>
     );
+  // A buyer of a business account (functions/buyers.js): no balance or portal.
+  if (user && buyer)
+    return (
+      <div className="mx-auto max-w-2xl space-y-3 py-4">
+        <h1 className="text-2xl font-bold">My account</h1>
+        <BuyerCard
+          uid={user.uid}
+          businessName={buyer.businessName}
+          limit={buyer.limit}
+          currency={settings.currency}
+        />
+        <PointsCard points={points} settings={settings} />
+        {user && <ReorderCard uid={user.uid} settings={settings} />}
+      </div>
+    );
   if (!portalUrl)
     return (
       <div className="mx-auto max-w-sm space-y-3 py-10 text-center">
@@ -329,6 +354,7 @@ export default function Account() {
       </div>
       <CreditCard credit={credit} currency={settings.currency} />
       <PointsCard points={points} settings={settings} />
+      {user && <BuyersCard uid={user.uid} currency={settings.currency} />}
       {user && <ReferCard uid={user.uid} settings={settings} />}
       {user && <ReorderCard uid={user.uid} settings={settings} />}
       <p className="text-sm text-ink/70">Your orders, deliveries, invoices and balance.</p>

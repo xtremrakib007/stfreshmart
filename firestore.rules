@@ -143,8 +143,9 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
     match /users/{uid} {
+      // The owner of a business account also reads its buyers (functions/buyers.js).
       allow read: if request.auth != null
-        && (request.auth.uid == uid || isAdmin());
+        && (request.auth.uid == uid || isAdmin() || resource.data.get('buyerOf', '') == request.auth.uid);
       // Written only by trusted functions. A customer's account is set up
       // (mustChangePassword cleared) by verifyLoginCode, after a WhatsApp
       // login code proves they hold the outlet's phone.
@@ -392,10 +393,12 @@ service cloud.firestore {
     }
     // "Buy again": a customer's own purchase history (written by createOrder).
     // Account credit (functions/store-credit.js): written by the ERP's server
-    // and checkout only; the customer of that ERP account and staff read it.
+    // and checkout only; the customer of that ERP account and staff read it
+    // (not its buyers: functions/buyers.js).
     match /customerCredit/{outletId} {
       allow read: if signed()
         && (isStaff() || (me().role == 'customer' && me().get('signupPending', false) != true
+            && me().get('buyerOf', '') == ''
             && me().get('erpOutletId', '') == outletId));
       allow write: if false;
     }
@@ -421,6 +424,13 @@ service cloud.firestore {
     match /listOrders/{id} {
       allow read: if request.auth != null
         && (isStaff() || resource.data.uid == request.auth.uid);
+      allow write: if false;
+    }
+    // A buyer's order waiting for the owner's approval (functions/buyers.js):
+    // the buyer and the owner read it; only the callables write it.
+    match /orderApprovals/{id} {
+      allow read: if request.auth != null
+        && (resource.data.buyerUid == request.auth.uid || resource.data.ownerUid == request.auth.uid);
       allow write: if false;
     }
     match /loyalty/{uid} {
