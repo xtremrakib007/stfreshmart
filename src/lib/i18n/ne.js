@@ -597,5 +597,12 @@
     'You can refer businesses once your account is approved.': 'खाता स्वीकृत भएपछि तपाईं व्यवसाय सिफारिस गर्न सक्नुहुन्छ।',
     'Welcome: referred by {a}': 'स्वागत छ: {a} ले सिफारिस गर्नुभयो',
     'You referred {a}': 'तपाईंले {a} लाई सिफारिस गर्नुभयो',
+    'You have bills past their due date: {a} (oldest from {b}). Cash on delivery comes back once they are paid. Please pay this order now, online or by QR.': 'तपाईंका केही बिलको म्याद नाघेको छ: {a} ({b} देखिको सबैभन्दा पुरानो)। भुक्तानी भएपछि क्यास अन डेलिभरी फेरि खुल्छ। कृपया यो अर्डरको भुक्तानी अहिले अनलाइन वा QR बाट गर्नुहोस्।',
+    'You have bills past their due date: {a}. Cash on delivery comes back once they are paid. Please pay this order now, online or by QR.': 'तपाईंका केही बिलको म्याद नाघेको छ: {a}। भुक्तानी भएपछि क्यास अन डेलिभरी फेरि खुल्छ। कृपया यो अर्डरको भुक्तानी अहिले अनलाइन वा QR बाट गर्नुहोस्।',
+    'You have bills past their due date. Cash on delivery comes back once they are paid. Please pay this order now, online or by QR.': 'तपाईंका केही बिलको म्याद नाघेको छ। भुक्तानी भएपछि क्यास अन डेलिभरी फेरि खुल्छ। कृपया यो अर्डरको भुक्तानी अहिले अनलाइन वा QR बाट गर्नुहोस्।',
+    'Orders on your account need approval from our accounts team. Please pay this order now, online or by QR.': 'तपाईंको खाताका अर्डरलाई हाम्रो लेखा टोलीको स्वीकृति चाहिन्छ। कृपया यो अर्डरको भुक्तानी अहिले अनलाइन वा QR बाट गर्नुहोस्।',
+    'Your credit account is not approved yet. Please pay this order now, online or by QR.': 'तपाईंको क्रेडिट खाता अझै स्वीकृत भएको छैन। कृपया यो अर्डरको भुक्तानी अहिले अनलाइन वा QR बाट गर्नुहोस्।',
+    'Your account needs attention from our accounts team. Please pay this order now, online or by QR.': 'तपाईंको खातामा हाम्रो लेखा टोलीको ध्यान चाहिन्छ। कृपया यो अर्डरको भुक्तानी अहिले अनलाइन वा QR बाट गर्नुहोस्।',
+    'This order would take your account past its credit limit ({a} left). Please pay this order now, online or by QR.': 'यो अर्डरले तपाईंको खाताको क्रेडिट सीमा नाघ्छ ({a} बाँकी)। कृपया यो अर्डरको भुक्तानी अहिले अनलाइन वा QR बाट गर्नुहोस्।',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

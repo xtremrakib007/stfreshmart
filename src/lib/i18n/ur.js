@@ -597,5 +597,12 @@
     'You can refer businesses once your account is approved.': 'اکاؤنٹ منظور ہونے کے بعد آپ کاروبار ریفر کر سکتے ہیں۔',
     'Welcome: referred by {a}': 'خوش آمدید: {a} نے ریفر کیا',
     'You referred {a}': 'آپ نے {a} کو ریفر کیا',
+    'You have bills past their due date: {a} (oldest from {b}). Cash on delivery comes back once they are paid. Please pay this order now, online or by QR.': 'آپ کے کچھ بلوں کی تاریخ گزر چکی ہے: {a} ({b} سے سب سے پرانا)۔ ادائیگی کے بعد کیش آن ڈیلیوری دوبارہ دستیاب ہوگی۔ براہ کرم اس آرڈر کی ادائیگی ابھی آن لائن یا QR سے کریں۔',
+    'You have bills past their due date: {a}. Cash on delivery comes back once they are paid. Please pay this order now, online or by QR.': 'آپ کے کچھ بلوں کی تاریخ گزر چکی ہے: {a}۔ ادائیگی کے بعد کیش آن ڈیلیوری دوبارہ دستیاب ہوگی۔ براہ کرم اس آرڈر کی ادائیگی ابھی آن لائن یا QR سے کریں۔',
+    'You have bills past their due date. Cash on delivery comes back once they are paid. Please pay this order now, online or by QR.': 'آپ کے کچھ بلوں کی تاریخ گزر چکی ہے۔ ادائیگی کے بعد کیش آن ڈیلیوری دوبارہ دستیاب ہوگی۔ براہ کرم اس آرڈر کی ادائیگی ابھی آن لائن یا QR سے کریں۔',
+    'Orders on your account need approval from our accounts team. Please pay this order now, online or by QR.': 'آپ کے اکاؤنٹ کے آرڈرز کو ہماری اکاؤنٹس ٹیم کی منظوری درکار ہے۔ براہ کرم اس آرڈر کی ادائیگی ابھی آن لائن یا QR سے کریں۔',
+    'Your credit account is not approved yet. Please pay this order now, online or by QR.': 'آپ کا کریڈٹ اکاؤنٹ ابھی منظور نہیں ہوا۔ براہ کرم اس آرڈر کی ادائیگی ابھی آن لائن یا QR سے کریں۔',
+    'Your account needs attention from our accounts team. Please pay this order now, online or by QR.': 'آپ کے اکاؤنٹ پر ہماری اکاؤنٹس ٹیم کی توجہ درکار ہے۔ براہ کرم اس آرڈر کی ادائیگی ابھی آن لائن یا QR سے کریں۔',
+    'This order would take your account past its credit limit ({a} left). Please pay this order now, online or by QR.': 'یہ آرڈر آپ کے اکاؤنٹ کی کریڈٹ حد سے تجاوز کر جائے گا ({a} باقی)۔ براہ کرم اس آرڈر کی ادائیگی ابھی آن لائن یا QR سے کریں۔',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

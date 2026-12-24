@@ -128,6 +128,18 @@ export interface StoreCredit {
   /** What can be spent now (held credit for orders on their way taken off). */
   usable: number;
   entries: CreditEntry[];
+  /** Whether cash on delivery is allowed now (the ERP's checks; functions/pay-guard.js). */
+  account?: AccountStanding | null;
+}
+export interface AccountStanding {
+  payLater: boolean;
+  reason: string;
+  limit?: number;
+  outstanding?: number;
+  room?: number | null;
+  overdueAmount?: number;
+  overdueBills?: number;
+  oldest?: string;
 }
 export interface PointsEntry {
   type: 'earn' | 'spend' | 'adjust' | 'referral';
@@ -422,6 +434,10 @@ export function Providers({children}: {children: ReactNode}) {
             ? {
                 usable: usableCredit(d),
                 entries: Array.isArray(d.entries) ? (d.entries as CreditEntry[]).slice(0, 20) : [],
+                account:
+                  d.account && typeof d.account === 'object'
+                    ? (d.account as AccountStanding)
+                    : null,
               }
             : null,
         );

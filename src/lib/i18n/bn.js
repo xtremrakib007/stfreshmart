@@ -597,5 +597,12 @@
     'You can refer businesses once your account is approved.': 'আপনার অ্যাকাউন্ট অনুমোদিত হলে আপনি ব্যবসা রেফার করতে পারবেন।',
     'Welcome: referred by {a}': 'স্বাগতম: {a} রেফার করেছেন',
     'You referred {a}': 'আপনি {a} রেফার করেছেন',
+    'You have bills past their due date: {a} (oldest from {b}). Cash on delivery comes back once they are paid. Please pay this order now, online or by QR.': 'আপনার কিছু বিলের তারিখ পেরিয়ে গেছে: {a} ({b} থেকে সবচেয়ে পুরনো)। এগুলো পরিশোধ হলে ক্যাশ অন ডেলিভারি আবার চালু হবে। অনুগ্রহ করে এই অর্ডারের টাকা এখনই অনলাইনে বা QR দিয়ে দিন।',
+    'You have bills past their due date: {a}. Cash on delivery comes back once they are paid. Please pay this order now, online or by QR.': 'আপনার কিছু বিলের তারিখ পেরিয়ে গেছে: {a}। এগুলো পরিশোধ হলে ক্যাশ অন ডেলিভারি আবার চালু হবে। অনুগ্রহ করে এই অর্ডারের টাকা এখনই অনলাইনে বা QR দিয়ে দিন।',
+    'You have bills past their due date. Cash on delivery comes back once they are paid. Please pay this order now, online or by QR.': 'আপনার কিছু বিলের তারিখ পেরিয়ে গেছে। এগুলো পরিশোধ হলে ক্যাশ অন ডেলিভারি আবার চালু হবে। অনুগ্রহ করে এই অর্ডারের টাকা এখনই অনলাইনে বা QR দিয়ে দিন।',
+    'Orders on your account need approval from our accounts team. Please pay this order now, online or by QR.': 'আপনার অ্যাকাউন্টের অর্ডারে আমাদের হিসাব বিভাগের অনুমোদন লাগবে। অনুগ্রহ করে এই অর্ডারের টাকা এখনই অনলাইনে বা QR দিয়ে দিন।',
+    'Your credit account is not approved yet. Please pay this order now, online or by QR.': 'আপনার ক্রেডিট অ্যাকাউন্ট এখনো অনুমোদিত হয়নি। অনুগ্রহ করে এই অর্ডারের টাকা এখনই অনলাইনে বা QR দিয়ে দিন।',
+    'Your account needs attention from our accounts team. Please pay this order now, online or by QR.': 'আপনার অ্যাকাউন্টে আমাদের হিসাব বিভাগের নজর দরকার। অনুগ্রহ করে এই অর্ডারের টাকা এখনই অনলাইনে বা QR দিয়ে দিন।',
+    'This order would take your account past its credit limit ({a} left). Please pay this order now, online or by QR.': 'এই অর্ডারে আপনার অ্যাকাউন্টের ক্রেডিট সীমা পেরিয়ে যাবে ({a} বাকি)। অনুগ্রহ করে এই অর্ডারের টাকা এখনই অনলাইনে বা QR দিয়ে দিন।',
   });
 })(typeof window !== 'undefined' ? window : globalThis);
