@@ -1348,3 +1348,56 @@ describe('referrals (functions/referrals.js)', () => {
     await assertFails(getDoc(doc(as('admin'), 'referralCodes/ABCDEF')));
   });
 });
+
+describe('order by photo or voice note (functions/list-orders.js)', () => {
+  const image = new Uint8Array([137, 80, 78, 71]);
+  test('the customer who sent a list and staff read it; nobody writes it', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const d = ctx.firestore();
+      await setDoc(doc(d, 'users/listA'), {role: 'customer', active: true});
+      await setDoc(doc(d, 'users/listB'), {role: 'customer', active: true});
+      await setDoc(doc(d, 'listOrders/l1'), {uid: 'listA', ref: 'L-L1', status: 'new'});
+    });
+    await assertSucceeds(getDoc(doc(as('listA'), 'listOrders/l1')));
+    await assertSucceeds(
+      getDocs(query(collection(as('listA'), 'listOrders'), where('uid', '==', 'listA'))),
+    );
+    await assertFails(getDoc(doc(as('listB'), 'listOrders/l1')));
+    await assertFails(getDocs(collection(as('listB'), 'listOrders')));
+    await assertSucceeds(
+      getDocs(query(collection(as('staff'), 'listOrders'), where('status', '==', 'new'))),
+    );
+    await assertFails(updateDoc(doc(as('listA'), 'listOrders/l1'), {status: 'ready'}));
+    await assertFails(updateDoc(doc(as('staff'), 'listOrders/l1'), {status: 'ready'}));
+    await assertFails(setDoc(doc(as('listB'), 'listOrders/l2'), {uid: 'listB', status: 'new'}));
+  });
+  test('a logged-in customer uploads a photo or voice note; shoppers cannot', async () => {
+    const s = env.authenticatedContext('listA').storage();
+    await assertSucceeds(
+      uploadBytes(ref(s, 'lists/abcdef0123456789abcdef01.jpg'), image, {contentType: 'image/jpeg'}),
+    );
+    await assertSucceeds(
+      uploadBytes(ref(s, 'lists/abcdef0123456789abcdef02.webm'), image, {
+        contentType: 'audio/webm',
+      }),
+    );
+    await assertFails(getBytes(ref(s, 'lists/abcdef0123456789abcdef01.jpg')), 'staff only');
+    await assertFails(
+      uploadBytes(ref(s, 'lists/abcdef0123456789abcdef01.jpg'), image, {contentType: 'image/jpeg'}),
+      'never replaced',
+    );
+    await assertFails(
+      uploadBytes(ref(s, 'lists/abcdef0123456789abcdef03.pdf'), image, {
+        contentType: 'application/pdf',
+      }),
+    );
+    await assertFails(
+      uploadBytes(
+        ref(env.unauthenticatedContext().storage(), 'lists/abcdef0123456789abcdef04.jpg'),
+        image,
+        {contentType: 'image/jpeg'},
+      ),
+      'log in first',
+    );
+  });
+});
