@@ -597,5 +597,11 @@
     'You can refer businesses once your account is approved.': 'আপনার অ্যাকাউন্ট অনুমোদিত হলে আপনি ব্যবসা রেফার করতে পারবেন।',
     'Welcome: referred by {a}': 'স্বাগতম: {a} রেফার করেছেন',
     'You referred {a}': 'আপনি {a} রেফার করেছেন',
+    'Reorder reminders': 'আবার অর্ডারের রিমাইন্ডার',
+    'Remind me when I am late for my usual order': 'আমার নিয়মিত অর্ডারে দেরি হলে মনে করিয়ে দিন',
+    'You usually order every {n} days.': 'আপনি সাধারণত প্রতি {n} দিনে অর্ডার করেন।',
+    'We learn how often you order after your third order.': 'তৃতীয় অর্ডারের পর আমরা জানতে পারি আপনি কত ঘন ঘন অর্ডার করেন।',
+    'Time to restock?': 'স্টক ভরার সময় হয়েছে?',
+    'You usually order every {n} days. Your last order is ready: tap to check it and order again.': 'আপনি সাধারণত প্রতি {n} দিনে অর্ডার করেন। আপনার শেষ অর্ডার তৈরি: দেখে আবার অর্ডার করতে ট্যাপ করুন।',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

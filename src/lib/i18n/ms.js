@@ -597,5 +597,11 @@
     'You can refer businesses once your account is approved.': 'Anda boleh merujuk perniagaan setelah akaun anda diluluskan.',
     'Welcome: referred by {a}': 'Selamat datang: dirujuk oleh {a}',
     'You referred {a}': 'Anda merujuk {a}',
+    'Reorder reminders': 'Peringatan pesan semula',
+    'Remind me when I am late for my usual order': 'Ingatkan saya apabila saya lewat untuk pesanan biasa',
+    'You usually order every {n} days.': 'Anda biasanya memesan setiap {n} hari.',
+    'We learn how often you order after your third order.': 'Kami belajar kekerapan pesanan anda selepas pesanan ketiga.',
+    'Time to restock?': 'Masa untuk tambah stok?',
+    'You usually order every {n} days. Your last order is ready: tap to check it and order again.': 'Anda biasanya memesan setiap {n} hari. Pesanan terakhir anda sudah sedia: ketik untuk semak dan pesan semula.',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

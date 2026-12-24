@@ -5,10 +5,60 @@ import {config as loyaltyConfig, valueOf} from '@/lib/loyalty';
 import {shareText} from '@/lib/referrals';
 import type {Settings} from '@/lib/types';
 import {useEffect, useState} from 'react';
-import {collection, onSnapshot, query, where} from 'firebase/firestore';
+import {collection, doc, onSnapshot, query, where} from 'firebase/firestore';
 import {httpsCallable} from 'firebase/functions';
 import {db, fns} from '@/lib/firebase';
-import {errorMessage} from '@/lib/errors';
+import {errorMessage, reportError} from '@/lib/errors';
+
+// Reorder reminders (functions/reorder.js): one reminder when the business is
+// late for its usual order; the customer can turn them off.
+function ReorderCard({uid, settings}: {uid: string; settings: Settings}) {
+  const [on, setOn] = useState(true);
+  const [gap, setGap] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(
+    () =>
+      onSnapshot(
+        doc(db, 'reorderWatch', uid),
+        (s) => {
+          setOn(!(s.exists() && s.data().off === true));
+          setGap(s.exists() && Number(s.data().gap) > 0 ? Math.round(Number(s.data().gap)) : null);
+        },
+        () => {},
+      ),
+    [uid],
+  );
+  if (settings.reorder?.enabled === false) return null;
+  async function toggle(v: boolean) {
+    setBusy(true);
+    try {
+      await httpsCallable(fns, 'setReorderReminders')({on: v});
+    } catch (e) {
+      reportError('account:reorder', e);
+    }
+    setBusy(false);
+  }
+  return (
+    <section className="panel space-y-2 text-left">
+      <h2 className="panel-title">🔔 Reorder reminders</h2>
+      <label className="flex items-start gap-2 text-sm">
+        <input
+          type="checkbox"
+          className="mt-0.5"
+          checked={on}
+          disabled={busy}
+          onChange={(e) => toggle(e.target.checked)}
+        />
+        <span>Remind me when I am late for my usual order</span>
+      </label>
+      <p className="text-xs text-ink/60">
+        {gap
+          ? `You usually order every ${gap} days.`
+          : 'We learn how often you order after your third order.'}
+      </p>
+    </section>
+  );
+}
 
 // Refer a business (functions/referrals.js): the customer's link, a WhatsApp
 // share, and the businesses that signed up with it.
@@ -265,6 +315,7 @@ export default function Account() {
         <CreditCard credit={credit} currency={settings.currency} />
         <PointsCard points={points} settings={settings} />
         {user && <ReferCard uid={user.uid} settings={settings} />}
+        {user && <ReorderCard uid={user.uid} settings={settings} />}
         <DeleteLink />
       </div>
     );
@@ -279,6 +330,7 @@ export default function Account() {
       <CreditCard credit={credit} currency={settings.currency} />
       <PointsCard points={points} settings={settings} />
       {user && <ReferCard uid={user.uid} settings={settings} />}
+      {user && <ReorderCard uid={user.uid} settings={settings} />}
       <p className="text-sm text-ink/70">Your orders, deliveries, invoices and balance.</p>
       <iframe
         src={portalUrl}

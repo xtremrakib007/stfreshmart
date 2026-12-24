@@ -597,5 +597,11 @@
     'You can refer businesses once your account is approved.': 'खाता स्वीकृत भएपछि तपाईं व्यवसाय सिफारिस गर्न सक्नुहुन्छ।',
     'Welcome: referred by {a}': 'स्वागत छ: {a} ले सिफारिस गर्नुभयो',
     'You referred {a}': 'तपाईंले {a} लाई सिफारिस गर्नुभयो',
+    'Reorder reminders': 'फेरि अर्डर सम्झना',
+    'Remind me when I am late for my usual order': 'मेरो नियमित अर्डरमा ढिलो हुँदा सम्झाउनुहोस्',
+    'You usually order every {n} days.': 'तपाईं प्रायः हरेक {n} दिनमा अर्डर गर्नुहुन्छ।',
+    'We learn how often you order after your third order.': 'तेस्रो अर्डरपछि हामी तपाईं कति पटक अर्डर गर्नुहुन्छ भनेर सिक्छौं।',
+    'Time to restock?': 'स्टक भर्ने समय?',
+    'You usually order every {n} days. Your last order is ready: tap to check it and order again.': 'तपाईं प्रायः हरेक {n} दिनमा अर्डर गर्नुहुन्छ। तपाईंको पछिल्लो अर्डर तयार छ: जाँच्न र फेरि अर्डर गर्न ट्याप गर्नुहोस्।',
   });
 })(typeof window !== 'undefined' ? window : globalThis);

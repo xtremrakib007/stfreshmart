@@ -597,5 +597,11 @@
     'You can refer businesses once your account is approved.': 'คุณแนะนำธุรกิจได้เมื่อบัญชีได้รับการอนุมัติ',
     'Welcome: referred by {a}': 'ยินดีต้อนรับ: แนะนำโดย {a}',
     'You referred {a}': 'คุณแนะนำ {a}',
+    'Reorder reminders': 'แจ้งเตือนสั่งซื้อซ้ำ',
+    'Remind me when I am late for my usual order': 'เตือนฉันเมื่อเลยรอบสั่งซื้อปกติ',
+    'You usually order every {n} days.': 'ปกติคุณสั่งซื้อทุก {n} วัน',
+    'We learn how often you order after your third order.': 'เราจะรู้รอบการสั่งซื้อของคุณหลังคำสั่งซื้อที่สาม',
+    'Time to restock?': 'ถึงเวลาเติมสต็อกแล้วหรือยัง?',
+    'You usually order every {n} days. Your last order is ready: tap to check it and order again.': 'ปกติคุณสั่งซื้อทุก {n} วัน คำสั่งซื้อล่าสุดของคุณพร้อมแล้ว: แตะเพื่อตรวจสอบและสั่งซื้ออีกครั้ง',
   });
 })(typeof window !== 'undefined' ? window : globalThis);
