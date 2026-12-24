@@ -27,6 +27,7 @@ import {linkPush} from '@/lib/push';
 import {PushPrompt} from '../push-prompt';
 import {config as loyaltyConfig, redeem, earnFor} from '@/lib/loyalty';
 import {codAllowed} from '@/lib/pay-guard';
+import {ApprovalBox, coveringApproval, useApprovals} from './approval';
 const M = {
   standard: 'STANDARD DELIVERY',
   urgent: 'URGENT DELIVERY',
@@ -58,7 +59,18 @@ function randomId() {
 }
 
 export default function Checkout() {
-  const {lines: cartLines, settings, clear, offerDiscount, credit, points} = useStore();
+  const {
+    lines: cartLines,
+    settings,
+    clear,
+    offerDiscount,
+    credit,
+    points,
+    buyer,
+    user,
+  } = useStore();
+  // A buyer's approvals from the business owner (functions/buyers.js).
+  const approvals = useApprovals(buyer ? user?.uid || '' : '');
   // Loyalty points: used unless unticked (Admin → Settings → Loyalty points).
   const lcfg = loyaltyConfig(settings);
   const [usePts, setUsePts] = useState(true);
@@ -155,6 +167,10 @@ export default function Checkout() {
     canPoints && usePts && points ? redeem(lcfg, {balance: points.usable}, goodsToPay) : null;
   const ptsValue = ptsUse && ptsUse.points > 0 ? ptsUse.value : 0;
   const toPay = Math.round((goodsToPay - ptsValue + fee.fee) * 100) / 100;
+  // Over the buyer's limit: the owner's approval first (createOrder checks it again).
+  const overLimit = !!buyer && buyer.limit != null && toPay > buyer.limit;
+  const approval = overLimit ? coveringApproval(approvals, toPay) : null;
+  const needsAsk = overLimit && !approval;
   // What this order earns once delivered (goods paid for, not points or delivery).
   const willEarn =
     lcfg.enabled && points ? earnFor(lcfg, {total: toPay, deliveryFee: {amount: fee.fee}}) : 0;
@@ -302,6 +318,7 @@ export default function Checkout() {
       ...(applied ? {voucher: applied.code} : {}),
       ...(creditUse > 0 ? {useCredit: true} : {}),
       ...(ptsValue > 0 ? {usePoints: true} : {}),
+      ...(approval ? {approvalId: approval.id} : {}),
       payment: allCredit
         ? {method: 'cod'}
         : payChoice === 'qr'
@@ -1052,7 +1069,24 @@ export default function Checkout() {
               {err}
             </p>
           )}
-          <button className="btn w-full py-3 text-base" disabled={busy || !agree} onClick={submit}>
+          {overLimit && buyer && (
+            <ApprovalBox
+              limit={buyer.limit ?? 0}
+              businessName={buyer.businessName}
+              currency={settings.currency}
+              total={toPay}
+              approvals={approvals}
+              lines={cartLines.map((l) => ({sku: l.product.id, unit: l.unit, qty: l.qty}))}
+            />
+          )}
+          {approval && (
+            <p className="text-sm font-medium text-brine">✓ Approved by the business owner</p>
+          )}
+          <button
+            className="btn w-full py-3 text-base"
+            disabled={busy || !agree || needsAsk}
+            onClick={submit}
+          >
             {busy ? 'Placing order…' : 'Place order'}
           </button>
         </aside>

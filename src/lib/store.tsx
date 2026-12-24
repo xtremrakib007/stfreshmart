@@ -172,6 +172,8 @@ interface Ctx {
   /** Signed up on the shop; visitor prices until staff approve the business. */
   pendingApproval: boolean;
   portalUrl: string;
+  /** A buyer of a business account (functions/buyers.js): their order limit (null = none). */
+  buyer: {limit: number | null; businessName: string} | null;
   /** Account credit from the ERP (functions/store-credit.js); null when none. */
   credit: StoreCredit | null;
   /** Loyalty points (functions/loyalty.js); null when not logged in as a customer. */
@@ -236,6 +238,7 @@ export function Providers({children}: {children: ReactNode}) {
   const [pendingApproval, setPendingApproval] = useState(false);
   // The customer's own portal in the STSB system (orders, deliveries, invoices, balance).
   const [portalUrl, setPortalUrl] = useState('');
+  const [buyer, setBuyer] = useState<{limit: number | null; businessName: string} | null>(null);
   const [memberData, setMemberData] = useState<{uid: string; lists: ListMap<PriceList>} | null>(
     null,
   );
@@ -323,6 +326,7 @@ export function Providers({children}: {children: ReactNode}) {
         setMustChange(false);
         setPendingApproval(false);
         setPortalUrl('');
+        setBuyer(null);
         recover('account');
         if (u) {
           let s;
@@ -349,6 +353,14 @@ export function Providers({children}: {children: ReactNode}) {
             setWholesale(approved && d.priceTier === 'wholesale');
             setOutletId(approved ? String(d.erpOutletId || '') : '');
             setMustChange(d.role === 'customer' && d.mustChangePassword === true);
+            setBuyer(
+              d.role === 'customer' && d.buyerOf
+                ? {
+                    limit: d.orderLimit == null ? null : Number(d.orderLimit),
+                    businessName: String(d.businessName || ''),
+                  }
+                : null,
+            );
             setPortalUrl(
               d.role === 'customer' &&
                 d.mustChangePassword !== true &&
@@ -427,7 +439,8 @@ export function Providers({children}: {children: ReactNode}) {
   // Account credit (credit notes and payments beyond the bills), kept by the ERP.
   const [credit, setCredit] = useState<StoreCredit | null>(null);
   useEffect(() => {
-    if (!member || !uid || !outletId) {
+    // Buyers do not see the business's balance or credit (functions/buyers.js).
+    if (!member || !uid || !outletId || buyer) {
       setCredit(null);
       return;
     }
@@ -450,7 +463,7 @@ export function Providers({children}: {children: ReactNode}) {
       },
       () => setCredit(null),
     );
-  }, [member, uid, outletId]);
+  }, [member, uid, outletId, buyer]);
   useEffect(() => {
     if (!member || !uid || !outletId) return;
     return onSnapshot(
@@ -669,6 +682,7 @@ export function Providers({children}: {children: ReactNode}) {
       mustChangePassword,
       pendingApproval,
       portalUrl,
+      buyer,
       credit,
       points,
       products,
@@ -734,6 +748,7 @@ export function Providers({children}: {children: ReactNode}) {
     mustChangePassword,
     pendingApproval,
     portalUrl,
+    buyer,
     credit,
     points,
     products,
